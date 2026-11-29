@@ -23,9 +23,11 @@ let wkState = null;
 /* look-alikes you mix up at least one time in three (the record is kept on this device) */
 function wkLooks() {
   const stats = laStats(), known = laKnown();
+  if (!HZ.lookalike && Object.keys(stats).length) laNeed().catch(() => {});   // (for the next count)
   return Object.keys(stats).filter(c => {
     const [r, w] = stats[c];
-    return w >= 1 && w / (r + w) >= 1 / 3 && known.has(c) && (!HZ.lookalike || laKnownLike(c, known).length);
+    // (until the look-alikes are loaded none counts, or Today would promise a round the page hasn't)
+    return w >= 1 && w / (r + w) >= 1 / 3 && known.has(c) && !!HZ.lookalike && laKnownLike(c, known).length;
   }).sort((a, b) => stats[b][1] - stats[a][1]).slice(0, 3);
 }
 const wkItems = () => {
@@ -34,7 +36,8 @@ const wkItems = () => {
 };
 const wkTones = () => tnWeak(Store.load().tones);
 /* how much there is to work on, for the tile on Today */
-const wkCount = () => wkItems().length + wkLooks().length + (wkTones() ? 1 : 0);
+// (a round takes WK_ITEMS of the weak items, so that is what there is to work on now)
+const wkCount = () => Math.min(wkItems().length, WK_ITEMS) + wkLooks().length + (wkTones() ? 1 : 0);
 
 const wkTile = (k, kind) => `<a class="ls-tile ${kind} han" href="${itemHref(k)}" target="_blank" rel="noopener" aria-label="${esc(itemText(k))}, opens in a new tab">${itemHtml(k)}</a>`;
 
@@ -153,8 +156,10 @@ function wkDone() {
 }
 
 async function pageWeak(sub) {
+  const _live = stillHere();   // (a newer page drawn meanwhile: this one stops)
   app.innerHTML = LOADING;
   await Promise.all([optional(laNeed()), optional(need.tones())]);
+  if (!_live()) return;
   if (sub === 'next' && wkState) return wkNext();
   if (sub === 'mix') return wkMix();
   wkState = null;

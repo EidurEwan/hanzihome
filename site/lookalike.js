@@ -67,8 +67,10 @@ function laRound(only) {
 }
 
 async function pageLookalikes(only) {
+  const _live = stillHere();   // (a newer page drawn meanwhile: this one stops)
   app.innerHTML = LOADING;
   await laNeed();
+  if (!_live()) return;
   if (!HZ.lookalike) { app.innerHTML = '<div class="card"><p class="empty">The look-alike list didn\'t load. Try again.</p></div>'; return; }
   laState = laRound(only);
   drawLookalike();

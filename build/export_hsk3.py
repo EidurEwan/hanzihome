@@ -24,6 +24,7 @@ import json
 import os
 import re
 import sys
+import unicodedata
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RAW = os.path.join(ROOT, "data", "raw", "hsk_complete.json")
@@ -48,6 +49,61 @@ def dump(name, expr, obj):
     with io.open(path, "w", encoding="utf-8", newline="\n") as fh:
         fh.write("%s=%s;\n" % (expr, body))
     return os.path.getsize(path)
+
+
+# the pinyin syllables (site/learn.js keeps the list), to space a word's syllables
+def _syllables():
+    with io.open(os.path.join(ROOT, "site", "learn.js"), encoding="utf-8") as fh:
+        m = re.search(r"const SYLLABLES = new Set\(\((.*?)\)\.split", fh.read(), re.S)
+    return set(" ".join(re.findall(r"'([^']*)'", m.group(1))).split())
+
+
+SYLLABLES = _syllables()
+
+
+def tidy_pinyin(p):
+    """The source's pinyin as the site writes it: u: as ü, an erhua r5 as r, and each
+    syllable spaced (bù yīhuǐr5 -> bù yī huǐ r, lu:è -> lüè)."""
+    p = p.replace("u:", "ü").replace("U:", "Ü")
+    p = re.sub(r"r5\b", "r", p)
+    return " ".join(_cut(tok) for tok in p.split())
+
+
+def _cut(tok):
+    plain = "".join(c for c in unicodedata.normalize("NFD", tok) if not unicodedata.combining(c))
+    plain = unicodedata.normalize("NFC", plain).lower().replace("ü", "v")
+    tok = unicodedata.normalize("NFC", tok)
+    if len(plain) != len(tok):
+        return tok
+    best = [[]] + [None] * len(plain)          # fewest syllables that make up the letters
+    for i in range(1, len(plain) + 1):
+        for j in range(max(0, i - 6), i):
+            s = plain[j:i]
+            if best[j] is not None and (s in SYLLABLES or (s == "r" and j > 0)) and \
+                    (best[i] is None or len(best[j]) + 1 < len(best[i])):
+                best[i] = best[j] + [(j, i)]
+    if not best[-1]:
+        return tok
+    return " ".join(tok[a:b] for a, b in best[-1])
+
+
+def plain_gloss(g, toned=""):
+    """The source's meanings start with a capital ("Joke"); the site's don't, but for a name
+    (a capitalised reading, Bǐ "Belgium", is one, as in CC-CEDICT)"""
+    if toned[:1].isupper():
+        return g
+    first = g.split(" ", 1)[0].rstrip(";,.")
+    if first[:1].isupper() and first[1:].islower() and first not in PROPER:
+        return g[0].lower() + g[1:]
+    return g
+
+
+PROPER = set("China Chinese Beijing Shanghai English Mr Mrs Ms Miss Dr Monday Tuesday Wednesday Thursday "
+             "Friday Saturday Sunday January February March April May June July August September October "
+             "November December Christmas Japan Japanese America American Europe Asia Africa Africa Taiwan "
+             "Hong Kong Buddha Buddhism Buddhist Christian Islam Muslim Confucius Confucian Olympic Olympics "
+             "Internet I Tang Song Ming Qing Han Spring Mid-Autumn Lantern Dragon Yellow Yangtze Great Russia "
+             "Russian France French Germany German Britain British Korea Korean India Indian".split())
 
 
 def short_gloss(defs, limit=70):
@@ -93,8 +149,8 @@ def main():
         else:
             item = entry_of[w]
             form = (item.get("forms") or [{}])[0]
-            toned = (form.get("transcriptions") or {}).get("pinyin", "")
-            gloss = short_gloss(form.get("meanings") or [])
+            toned = tidy_pinyin((form.get("transcriptions") or {}).get("pinyin", ""))
+            gloss = plain_gloss(short_gloss(form.get("meanings") or []), toned)
             rank = 10 ** 6 + (item.get("frequency") or 10 ** 6)
         hsk[str(L)].append((rank, [w, toned, gloss]))
     for L in hsk:

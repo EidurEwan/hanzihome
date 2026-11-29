@@ -184,12 +184,31 @@ function gate_(req) {
   var want = props.getProperty('lockHash');
   if (!want) return null;
   var cache = CacheService.getScriptCache();
-  var fails = Number(cache.get('lockFails')) || 0;
-  if (fails >= TRIES) return { ok: false, error: 'slow-down', minutes: TRIES_FOR / 60 };
+  var fails = failsNow_(cache);
+  if (fails.n >= TRIES) return { ok: false, error: 'slow-down', minutes: Math.ceil((fails.until - Date.now()) / 60000) };
   if (!req.key) return { ok: false, error: 'locked' };
   if (hash_(props.getProperty('lockSalt'), String(req.key)) === want) return null;
-  cache.put('lockFails', String(fails + 1), TRIES_FOR);
+  // counted under the script lock, so wrong tries at the same moment can't all slip
+  // through on one count; the quarter of an hour runs from the first of them
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(10000)) return { ok: false, error: 'wrong-passphrase' };
+  try {
+    fails = failsNow_(cache);
+    if (!fails.n) fails.until = Date.now() + TRIES_FOR * 1000;
+    fails.n++;
+    cache.put('lockFails', JSON.stringify(fails), Math.max(1, Math.ceil((fails.until - Date.now()) / 1000)));
+  } finally {
+    lock.releaseLock();
+  }
   return { ok: false, error: 'wrong-passphrase' };
+}
+
+/* wrong passphrases so far in this quarter of an hour: {n, until} */
+function failsNow_(cache) {
+  var f;
+  try { f = JSON.parse(cache.get('lockFails') || 'null'); } catch (err) { f = null; }
+  if (!f || typeof f !== 'object' || !(f.until > Date.now())) return { n: 0, until: 0 };
+  return f;
 }
 
 /* ---- storage: A1 rev, B1 time saved, C1 length, D1 heft, column A from row 2 = JSON in chunks ---- */

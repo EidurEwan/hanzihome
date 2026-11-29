@@ -20,7 +20,7 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
-  const isHan = c => { const n = c.codePointAt(0); return (n >= 0x3400 && n <= 0x9fff) || n >= 0x20000; };
+  const isHan = c => { const n = c.codePointAt(0); return (n >= 0x3400 && n <= 0x9fff) || n >= 0x20000 || n === 0x3007; };   // (〇, the zero in 一九〇〇)
   const isPunct = w => !w || ![...w].some(isHan);
   const NUMERAL = /^[零〇一二两三四五六七八九十百千万亿几半0-9]+$/;
   const POINTER = /^(这|那|哪|每|几|某|上|下|第.+)$/;
@@ -31,7 +31,12 @@
   // doubled words that are not a softened verb: family, adverbs, "every"
   const NOT_VERB_PAIR = new Set(('妈妈 爸爸 哥哥 姐姐 弟弟 妹妹 奶奶 爷爷 姥姥 叔叔 舅舅 太太 宝宝 星星 谢谢 '
     + '常常 刚刚 慢慢 渐渐 偷偷 久久 迟迟 屡屡 短短 往往 默默 纷纷 悄悄 匆匆 轻轻 静静 好好 早早 仅仅 恰恰 '
-    + '白白 万万 明明 天天 年年 人人 个个 处处 家家 高高 大大 多多 远远 深深 紧紧 满满 稍稍 隐隐 微微').split(' '));
+    + '白白 万万 明明 天天 年年 人人 个个 处处 家家 高高 大大 多多 远远 深深 紧紧 满满 稍稍 隐隐 微微 '
+    + '哈哈 呵呵 嘿嘿 嘻嘻 嗯嗯 啦啦 哇哇 嘀嘀 咚咚 哗哗').split(' '));   // (and the sounds: laughter, noises)
+  // what marks 是 … 的 as stressing a detail of something done (我是昨天来的), not "is …'s"
+  // (这是我的 "this is mine"): a time, a place or company, a means, or a verb just before 的
+  const SHIDE_DETAIL = /^(在|从|跟|和|坐|骑|开|用|走路|打车)$/;
+  const SHIDE_VERB = /^(来|去|到|回|买|卖|做|说|写|学|走|开|吃|喝|看|听|找|打|送|借|拿|认识|结婚|出生|毕业|生|告诉|发现|开始|决定|离开|回来|回去|出来|进来|起来|来的)$/;
   const QWORD = /^(什么|谁|哪|哪里|哪儿|怎么|怎么样|为什么|几|多少|多久|多大)$/;
   // what can't be the noun after a measure word: the grammar words around it
   const NOT_NOUN = /^(比|是|很|都|也|不|没|在|了|的|和|跟|就|还|太|最|更|吗|呢|吧)$/;
@@ -86,6 +91,10 @@
     const before = i => (i > 0 && !isPunct(W[i - 1]) ? W[i - 1] : '');
     const after = i => (i + 1 < W.length && !isPunct(W[i + 1]) ? W[i + 1] : '');
     // the clause a word is in, as [start, end)
+    // a sentence's end: 。！？ and the like (a comma only ends a clause)
+    const sentEnd = j => isPunct(W[j]) && /[。！？!?；;…]/.test(W[j]);
+    const sameSentence = (i, j) => { for (let k = i + 1; k < j; k++) if (sentEnd(k)) return false; return true; };
+    const isQuestion = i => { for (let k = i; k < W.length; k++) if (sentEnd(k)) return /[？?]/.test(W[k]); return false; };
     const clause = i => {
       let a = i, b = i;
       while (a > 0 && !isPunct(W[a - 1])) a--;
@@ -132,7 +141,9 @@
         case '的': {
           const [a] = clause(i);
           const shi = W.slice(a, i).lastIndexOf('是');
-          if (shi >= 0 && clauseEnd(i)) {
+          const span = shi >= 0 ? W.slice(a + shi + 1, i) : [];
+          if (shi >= 0 && clauseEnd(i) && span.length >= 2
+              && (span.some(x => TIME.test(x) || SHIDE_DETAIL.test(x)) || SHIDE_VERB.test(span[span.length - 1]))) {
             add('shi-de', i, '是 … 的: stressing how, when or where', ['是', w],
               '是 … 的 around a detail of something already done puts the stress on that detail, the time, place or manner (我是坐飞机来的 "it was by plane that I came").');
           } else {
@@ -223,6 +234,9 @@
               add('measure', i, 'number + measure word + noun', [w, next, NOT_NOUN.test(noun) ? '' : noun],
                 'Between a number (or 这, 那, 几, 每) and a noun goes a measure word: 一本书 "one book", 三个人 "three people". 个 is the general one; others go with kinds of things (本 for books, 张 for flat things).');
             }
+            // 几 in a question asks "how many" (你几岁？), as the question words do
+            if (w === '几' && isQuestion(i)) add('qword', i, 'question words stay in place', [w],
+              'A question word such as 几 sits where the answer would go; the word order does not change, and no 吗 is added (你几岁？ "how old are you?").');
           } else if (MODAL.test(w) && next && !isPunct(next) && w !== '得'
               && !/^(的|了|吗|呢|吧|啊|过|着)$/.test(next)) {   // 不要的东西: "unwanted", no verb follows
             add('modal', i, 'modal verb + verb', [w, next],
@@ -244,13 +258,18 @@
     });
 
     // the pairs that span a sentence
+    // (both halves in one sentence, 太 … 了 in one clause; each 一 tried, as a number's
+    //  一 本书 is no "as soon as")
     for (const [a, b, title, explanation] of PAIRS) {
-      const i = W.indexOf(a);
-      if (i < 0) continue;
-      const j = W.indexOf(b, i + 1);
-      if (j < 0 || (a === b && j === i)) continue;
-      if (a === '一' && !(W[i + 1] && !isPunct(W[i + 1]))) continue;
       if (seen.has('pair:' + a + b)) continue;
+      let i = -1, j = -1;
+      for (let x = W.indexOf(a); x >= 0; x = W.indexOf(a, x + 1)) {
+        if (a === '一' && !(W[x + 1] && !isPunct(W[x + 1]) && !CLASSIFIER.has(W[x + 1]) && !NUMERAL.test(W[x + 1]))) continue;
+        const y = W.indexOf(b, x + 1);
+        if (y < 0 || !sameSentence(x, y) || (a === '太' && clause(x)[1] < y)) continue;
+        i = x; j = y; break;
+      }
+      if (i < 0 || j < 0) continue;
       if (a === '太') { seen.delete('le-end'); seen.delete('le-verb'); }
       add('pair:' + a + b, i, title, [a, b], explanation);
     }

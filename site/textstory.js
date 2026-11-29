@@ -30,7 +30,7 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
-  const isHan = c => { const n = c.codePointAt(0); return (n >= 0x3400 && n <= 0x9fff) || n >= 0x20000; };
+  const isHan = c => { const n = c.codePointAt(0); return (n >= 0x3400 && n <= 0x9fff) || n >= 0x20000 || n === 0x3007; };   // (〇, the zero in 一九〇〇)
 
   /* Scoring, as jieba does it: a word's log probability is its log frequency in
      jieba's corpus. A character on its own counts its uses as a word by itself
@@ -139,7 +139,9 @@
   function regroup(D, words) {
     const out = [];
     for (const w of words) {
-      const cs = [...w];
+      const cs = [...w], prev = out[out.length - 1];
+      // a number + 个人 is the number, 个 and 人 (三个人 "three people"), not 个人 "an individual"
+      if (w === '个人' && prev && (isCounter(prev) || isNumeral(prev) || prev === '多')) { out.push('个', '人'); continue; }
       if (cs.length === 2 && !KEEP_WHOLE.has(w)
           && (isCounter(cs[0]) && (classifierSense(D, cs[1]) || cs[1] === '天' || cs[1] === '年')
               || cs[0] === '不' && NOT_BEFORE.includes(cs[1]))) {
@@ -157,7 +159,8 @@
     return merged;
   }
   // counter + measure word pairs that are words in their own right
-  const KEEP_WHOLE = new Set('一些 一点 一下 一切 一样 一起 一直 一定 一般 一边 一面 一会 一口 一时 一度 一头 一旦 一番 一阵 一身 一手 一路 一眼 这些 那些 哪些 这样 那样 这么 那么 这里 那里 哪里 这边 那边 这儿 那儿 哪儿 这种 那种 半天 整天 几乎 两边 整个 一块 一个个 今天 明天 昨天 天天 今年 明年 去年'.split(' '));
+  const KEEP_WHOLE = new Set(('一些 一点 一下 一切 一样 一起 一直 一定 一般 一边 一面 一会 一口 一时 一度 一头 一旦 一番 一阵 一身 一手 一路 一眼 这些 那些 哪些 这样 那样 这么 那么 这里 那里 哪里 这边 那边 这儿 那儿 哪儿 这种 那种 半天 整天 几乎 两边 整个 一块 一个个 今天 明天 昨天 天天 今年 明年 去年 '
+    + '某些 某种 整顿 一一 四处 一并 一如 一来 一则 一等 一气 二等 四季 四面 两面 万能 万岁').split(' '));
   // 不 + one of these is two words; 不过, 不同, 不错, 不用 … stay whole
   const NOT_BEFORE = '是会能要怕想敢肯在去来说看';
 

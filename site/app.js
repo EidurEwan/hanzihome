@@ -17,7 +17,7 @@ const LOADING = '<p class="m-loading" role="status"><span>Loading</span><i></i><
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g,
   c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-const isHan = c => { const n = c.codePointAt(0); return (n >= 0x3400 && n <= 0x9fff) || n >= 0x20000; };
+const isHan = c => { const n = c.codePointAt(0); return (n >= 0x3400 && n <= 0x9fff) || n >= 0x20000 || n === 0x3007; };   // (〇, the zero in 一九〇〇)
 const num = n => (n == null ? '' : n.toLocaleString());
 const ordinal = n => { const s = ['th', 'st', 'nd', 'rd'], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); };
 const bucketOf = ch => ('0' + (ch.codePointAt(0) % (HZ.meta.buckets || 64)).toString(16)).slice(-2);
@@ -31,7 +31,7 @@ const isTouch = () => matchMedia('(hover: none)').matches;
 
 /* Bump whenever the build rewrites site/data, so browsers stop serving the old copy.
    index.html carries the same number on the data scripts it loads itself. */
-const DATA_VERSION = 24;
+const DATA_VERSION = 25;
 
 const _loading = {};
 function loadScript(src) {
@@ -1364,6 +1364,9 @@ function railHtml() { return coverageCard() + studyNextCard(); }
 function coverageCard() {
   const learned = Store.chars('learned');
   const cov = coverage(learned);
+  // the character goal (Settings): how many of the most common characters you aim to learn
+  const goal = Math.max(1, +Store.load().goal || GOAL_DEFAULT), known = new Set(learned);
+  const toGoal = byRank().slice(0, goal).filter(c => known.has(c)).length;
   return `
   <section class="card">
     <h2>Reading coverage <i class="info-i" title="How much of an ordinary Chinese text is made of characters you know">i</i></h2>
@@ -1374,6 +1377,8 @@ function coverageCard() {
         ${learned.length < READ_FROM
           ? '<a class="btn" href="#/frequency">Mark the ones you already know</a>'
           : '<a class="btn" href="#/reader">Practice your reading</a>'}</div></div>
+    <p class="small muted">Your goal: <b>${num(toGoal)}</b> of the ${num(goal)} most common characters learned
+      (${Math.floor(toGoal / goal * 100)}%). <a href="#/settings">Change it</a></p>
   </section>`;
 }
 /* Study next / Add extras: characters worth learning soon (paintRail fills it) */
@@ -1811,9 +1816,11 @@ function wirePageJump() {
 }
 
 async function pageCharacter(ch) {
+  const _live = stillHere();   // (a newer page drawn meanwhile: this one stops)
   app.innerHTML = LOADING;
   const [d] = await Promise.all([charData(ch), optional(need.cnames()), optional(need.cmnem()), optional(need.charex()), optional(need.sounds()),
     HZ.lookalike ? null : optional(loadScript('data/lookalike.js'))]);
+  if (!_live()) return;
   if (!d) {
     app.innerHTML = withRail(`<div class="card"><h1>${esc(ch)}</h1>
       <p class="empty">No data for this character.</p></div>`);
@@ -2091,6 +2098,7 @@ async function pageCharacter(ch) {
 /* ============================ search page ============================ */
 
 async function pageSearch(q) {
+  const _live = stillHere();   // (a newer page drawn meanwhile: this one stops)
   app.innerHTML = '<p class="muted">Searching…</p>';
   const han = [...q].filter(c => isHan(c) && HZ.index[c]);
   const chars = han.length ? [...new Set(han)] : searchChars(q, 60);
@@ -2159,8 +2167,10 @@ function setReaderText(t, title) {
 }
 
 async function pageReader() {
+  const _live = stillHere();   // (a newer page drawn meanwhile: this one stops)
   app.innerHTML = LOADING;
   await optional(need.stories());
+  if (!_live()) return;
   const byLevel = {};
   HZ.stories.forEach(st => (byLevel[st.l] = byLevel[st.l] || []).push(st));
 
@@ -2283,12 +2293,16 @@ async function paintBooks() {
 }
 
 async function pageBook(id, n) {
+  const _live = stillHere();   // (a newer page drawn meanwhile: this one stops)
   app.innerHTML = LOADING;
   await needBooks();
+  if (!_live()) return;
   const book = await optional(Books.get(id));
+  if (!_live()) return;
   if (!book) { app.innerHTML = '<div class="card"><p class="empty">That book isn\'t in this browser.</p></div>'; return; }
   const at = Math.max(0, Math.min(book.pages.length - 1, isNaN(n) ? book.at || 0 : n));
   await need.textStory();
+  if (!_live()) return;
   const page = book.pages[at];
   const st = TextStory.textToStory(page.text, HZ);
   st.zh = book.title;
@@ -2354,9 +2368,11 @@ let _story = null;
 let _tab = 'v';
 
 async function pageStory(id) {
+  const _live = stillHere();   // (a newer page drawn meanwhile: this one stops)
   if (id === 'text') return pageText();
   app.innerHTML = LOADING;
   await optional(need.stories());
+  if (!_live()) return;
   const st = (HZ.stories || []).find(x => x.id === id);
   if (!st) {
     app.innerHTML = '<div class="card"><p class="empty">No such story.</p></div>';
@@ -2496,10 +2512,12 @@ async function fillStoryNext() {
 /* Pasted text, glossed by textstory.js into the same shape as a story, so
    everything below draws it the way it draws the graded stories. */
 async function pageText() {
+  const _live = stillHere();   // (a newer page drawn meanwhile: this one stops)
   const text = readerText();
   if (!text.trim()) { go('/reader'); return; }
   app.innerHTML = '<p class="muted">Loading the dictionary…</p>';
   await need.textStory();
+  if (!_live()) return;
   const st = TextStory.textToStory(text, HZ);
   const title = readerTitle();
   if (title) {
@@ -2790,9 +2808,12 @@ const GRAMMAR_PAGE = {
   'pair:只有才': 'zhiyou', 'pair:尽管还是': 'jinguan', 'pair:尽管也': 'jinguan', 'pair:与其不如': 'yuqi',
   'pair:宁可也': 'ningke', 'pair:之所以是因为': 'zhisuoyi', 'pair:难道吗': 'nandao', 'pair:对来说': 'duilaishuo',
 };
-// a story's note on a grammar word: "(puts the object before the verb)", "in (written style)"
-const GRAMMAR_NOTE = /^\(|\((literary|formal|written)/;
-const unwrap = s => s.replace(/^\((.*)\)$/, '$1');
+// a story's note on a grammar word: a sense that is all one bracket, "(puts the object before
+// the verb)", or one marked as a register, "in (written style)". Not a gloss that only starts
+// with a bracket: 久 "(a) long (time)", 早上 "(early) morning".
+const GRAMMAR_NOTE = { test: g => String(g || '').split('; ').some(x => /^\([^()]*\)$/.test(x))
+  || /\((literary|formal)\b|\(written style\)/.test(g || '') };
+const unwrap = s => String(s || '').split('; ').map(x => x.replace(/^\(([^()]*)\)$/, '$1')).join('; ');
 
 function sentenceGrammar(si) {
   const st = _story, toks = _sentToks[si] || [];
@@ -3113,8 +3134,10 @@ function pageFrequency() {
 const HSK_FIRST_ROWS = 30;
 
 async function pageHsk(level) {
+  const _live = stillHere();   // (a newer page drawn meanwhile: this one stops)
   app.innerHTML = LOADING;
   await Promise.all([need.hskChars(), need.hsk(), optional(need.words())]);
+  if (!_live()) return;
   const chars = HZ.hskChars[String(level)] || [];
   const words = HZ.hsk[String(level)] || [];
   const learned = Store.chars('learned');
@@ -3158,8 +3181,10 @@ async function pageHsk(level) {
 }
 
 async function pageRadicals() {
+  const _live = stillHere();   // (a newer page drawn meanwhile: this one stops)
   app.innerHTML = LOADING;
   await Promise.all([optional(need.radicals()), optional(need.cnames())]);
+  if (!_live()) return;
   app.innerHTML = '<h1 class="page-title">The 214 Kangxi radicals</h1>' + withRail(`
     <p class="lede">Every character is filed under one of these. Tick the ones you know —
        they count towards your component knowledge.</p>
@@ -3187,9 +3212,11 @@ function wireCompChecks() {
 }
 
 async function pagePhonetic(degree, page) {
+  const _live = stillHere();   // (a newer page drawn meanwhile: this one stops)
   degree = degree === 2 ? 2 : 1; page = page || 1;
   app.innerHTML = LOADING;
   await optional(need.phon(degree));
+  if (!_live()) return;
   const all = HZ.phoneticSets[degree] || [], per = 30;
   const rows = all.slice((page - 1) * per, page * per);
   app.innerHTML = '<h1 class="page-title">Phonetic sets</h1>' + withRail(`
@@ -3210,9 +3237,11 @@ async function pagePhonetic(degree, page) {
 }
 
 async function pageProdComponents(page) {
+  const _live = stillHere();   // (a newer page drawn meanwhile: this one stops)
   page = page || 1;
   app.innerHTML = LOADING;
   await Promise.all([optional(need.components()), optional(need.cnames())]);
+  if (!_live()) return;
   const all = HZ.productiveComponents, per = 100;
   const rows = all.slice((page - 1) * per, page * per);
   app.innerHTML = '<h1 class="page-title">Productive components</h1>' + withRail(`
@@ -3236,9 +3265,11 @@ async function pageProdComponents(page) {
 }
 
 async function pageProdCharacters(page) {
+  const _live = stillHere();   // (a newer page drawn meanwhile: this one stops)
   page = page || 1;
   app.innerHTML = LOADING;
   await optional(need.prodchars());
+  if (!_live()) return;
   const all = HZ.productiveCharacters, per = 150;
   const rows = all.slice((page - 1) * per, page * per);
   app.innerHTML = '<h1 class="page-title">Productive characters</h1>' + withRail(`
@@ -3345,7 +3376,7 @@ function pageSettings() {
       <p class="muted small">How many of the most common characters you are aiming to learn. Today's Reading coverage
         card measures your learned characters against it. (What your lessons teach, and in what order, is the
         <b>Learning path</b>, under Lessons and reviews.)</p>
-      <div class="row"><input id="goal" type="number" min="100" max="9933" value="${d.goal}"
+      <div class="row"><input id="goal" type="number" min="100" max="9933" value="${+d.goal || GOAL_DEFAULT}"
         style="width:120px;font-family:inherit;padding:8px 12px;border:1px solid var(--line);
         border-radius:8px;background:var(--bg);color:var(--ink)">
         <button class="btn" id="savegoal">Save</button></div>
@@ -3825,7 +3856,14 @@ paintIcons().catch(() => {});
 
 /* ============================ dispatch ============================ */
 
+/* Pages that wait for data before they draw stop if another page was drawn meanwhile
+   (a character still loading mustn't cover the list you went to): const _live = stillHere()
+   at the start, and if (!_live()) return after each wait. */
+let _renderGen = 0;
+const stillHere = () => { const g = _renderGen; return () => g === _renderGen; };
+
 function render(keepScroll) {
+  _renderGen++;
   _boardUpdate = null;
   // (Today and the Reader set a wider column for themselves; every other page has the usual one)
   delete app.dataset.layout;

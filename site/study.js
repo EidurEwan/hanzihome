@@ -19,6 +19,9 @@ let lessonState = null, reviewState = null;
 function leaveStudy(page) {
   if (page !== 'lessons') lessonState = null;
   if (page !== 'reviews') reviewState = null;
+  // a look-alikes round left unfinished: its keys (1 to 4, Enter) mustn't answer it from
+  // Weak spots or come back with it (each page that has one starts its own)
+  if (typeof laState !== 'undefined') laState = null;
 }
 
 // ------------------------------------------------------------------ helpers
@@ -976,6 +979,12 @@ async function learnFromReader(w, pin, gloss, sentence) {
   return Store.learnAdd(s, kind, { pin, mean: gloss, alts, ex: sentence ? { text: sentence, w, t: Date.now() } : null });
 }
 
+/* the sentence of a text a word is in, at most 160 characters (as the Reader keeps) */
+function sentenceOf(text, w) {
+  const parts = String(text || '').split(/(?<=[。！？!?；…\n])/);
+  return (parts.find(x => x.includes(w)) || text || '').trim().slice(0, 160);
+}
+
 /* the sentence around a word in the reading pane */
 function sentenceAround(el, w) {
   // the reader wraps each sentence in .sent: the one this word is actually in
@@ -1114,7 +1123,7 @@ function practiceState() {
     }
   }
   // weak spots: what you keep missing, across all of it
-  const items = wkItems().length, looks = wkLooks().length, tone = wkTones() ? 1 : 0;
+  const items = Math.min(wkItems().length, WK_ITEMS), looks = wkLooks().length, tone = wkTones() ? 1 : 0;   // (one round's worth)
   out.weak = { n: items + looks + tone, items, looks, tone };
   return out;
 }
@@ -1546,6 +1555,7 @@ function drawLearnedChart(box, items, now) {
 // ------------------------------------------------------------------ lessons
 
 async function pageLessons() {
+  const _live = stillHere();   // (a newer page drawn meanwhile: this one stops)
   if (!lessonState) {
     await fillPath();
     await fillParts();
@@ -1603,6 +1613,7 @@ async function pageLessons() {
     if (goal) return lessonIntro(goal, k, s);
   }
   const f = await itemFacts(k, it);
+  if (!_live()) return;
   const tabs = [it.kind === 'word' ? 'Characters' : 'Composition', 'Mnemonic', 'Examples', 'Confirmation'];
   const quiz = s.tab === 3;
   const rightHtml = `<p class="lx-right">Right: <b>${esc(primary(it))}</b>${others(it).length ? `<span class="muted"> · also ${esc(others(it).slice(0, 4).join(', '))}</span>` : ''}</p>`;
@@ -2100,6 +2111,7 @@ function newSession(keys, mode = 'review') {
 }
 
 async function pageReviews() {
+  const _live = stillHere();   // (a newer page drawn meanwhile: this one stops)
   if (!reviewState) {
     const cfg = Store.cfg(), p = Store.plan();
     // the daily limit is soft: once today's are done, another session of the same size
@@ -2122,10 +2134,13 @@ async function pageReviews() {
   const { k, q } = s.queue[s.i], it = Store.item(k);
   if (!it) { s.i++; return pageReviews(); }
   if (!it.alts.length || !it.pin) await itemFacts(k, it);
+  if (!_live()) return;
   const cfg = Store.cfg();
   // targeted sentences: a word is shown in a sentence
   if (cfg.sentences && it.kind === 'word' && !(k in s.sent)) s.sent[k] = await sentenceFor(k, it);
+  if (!_live()) return;
   if (s.panel === 'info' && !s.facts[k]) s.facts[k] = await itemFacts(k, it);
+  if (!_live()) return;
   const total = new Set(s.queue.map(x => x.k)).size, finished = s.right.length + s.wrong.length;
   const shown = s.shown;
   const can = { info: !!shown, sound: (!!shown || q === 'listen') && Sound.canSay(), settings: true, reveal: !shown,
@@ -3443,9 +3458,8 @@ function pageStats() {
   const log = days.map(k => Object.assign({ r: 0, ok: 0, l: 0, s: 0 }, d.log[k] || {}));
   const maxR = Math.max(1, ...log.map(x => x.r + x.l));
   const total = log.reduce((t, x) => ({ r: t.r + x.r, ok: t.ok + x.ok, l: t.l + x.l, s: t.s + x.s }), { r: 0, ok: 0, l: 0, s: 0 });
-  let streak = 0;
-  for (let i = log.length - 1; i >= 0 && (log[i].r || log[i].l); i--) streak++;
-  if (!streak && log.length > 1) for (let i = log.length - 2; i >= 0 && (log[i].r || log[i].l); i--) streak++;   // today not yet
+  // the same run of days as Today's streak, however long (not just the 30 shown)
+  const streak = dayStreak(d.days || {});
 
   const fc = Learn.forecast(items.map(e => e[1]), now, 14), maxF = Math.max(1, ...fc);
   const hardest = items.filter(([, it]) => (it.hist || []).length >= 3)

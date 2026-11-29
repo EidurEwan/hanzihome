@@ -40,7 +40,7 @@ const SLACK = 6;        // DIP the triangle's base reaches past the popup's side
 const STRIP = 70;       // DIP above and below the pointer read when there is no overlay
 const STRIP_FRESH = 1500;
 
-const isHan = c => { const n = c.codePointAt(0); return (n >= 0x3400 && n <= 0x9fff) || n >= 0x20000; };
+const isHan = c => { const n = c.codePointAt(0); return (n >= 0x3400 && n <= 0x9fff) || n >= 0x20000 || n === 0x3007; };   // (〇, the zero in 一九〇〇)
 const inside = (r, p, pad = 0) => p.x >= r.x - pad && p.x < r.x + (r.w || r.width) + pad
   && p.y >= r.y - pad && p.y < r.y + (r.h || r.height) + pad;
 /* is p inside (or on) the triangle abc? */

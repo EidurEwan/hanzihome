@@ -13,7 +13,7 @@
 const TextStory = require('../../site/textstory.js');
 const { repair } = require('./ocrfix');
 
-const isHan = c => { const n = c.codePointAt(0); return (n >= 0x3400 && n <= 0x9fff) || n >= 0x20000; };
+const isHan = c => { const n = c.codePointAt(0); return (n >= 0x3400 && n <= 0x9fff) || n >= 0x20000 || n === 0x3007; };   // (〇, the zero in 一九〇〇)
 
 /* one OCR line -> [{text, x, y, w, h}] for its Chinese words, in the line's coordinates */
 function wordsOf(line, HZ) {

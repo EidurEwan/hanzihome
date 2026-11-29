@@ -492,7 +492,7 @@
     return changed;
   }
 
-  const isHan = c => { const n = c.codePointAt(0); return (n >= 0x3400 && n <= 0x9fff) || n >= 0x20000; };
+  const isHan = c => { const n = c.codePointAt(0); return (n >= 0x3400 && n <= 0x9fff) || n >= 0x20000 || n === 0x3007; };   // (〇, the zero in 一九〇〇)
 
   /* The beginnings were once jobs, then a first cast of figures; a sound's item keeps the
      name its lesson teaches, so items made back then still ask for an old one.
@@ -867,7 +867,7 @@
      words waiting on the same character, the commonest and earliest in the HSK go first.
      rows {word: [rank, HSK level or 0, …]} -> [words in order] */
   function wordOrder(rows, charPos, skip) {
-    const score = ([rank, hsk]) => 0.55 * (rank ? Math.max(0, 1 - Math.log(rank) / Math.log(100000)) : 0) + 0.4 * (hsk ? (7 - hsk) / 6 : 0);
+    const score = ([rank, hsk]) => 0.55 * (rank ? Math.max(0, 1 - Math.log(rank) / Math.log(100000)) : 0) + 0.4 * (hsk ? (8 - hsk) / 7 : 0);   // (as pickScores: 7 is the 7-9 band)
     const out = [];
     for (const w of Object.keys(rows)) {
       if (skip && skip(w)) continue;
@@ -916,15 +916,17 @@
      none. Takes tone marks (rèn shi), tone numbers (ren4shi5, ren4 shi) or both */
   function parsePinyin(s) {
     // ü, u: and v are all the same letter: v
-    const t = String(s || '').toLowerCase().replace(/u:/g, 'v').normalize('NFD').replace(/u\u0308/g, 'v');
+    // (lue and nue, as input methods spell them, are lüe and nüe)
+    const t = String(s || '').toLowerCase().replace(/u:/g, 'v').normalize('NFD').replace(/u\u0308/g, 'v')
+      .replace(/(^|[^a-z])([ln])u(?=[\u0300-\u036f]*e)/g, '$1$2v');
     let letters = '';
-    const tones = [];
+    const tones = [], at = [];                     // at: the letter each tone came after
     for (const ch of t) {
-      if (MARKS[ch]) tones.push(MARKS[ch]);
-      else if (/[1-5]/.test(ch)) tones.push(+ch);
+      if (MARKS[ch]) { tones.push(MARKS[ch]); at.push(letters.length - 1); }
+      else if (/[1-5]/.test(ch)) { tones.push(+ch); at.push(letters.length - 1); }
       else if (/[a-z]/.test(ch)) letters += ch === 'ü' ? 'v' : ch;
     }
-    return { letters: letters.replace(/ü/g, 'v'), tones };
+    return { letters: letters.replace(/ü/g, 'v'), tones, at };
   }
 
   /* A syllable's sound as HanziHome teaches it (site/data/sounds.js, built from
@@ -969,7 +971,25 @@
   function checkPinyin(answer, expected) {
     const a = parsePinyin(answer), e = parsePinyin(expected);
     if (!a.letters || a.letters !== e.letters) return false;
-    const want = syllableTones(expected), got = a.tones.filter(t => t !== 5);
+    const want = syllableTones(expected);
+    // each tone typed belongs to the syllable its letter is in: a tone typed on a neutral
+    // syllable doesn't stand in for the one missing from its neighbour (hao ma3 for hǎo ma)
+    const ends = [];
+    let n = 0;
+    for (const syl of String(expected || '').toLowerCase().split(/\s+/).filter(Boolean)) ends.push(n += parsePinyin(syl).letters.length);
+    if (ends.length === want.length && n === a.letters.length) {
+      const typed = want.map(() => []);
+      for (let i = 0; i < a.tones.length; i++) {
+        const k = ends.findIndex(end => a.at[i] < end);
+        if (a.at[i] < 0 || k < 0) return false;
+        typed[k].push(a.tones[i]);
+      }
+      return want.every((w, k) => {
+        const t = typed[k].filter(x => x !== 5);
+        return w === 5 ? t.length <= 1 : t.length === 1 && t[0] === w;
+      });
+    }
+    const got = a.tones.filter(t => t !== 5);
     const fit = (i, j) => {
       if (j === want.length) return i === got.length;
       if (want[j] === 5) return fit(i, j + 1) || (i < got.length && fit(i + 1, j + 1));
@@ -1001,8 +1021,11 @@
     const out = [];
     for (const m of [item.mean].concat(item.alts || [], item.syn || [])) {
       for (const part of String(m || '').split(/;|\//)) {
-        const n = norm(part);
-        if (n && !out.includes(n)) out.push(n);
+        // a sense written as a list ("in, at"; "dog, hound") takes any one of them too
+        for (const x of [part].concat(part.includes(',') ? part.split(',') : [])) {
+          const n = norm(x);
+          if (n && !out.includes(n)) out.push(n);
+        }
       }
     }
     return out;
@@ -1038,9 +1061,9 @@
     + ' guan guang gui gun guo ha hai han hang hao he hei hen heng hm hng hong hou hu hua huai huan '
     + ' huang hui hun huo ji jia jian jiang jiao jie jin jing jiong jiu ju juan jue jun ka kai kan '
     + ' kang kao ke kei ken keng kong kou ku kua kuai kuan kuang kui kun kuo la lai lan lang lao le '
-    + ' lei leng li lia lian liang liao lie lin ling liu lo long lou lu luan lun luo lv lve m ma mai '
+    + ' lei leng li lia lian liang liao lie lin ling liu lo long lou lu luan lue lun luo lv lve m ma mai '
     + ' man mang mao me mei men meng mi mian miao mie min ming miu mo mou mu n na nai nan nang nao '
-    + ' ne nei nen neng ng ni nian niang niao nie nin ning niu nong nou nu nuan nun nuo nv nve o ou '
+    + ' ne nei nen neng ng ni nian niang niao nie nin ning niu nong nou nu nuan nue nun nuo nv nve o ou '
     + ' pa pai pan pang pao pei pen peng pi pian piao pie pin ping po pou pu qi qia qian qiang qiao '
     + ' qie qin qing qiong qiu qu quan que qun r ran rang rao re ren reng ri rong rou ru rua ruan '
     + ' rui run ruo sa sai san sang sao se sen seng sha shai shan shang shao she shei shen sheng shi '

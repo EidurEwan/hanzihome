@@ -18,7 +18,7 @@
 
 const Books = (() => {
   const PAGE = 5000;
-  const isHan = c => { const n = c.codePointAt(0); return (n >= 0x3400 && n <= 0x9fff) || n >= 0x20000; };
+  const isHan = c => { const n = c.codePointAt(0); return (n >= 0x3400 && n <= 0x9fff) || n >= 0x20000 || n === 0x3007; };   // (〇, the zero in 一九〇〇)
   const hasHan = s => [...s].some(isHan);
 
   // ---------------------------------------------------------------- storage
@@ -30,7 +30,7 @@ const Books = (() => {
       const r = indexedDB.open('hanzihome-books', 1);
       r.onupgradeneeded = () => r.result.createObjectStore('books', { keyPath: 'id' });
       r.onsuccess = () => res(r.result);
-      r.onerror = () => rej(new Error('This browser won\'t keep books (its storage is off or full).'));
+      r.onerror = () => { _db = null; rej(new Error('This browser won\'t keep books (its storage is off or full).')); };   // (tried again next time)
     });
     return _db;
   }
@@ -41,6 +41,7 @@ const Books = (() => {
       const r = fn(store);
       t.oncomplete = () => res(r && 'result' in r ? r.result : undefined);
       t.onerror = () => rej(t.error);
+      t.onabort = () => rej(t.error || new Error('The book store stopped before it was done.'));
     });
   }
   const get = id => tx('readonly', s => s.get(id));
@@ -79,7 +80,7 @@ const Books = (() => {
     }
     const chapters = [];
     let cur = { ch: '', text: '' };
-    for (const raw of text.split(/\r?\n/)) {
+    for (const raw of text.split(/\r\n|\r|\n/)) {      // (\r alone: old Mac files)
       const line = raw.trim();
       if (/^第[零〇一二三四五六七八九十百千万两0-9]+[章回节節卷部篇集]/.test(line) && [...line].length <= 40) {
         if (cur.text.trim()) chapters.push(cur);
@@ -137,11 +138,27 @@ const Books = (() => {
 
   /* chapters into pages: whole paragraphs, at most PAGE characters a page (a longer
      paragraph has a page of its own) */
+  /* a paragraph longer than a page, in pieces that fit: cut after a sentence's end
+     (。！？…), or anywhere when a sentence alone is longer */
+  function longCut(para) {
+    if (para.length <= PAGE) return [para];
+    const out = [];
+    let rest = para;
+    while (rest.length > PAGE) {
+      const head = rest.slice(0, PAGE);
+      let at = Math.max(...['。', '！', '？', '…', '」', '”', '.', '!', '?'].map(m => head.lastIndexOf(m))) + 1;
+      if (at < PAGE / 2) at = PAGE;
+      out.push(rest.slice(0, at));
+      rest = rest.slice(at);
+    }
+    if (rest) out.push(rest);
+    return out;
+  }
   function paginate(chapters) {
     const pages = [];
     for (const c of chapters) {
       let cur = '';
-      for (const para of c.text.split('\n')) {
+      for (const para of c.text.split('\n').flatMap(longCut)) {
         if (cur && cur.length + para.length > PAGE) { pages.push({ ch: c.ch, text: cur }); cur = ''; }
         cur += (cur ? '\n' : '') + para;
       }

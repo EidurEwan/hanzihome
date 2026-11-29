@@ -31,7 +31,7 @@
   const api = typeof browser !== 'undefined' ? browser : chrome;
 
   const HAN = /[㐀-鿿\ud840-\udbbf]/;
-  const isHan = c => { const n = c.codePointAt(0); return (n >= 0x3400 && n <= 0x9fff) || n >= 0x20000; };
+  const isHan = c => { const n = c.codePointAt(0); return (n >= 0x3400 && n <= 0x9fff) || n >= 0x20000 || n === 0x3007; };   // (〇, the zero in 一九〇〇)
   // elements that only style a run of text: their text belongs to the block around them
   const INLINE = new Set(('A ABBR B BDI BDO BIG CITE CODE DATA DEL DFN EM FONT I INS KBD LABEL MARK Q RUBY RB S ' +
     'SAMP SMALL SPAN STRIKE STRONG SUB SUP TIME TT U VAR WBR NOBR').split(' '));

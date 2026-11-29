@@ -96,7 +96,7 @@ function tnWeak(d) {
   if (!weak.length) return null;
   const worst = weak[0], others = [1, 2, 3, 4].filter(t => t !== worst);
   const mixes = t => (d[`mix:${worst}>${t}`] || 0) + (d[`mix:${t}>${worst}`] || 0);
-  return { tones: [worst, others.sort((a, b) => mixes(b) - mixes(a) || (rate(a) || 1) - (rate(b) || 1))[0]] };
+  return { tones: [worst, others.sort((a, b) => mixes(b) - mixes(a) || (rate(a) ?? 1) - (rate(b) ?? 1))[0]] };   // (?? : a tone at 0% is the weakest, not unknown)
 }
 /* n single syllables on only these tones, about equally */
 function tnRoundFocus(n, tones, syl) {
@@ -362,8 +362,10 @@ function tnChanges() {
 }
 
 async function pageTones(kind, sub) {
+  const _live = stillHere();   // (a newer page drawn meanwhile: this one stops)
   app.innerHTML = LOADING;
   await Promise.all([need.tones(), optional(need.sounds())]);
+  if (!_live()) return;
   if (!kind) return tnHome();
   if (kind === 'changes' && sub !== 'go') return tnChanges();
   if (TN_KINDS[kind]) return tnPractice(kind);

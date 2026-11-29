@@ -546,8 +546,10 @@ function grRetry(missed, crumb, back) {
 }
 
 async function pageGrammar(id, sub) {
+  const _live = stillHere();   // (a newer page drawn meanwhile: this one stops)
   app.innerHTML = LOADING;
   await need.gpoints();
+  if (!_live()) return;
   if (!id) return grList();
   if (id === 'daily') return grDaily();
   const p = HZ.gpoints.find(x => x.id === id);

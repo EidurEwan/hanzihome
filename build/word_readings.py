@@ -42,7 +42,8 @@ def load(name):
 
 def save(name, prefix, obj):
     body = json.dumps(obj, ensure_ascii=False, separators=(",", ":"))
-    with io.open(os.path.join(DATA, name), "w", encoding="utf-8") as fh:
+    # (LF, as the other exporters write, on Windows too)
+    with io.open(os.path.join(DATA, name), "w", encoding="utf-8", newline="\n") as fh:
         fh.write("%s=%s;\n" % (prefix, body))
 
 

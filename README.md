@@ -209,8 +209,9 @@ type, how well FSRS predicts you (the chance of recall it gave at each review ag
 were right), the next two weeks, stages, and the items hardest for you. Enter steps through a lesson and
 on to the next review.
 
-**Pronunciation** is a person's recording where there is one: the 8,500 words and characters of
-the HSK lists, and every other word read syllable by syllable (`site/audio/`, from audio-cmn by
+**Pronunciation** is a person's recording where there is one: about 8,500 words and characters
+(most of the older HSK 2.0 lists, so not every HSK 3.0 word: 中国 and 北京 have none), and every
+other word read syllable by syllable (`site/audio/`, from audio-cmn by
 Chen Wang and Yue Tan, CC BY-SA: see `site/audio/LICENSE.md`); the browser's Chinese voice reads
 the rest, or everything if Settings says so. Phones only start sound from a tap, so the first tap
 opens the audio, and a sound refused just before it plays then (`Sound.unlock` in `site/study.js`).
@@ -463,7 +464,11 @@ server.py               optional: serves the same database over HTTP instead
 
 Rebuild with `python build/build.py && python build/export_static.py && python
 build/export_reader.py && python build/word_readings.py` (stop `server.py` first if it is
-running — it holds the database file open).
+running — it holds the database file open), then the steps after it, in order:
+`python build/export_hsk3.py` (HSK 3.0 levels), `python build/refreq.py` (ranks from wordfreq),
+`node build/export_charorder.js`, `node build/export_wordorder.js`, `node build/export_lookalikes.js`
+and `node build/export_s2t.js`. Each of those also runs alone on the site's data as it is, without
+`data/raw/` (`build/export_hsk3.py` needs `data/raw/hsk_complete.json`).
 
 Character detail is split into 64 buckets by codepoint, so opening a character pulls in
 about 300 KB rather than the whole corpus. The word index (6.7 MB) only loads when you

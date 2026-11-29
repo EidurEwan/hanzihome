@@ -52,6 +52,10 @@ def syllable_toned(syl):
     syl = syl.replace("u:", "ü").replace("U:", "Ü").replace("v", "ü")
     m = _SYL_RE.match(syl)
     if not m:
+        # a few CC-CEDICT entries run their syllables together: 兙 shi2ke4 -> shíkè
+        parts = re.findall(r"[a-zA-ZüÜ]+[1-5]?", syl)
+        if len(parts) > 1 and "".join(parts) == syl:
+            return "".join(syllable_toned(p) for p in parts)
         return syl
     body, tone = m.group(1), m.group(2)
     if not tone or tone == "5":

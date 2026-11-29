@@ -361,6 +361,7 @@ async function translateOffline(text, dir) {
 // --------------------------------------------------------------------- page
 
 async function pageTranslate() {
+  const _live = stillHere();   // (a newer page drawn meanwhile: this one stops)
   const key = !!trKey();
   app.innerHTML = `<h1 class="page-title">Translate</h1>
     <section class="card tr-in">
@@ -534,7 +535,8 @@ function drawTranslation(r) {
   const learn = document.getElementById('tr-learn');
   if (learn) learn.addEventListener('click', async () => {
     learn.disabled = true;
-    for (const x of unique) await learnFromReader(x.text, x.pinyin, x.meaning, zhText);
+    // (each word's example is its own sentence, as the Reader gives it, not the whole text)
+    for (const x of unique) await learnFromReader(x.text, x.pinyin, x.meaning, sentenceOf(zhText, x.text));
     Store.save();
     markNav(currentPath());
     learn.textContent = `Added to lessons`;

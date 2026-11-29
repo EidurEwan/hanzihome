@@ -133,16 +133,25 @@ def main():
     for degree in (1, 2):
         name = "phon%d.js" % degree
         head, expr, sets = load(name)
+        kept = []
         for s in sets:
             old = {m[0]: m[1] for m in s[3]}
-            ms = [c for c in members.get(s[0], []) if rel[(s[0], c)] <= degree][:30]
-            s[3] = [[c, old[c] if c in old else toned(c), R(c)] for c in ms]
-        save(name, head, expr, sets)
+            ms = [c for c in members.get(s[0], []) if rel[(s[0], c)] <= degree]
+            # a set is three characters or more (as export_static.py's), counted as the
+            # page lists them: ranked ones only, so a set whose members all went unranked goes
+            if len(ms) < 3:
+                continue
+            s[2] = len(ms)
+            s[3] = [[c, old[c] if c in old else toned(c), R(c)] for c in ms[:30]]
+            kept.append(s)
+        kept.sort(key=lambda s: (-s[2], s[0]))
+        save(name, head, expr, kept)
 
     # ---- productive components -------------------------------------------------
     head, expr, comps = load("components.js")
     for row in comps:
         row[5] = round(sum((1.0 / R(c) for c in contains.get(row[1], ()) if R(c)), 0.0), 5)
+    comps = [row for row in comps if row[5] > 0]     # (in no ranked character: nothing to show)
     comps.sort(key=lambda row: -row[5])
     for i, row in enumerate(comps, 1):
         row[0] = i

@@ -231,6 +231,7 @@ function phCat(c) {
 }
 
 /* the next few, one at a time; each is learned when you go on from it */
+let phKeys = null;          // the Learn page's key handler, while it is open
 function phLearn(c) {
   const batch = c.units.filter(u => !phLearned(u)).slice(0, PH_BATCH);
   if (!batch.length) return phCat(c);
@@ -283,9 +284,11 @@ function phLearn(c) {
     // (said as it comes up, unless the voice is muted in Settings)
     if (Sound.canSay() && !Store.cfg().muteVoice) setTimeout(() => { if (next.isConnected) phSay(phZh(u.ex)); }, 250);
   };
-  /* Space says it again, Enter goes on; gone once you have left */
-  const keys = e => {
-    if (!document.getElementById('ph-next')) return document.removeEventListener('keydown', keys);
+  /* Space says it again, Enter goes on; gone once you have left, and only ever one
+     (opening Learn again replaces the last one's, which still had its own batch) */
+  if (phKeys) document.removeEventListener('keydown', phKeys);
+  const keys = phKeys = e => {
+    if (!document.getElementById('ph-next')) { phKeys = null; return document.removeEventListener('keydown', keys); }
     if (e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
     if (e.key === ' ' || e.key === 'Spacebar') {
       e.preventDefault();
@@ -378,8 +381,10 @@ function phPractice(c) {
 }
 
 async function pagePhrases(id, sub) {
+  const _live = stillHere();   // (a newer page drawn meanwhile: this one stops)
   app.innerHTML = LOADING;
   await need.phrases();
+  if (!_live()) return;
   if (!id) return phList();
   if (id === 'all') return phPractice(null);
   const c = HZ.phrases.find(x => x.id === id);
