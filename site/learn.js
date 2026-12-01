@@ -451,7 +451,9 @@
     listen: false,             // also ask an item's meaning from its sound alone, first
     write: false,              // also ask to write a character, last (hanzi-writer)
     voice: 'female', muteSfx: false, muteVoice: false,
-    audio: 'recorded',         // 'recorded': people's recordings (site/audio/), else 'browser': its voice
+    audio: 'recorded',         // 'recorded': people's recordings (site/audio/), the generated voice
+                               // for the rest; 'speakers': people's only; 'generated': that voice
+                               // first; 'browser': its voice
     vacation: 0,               // when vacation mode began (0: not on vacation)
   };
   const settings = s => Object.assign({}, DEFAULTS, s || {});
@@ -887,10 +889,10 @@
      running text the characters so far make up, by character. newComps: new components
      needed per character over the first 1,000. */
   const PATH_FACTS = {
-    // (HSK 3.0: levels 1 to 6, then the 7-9 band; test/learn.js checks these against the data)
-    mix: { hsk: [597, 918, 1163, 1304, 1717, 1880, 3296], cover: { 500: 73.6, 1000: 89.3 }, newComps: 0.30 },
-    common: { hsk: [1986, 3506, 2551, 2601, 3184, 3356, 5054], cover: { 500: 78.3, 1000: 91.6 }, newComps: 0.30 },
-    hsk: { hsk: [300, 598, 899, 1199, 1499, 1799, 2970], cover: { 500: 69.1, 1000: 89.3 }, newComps: 0.35 },
+    // (HSK 3.0, the 2026 syllabus: levels 1 to 6, then the 7-9 band; test/learn.js checks these against the data)
+    mix: { hsk: [488, 737, 1082, 1468, 1758, 2217, 3308], cover: { 500: 72.1, 1000: 88.1 }, newComps: 0.30 },
+    common: { hsk: [3147, 2498, 3506, 3184, 3068, 3795, 5054], cover: { 500: 78.3, 1000: 91.6 }, newComps: 0.30 },
+    hsk: { hsk: [248, 371, 653, 1092, 1524, 1928, 2966], cover: { 500: 68.8, 1000: 85.6 }, newComps: 0.35 },
   };
 
   /* An HSK level counts as nearly done with at least this share learned and at most this

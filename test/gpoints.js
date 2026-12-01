@@ -1,4 +1,5 @@
-/* Checks for the grammar points (site/data/gpoints.js).
+/* Checks for the grammar points (site/data/gpoints.js), their drills, and how a typed drill
+ * answer is checked (site/grammarstudy.js grCheckTyped).
  *
  *   node test/gpoints.js
  */
@@ -17,7 +18,7 @@ let n = 0;
 const check = (name, fn) => { fn(); n++; console.log('ok  ' + name); };
 const sorted = s => s.split('|').slice().sort().join('|');
 const isHan = s => /[一-鿿]/.test(s);
-const fulls = p => [...p.ex, ...p.gap.map(x => x.full), ...p.order.map(x => x.full), ...p.spot.map(x => x.full)];
+const fulls = p => [...p.ex, ...p.gap.map(x => x.full), ...p.order.map(x => x.full), ...p.spot.map(x => x.full), ...p.drill.map(d => d.full)];
 
 check('every point has its parts', () => {
   assert(HZ.gpoints.length >= 10);
@@ -84,6 +85,67 @@ check('each sentence has its pinyin and English, and shows its pattern', () => {
     }
     for (const ex of p.ex) assert(p.mark.some(m => ex[0].split('|').join('').includes(m)), `${p.id}: ${ex[0]} doesn't show the pattern`);
   }
+});
+
+const han = s => [...s].filter(c => isHan(c)).join('');
+const words = s => s.split('|').filter(isHan);
+const drills = HZ.gpoints.flatMap(p => p.drill.map(d => ({ id: p.id, ...d })));
+
+check('the drills: enough of them, each point with them ending in saying it yourself', () => {
+  assert(HZ.gpoints.filter(p => p.drill.length).length >= 10);
+  for (const p of HZ.gpoints) if (p.drill.length) {
+    assert(p.drill.length >= 3, p.id);
+    assert(p.drill.some(d => d.k === 'say'), `${p.id}: no say drill`);
+  }
+});
+
+check('a drill has what its kind asks for', () => {
+  for (const d of drills) {
+    const at = `${d.id}: ${d.ok[0][0]}`;
+    assert(['sub', 'add', 'change', 'say'].includes(d.k), at);
+    assert(/[a-z]/i.test(d.en), at);
+    if (d.k === 'say') assert(!d.from, at);
+    else assert(d.from && d.cue, at);
+    if (d.k === 'sub' || d.k === 'add') {
+      assert(d.cueEn && d.cuePin, `${at}: the cue's meaning and pinyin`);
+      assert(han(d.ok[0][0]).includes(han(d.cue)), `${at}: the answer has no ${d.cue}`);
+    }
+    if (d.from) assert.notStrictEqual(han(d.from[0]), han(d.ok[0][0]), `${at}: the same as its model`);
+  }
+});
+
+check('every drill answer and tile has its pinyin, and no wrong tile is in the answer', () => {
+  for (const d of drills) {
+    for (const [w, pin] of d.ok) {
+      const zs = w.split('|'), ps = pin.split('|');
+      assert.strictEqual(zs.length, ps.length, w);
+      zs.forEach((z, i) => { if (isHan(z)) assert(ps[i], `${d.id}: no pinyin for ${z}`); });
+    }
+    for (const w of [...words(d.ok[0][0]), ...d.extra]) assert(d.pins[w], `${d.id}: no pinyin for tile ${w}`);
+    for (const w of d.extra) assert(!words(d.ok[0][0]).includes(w), `${d.id}: ${w} is in the answer`);
+    assert(d.extra.length <= 3, d.id);
+    assert.strictEqual(new Set(d.ok.map(o => o[0])).size, d.ok.length, `${d.id}: the same answer twice`);
+  }
+});
+
+/* the page's own checking, without a page */
+const SITE = path.join(__dirname, '..', 'site');
+const page = { HZ, Learn: require(path.join(SITE, 'learn.js')), toTrad: s => s, document: undefined,
+  isHan: c => { const k = c.codePointAt(0); return (k >= 0x3400 && k <= 0x9fff) || k >= 0x20000 || k === 0x3007; } };
+vm.createContext(page);
+vm.runInContext(fs.readFileSync(path.join(SITE, 'grammarstudy.js'), 'utf8'), page);
+const typed = (id, answer, text) => page.grCheckTyped(drills.find(d => d.id === id && d.ok[0][0] === answer), text);
+
+check('a typed answer: characters or pinyin, any spacing, tones or not, punctuation ignored', () => {
+  for (const t of ['我比他忙。', '我比他忙', ' 我 比 他 忙 ', 'wo bi ta mang', 'wobitamang', 'Wǒ bǐ tā máng.', 'wo3 bi3 ta1 mang2']) {
+    assert(typed('bi', '我|比|他|忙|。', t), t);
+  }
+  for (const t of ['我比他很忙。', '他比我忙', 'wo bi ta hen mang', 'wo ta bi mang', 'x']) assert(!typed('bi', '我|比|他|忙|。', t), t);
+});
+
+check('a typed answer may be any of the right ones, in characters or pinyin', () => {
+  for (const t of ['我明天去北京', '明天我去北京', 'mingtian wo qu beijing']) assert(typed('time', '我|明天|去|北京|。', t), t);
+  for (const t of ['ta qu nar', 'ta qu nali', '他去哪里？']) assert(typed('qwords', '他|去|哪儿|？', t), t);
 });
 
 console.log(`\n${n} checks passed`);

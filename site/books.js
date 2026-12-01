@@ -23,38 +23,61 @@ const Books = (() => {
 
   // ---------------------------------------------------------------- storage
 
+  // two stores: 'books', each whole book, read only to open one; and 'meta', a few
+  // fields of each ({id, title, author, pages: how many, at, added}), so the list and
+  // turning a page don't read or write a whole novel
   let _db = null;
+  const summary = b => ({ id: b.id, title: b.title, author: b.author, pages: b.pages.length, at: b.at || 0, added: b.added });
   function db() {
     if (_db) return _db;
     _db = new Promise((res, rej) => {
-      const r = indexedDB.open('hanzihome-books', 1);
-      r.onupgradeneeded = () => r.result.createObjectStore('books', { keyPath: 'id' });
+      const r = indexedDB.open('hanzihome-books', 2);
+      r.onupgradeneeded = e => {
+        const d = r.result;
+        if (!d.objectStoreNames.contains('books')) d.createObjectStore('books', { keyPath: 'id' });
+        if (!d.objectStoreNames.contains('meta')) {
+          const meta = d.createObjectStore('meta', { keyPath: 'id' });
+          if (e.oldVersion >= 1) {       // books kept before: their summaries, once
+            r.transaction.objectStore('books').openCursor().onsuccess = ev => {
+              const c = ev.target.result;
+              if (c) { meta.put(summary(c.value)); c.continue(); }
+            };
+          }
+        }
+      };
       r.onsuccess = () => res(r.result);
       r.onerror = () => { _db = null; rej(new Error('This browser won\'t keep books (its storage is off or full).')); };   // (tried again next time)
     });
     return _db;
   }
-  async function tx(mode, fn) {
+  async function tx(mode, fn, stores = 'books') {
     const d = await db();
     return new Promise((res, rej) => {
-      const t = d.transaction('books', mode), store = t.objectStore('books');
-      const r = fn(store);
+      const t = d.transaction(stores, mode);
+      const r = fn(...[].concat(stores).map(s => t.objectStore(s)));
       t.oncomplete = () => res(r && 'result' in r ? r.result : undefined);
       t.onerror = () => rej(t.error);
       t.onabort = () => rej(t.error || new Error('The book store stopped before it was done.'));
     });
   }
-  const get = id => tx('readonly', s => s.get(id));
-  const put = book => tx('readwrite', s => s.put(book));
-  const remove = id => tx('readwrite', s => s.delete(id));
+  const BOTH = ['books', 'meta'];
+  async function get(id) {
+    let book, meta;
+    await tx('readonly', (b, m) => { b.get(id).onsuccess = e => { book = e.target.result; }; m.get(id).onsuccess = e => { meta = e.target.result; }; }, BOTH);
+    if (book && meta) book.at = meta.at;           // (the page is kept in meta)
+    return book;
+  }
+  const put = book => tx('readwrite', (b, m) => { b.put(book); m.put(summary(book)); }, BOTH);
+  const remove = id => tx('readwrite', (b, m) => { b.delete(id); m.delete(id); }, BOTH);
   async function list() {
-    const all = (await tx('readonly', s => s.getAll())) || [];
-    return all.map(b => ({ id: b.id, title: b.title, author: b.author, pages: b.pages.length, at: b.at || 0, added: b.added }))
-      .sort((a, b) => b.added - a.added);
+    const all = (await tx('readonly', m => m.getAll(), 'meta')) || [];
+    return all.sort((a, b) => b.added - a.added);
   }
   async function seen(id, n) {
-    const b = await get(id);
-    if (b && b.at !== n) { b.at = n; await put(b); }
+    await tx('readwrite', m => {
+      const r = m.get(id);
+      r.onsuccess = () => { const s = r.result; if (s && s.at !== n) { s.at = n; m.put(s); } };
+    }, 'meta');
   }
 
   // ---------------------------------------------------------------- reading

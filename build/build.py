@@ -410,8 +410,9 @@ def load_mmah():
 
 
 def load_hsk():
-    """-> {simplified word: [levels]}: HSK 3.0, levels 1 to 6 and 7 for the 7-9 band
-    (the list's "new-1" ... "new-7"; its "old-" HSK 2.0 levels are left out)."""
+    """-> {simplified word: [levels]}: HSK 3.0 as in the 2026 syllabus, levels 1 to 6 and 7 for
+    the 7-9 band (the list's "newest-1" ... "newest-7"; its "new-" 2021 HSK 3.0 and "old-"
+    HSK 2.0 levels are left out)."""
     path = os.path.join(RAW, "hsk_complete.json")
     out = defaultdict(set)
     with io.open(path, encoding="utf-8") as fh:
@@ -425,7 +426,7 @@ def load_hsk():
         for L in levels:
             if not L:
                 continue
-            m = re.match(r"new-(\d)$", str(L))
+            m = re.match(r"newest-(\d)$", str(L))
             if m:
                 out[w].add(int(m.group(1)))
     log("  hsk words: %d" % len(out))

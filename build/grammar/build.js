@@ -5,7 +5,18 @@
  *   level: roughly its HSK level, mistake: [wrong, right, why], ex: [[zh, en], …],
  *   gap: [[zh with ___, answer, [wrong options], en], …],
  *   order: [[en, 'words|cut|like|this|。', [other right orders]], …],
- *   spot: [[right, wrong, en], …]}
+ *   spot: [[right, wrong, en], …],
+ *   drill: [{k, from, cue, cueEn, a, alt, en, trap}, …] (some points)}
+ * The drills are pattern practice, making a sentence rather than recognising one. k is the kind:
+ *   sub     say the model sentence (from) again with the cue word in it, in place of one of its own
+ *   add     say it again with the cue word added, in its place
+ *   change  do to it what the cue says (make it negative, a question, turn it round)
+ *   say     the English (en) in Chinese
+ * a is the answer cut into the words its tiles are ('我|比|他|忙|。'), alt the other right
+ * answers (typed, or from the same tiles), trap the wrong words offered among the tiles.
+ * A drill comes out as {k, from: [words, pinyin], cue, cueEn, cuePin, en,
+ *   ok: [[words, pinyin], …] (the answer, then the others), extra: [wrong tiles],
+ *   pins: {tile: pinyin}, full: [words, pinyin, en]}.
  * An example comes out as ['我|是|学生|。', 'wǒ|shì|xué sheng|', 'I am a student.'].
  * Usage: node build/grammar/build.js */
 'use strict';
@@ -45,6 +56,32 @@ const asEx = (joined, en) => {
   return [joined, tilesPin(words).join('|'), en];
 };
 
+/* a drill: the wrong tiles are the trap words, then the model's words the answer has no use
+   for (in a substitution, the word the cue replaces), but none that shares a character with
+   the answer: 喝茶 beside 喝, or 中国 and 人 beside 中国人, would only puzzle */
+const EXTRA = 3;
+const KINDS = ['sub', 'add', 'change', 'say'];
+const isHan = s => /[一-鿿]/.test(s);
+/* readings the segmenter gives a word cut out alone that it doesn't have in these sentences */
+const PIN = { 下个月: 'xià ge yuè', 哪儿: 'nǎr' };
+const pinsOf = words => tilesPin(words).map((p, i) => PIN[words[i]] || p);
+function drill(id, d) {
+  if (!KINDS.includes(d.k)) throw new Error(`${id}: kind ${d.k}`);
+  const words = d.a.split('|');
+  const from = d.from ? fixSaid([...cut(d.from), '']).slice(0, 2) : null;
+  const inAnswer = new Set([...d.a].filter(isHan));
+  const fromWords = (from ? from[0].split('|').filter(isHan) : []).filter(w => ![...w].some(c => inAnswer.has(c)));
+  const extra = [...new Set([...(d.trap || []), ...fromWords])].filter(w => !words.includes(w)).slice(0, EXTRA);
+  const tiles = [...new Set([...words.filter(isHan), ...extra])];
+  return {
+    k: d.k, from, cue: d.cue || '', cueEn: d.cueEn || '',
+    cuePin: !d.cueEn || !isHan(d.cue) ? '' : PIN[d.cue] || cut(d.cue)[1].split('|').filter(Boolean).join(' '),
+    en: d.en,
+    ok: [d.a, ...(d.alt || [])].map(s => [s, pinsOf(s.split('|')).join('|')]),
+    extra, pins: Object.fromEntries(tiles.map(w => [w, pinsOf([w])[0]])), full: [d.a, pinsOf(words).join('|'), d.en],
+  };
+}
+
 const points = JSON.parse(fs.readFileSync(path.join(__dirname, 'points.json'), 'utf8'));
 const out = points.map(p => ({
   id: p.id, level: p.level, title: p.title, pattern: p.pattern, why: p.why, mark: p.mark,
@@ -57,6 +94,7 @@ const out = points.map(p => ({
   }),
   order: p.order.map(([en, a, alt]) => ({ en, a, alt: alt || [], full: asEx(a, en) })),
   spot: p.spot.map(([right, wrong, en]) => ({ en, right, wrong, full: fixSaid([...cut(right), en]) })),
+  drill: (p.drill || []).map(d => drill(p.id, d)),
 }));
 fs.writeFileSync(path.join(D, 'gpoints.js'), `HZ.gpoints=${JSON.stringify(out)};\n`);
-console.log(`site/data/gpoints.js: ${out.length} points, ${out.reduce((n, p) => n + p.gap.length + p.order.length + p.spot.length, 0)} exercises, ${(fs.statSync(path.join(D, 'gpoints.js')).size / 1024).toFixed(0)} KB`);
+console.log(`site/data/gpoints.js: ${out.length} points, ${out.reduce((n, p) => n + p.gap.length + p.order.length + p.spot.length + p.drill.length, 0)} exercises (${out.reduce((n, p) => n + p.drill.length, 0)} drills), ${(fs.statSync(path.join(D, 'gpoints.js')).size / 1024).toFixed(0)} KB`);

@@ -31,7 +31,7 @@ const isTouch = () => matchMedia('(hover: none)').matches;
 
 /* Bump whenever the build rewrites site/data, so browsers stop serving the old copy.
    index.html carries the same number on the data scripts it loads itself. */
-const DATA_VERSION = 25;
+const DATA_VERSION = 30;
 
 const _loading = {};
 function loadScript(src) {
@@ -40,7 +40,9 @@ function loadScript(src) {
     const s = document.createElement('script');
     s.src = src + '?v=' + DATA_VERSION;
     s.onload = () => res(true);
-    s.onerror = () => rej(new Error('could not load ' + src));
+    // (forgotten, so the next ask tries again: a server stopped for a moment, or a dropped
+    // connection, would otherwise fail that file until the page is reloaded)
+    s.onerror = () => { delete _loading[src]; s.remove(); rej(new Error('could not load ' + src)); };
     document.head.appendChild(s);
   });
   return _loading[src];
@@ -1117,8 +1119,10 @@ function markNav(path) {
   });
   const due = Store.due().length;
   const b = document.getElementById('due-badge');
-  if (String(due) !== b.textContent && !b.hidden && due) Motion.play(b, 'm-bump');
-  b.hidden = !due; b.textContent = due;
+  // (99+ past that: the rail's badge has room for two figures; the number is read out whole)
+  const shown = due > 99 ? '99+' : String(due);
+  if (shown !== b.textContent && !b.hidden && due) Motion.play(b, 'm-bump');
+  b.hidden = !due; b.textContent = shown;
   b.setAttribute('aria-hidden', 'true');
   document.getElementById('due-sr').textContent = due ? `, ${due} review${due === 1 ? '' : 's'} due` : '';
   paintProfile();
@@ -1370,15 +1374,15 @@ function coverageCard() {
   return `
   <section class="card">
     <h2>Reading coverage <i class="info-i" title="How much of an ordinary Chinese text is made of characters you know">i</i></h2>
-    <div class="donut">${donut(cov.pct)}
-      <div><p class="small muted" style="margin-bottom:8px">The top 500 characters alone
-        cover about ${topCoverage(500).toFixed(0)}% of running text. Take lessons, or mark
-        characters you know as Known, to watch this climb.</p>
-        ${learned.length < READ_FROM
-          ? '<a class="btn" href="#/frequency">Mark the ones you already know</a>'
-          : '<a class="btn" href="#/reader">Practice your reading</a>'}</div></div>
-    <p class="small muted">Your goal: <b>${num(toGoal)}</b> of the ${num(goal)} most common characters learned
-      (${Math.floor(toGoal / goal * 100)}%). <a href="#/settings">Change it</a></p>
+    <!-- the donut with your goal beside it, then what it means and where to go, full width -->
+    <div class="donut cov-top">${donut(cov.pct)}
+      <p class="small muted">Your goal: <b>${num(toGoal)}</b> of the ${num(goal)} most common characters learned
+        (${Math.floor(toGoal / goal * 100)}%). <a href="#/settings">Change it</a></p></div>
+    <p class="small muted cov-note">The top 500 characters alone cover about ${topCoverage(500).toFixed(0)}% of
+      running text. Take lessons, or mark characters you know as Known, to watch this climb.</p>
+    ${learned.length < READ_FROM
+      ? '<a class="btn" href="#/frequency">Mark the ones you already know</a>'
+      : '<a class="btn" href="#/reader">Practice your reading</a>'}
   </section>`;
 }
 /* Study next / Add extras: characters worth learning soon (paintRail fills it) */
@@ -1822,8 +1826,12 @@ async function pageCharacter(ch) {
     HZ.lookalike ? null : optional(loadScript('data/lookalike.js'))]);
   if (!_live()) return;
   if (!d) {
+    // (its chunk not loaded: the file couldn't be fetched, which is not the same as no data)
+    const fetchFailed = !HZ.chunk[bucketOf(ch)];
     app.innerHTML = withRail(`<div class="card"><h1>${esc(ch)}</h1>
-      <p class="empty">No data for this character.</p></div>`);
+      <p class="empty">${fetchFailed ? 'This character\'s data couldn\'t be fetched. Check the connection or that the site is still being served, then <a href="#" data-retry>try again</a>.' : 'No data for this character.'}</p></div>`);
+    const again = app.querySelector('[data-retry]');
+    if (again) again.addEventListener('click', e => { e.preventDefault(); render(); });
     paintRail();
     return;
   }
@@ -1853,7 +1861,7 @@ async function pageCharacter(ch) {
   fact('piece', `Component in <b>${d.ai.length}</b> character${d.ai.length === 1 ? '' : 's'}`);
   if (d.st) fact('stroke', `<b>${d.st}</b> strokes`);
   if (d.kr) fact('radical', `Radical: ${charLink(d.kr, 'han')} <span class="muted">${esc(glossOf(d.kr))}</span>`);
-  if (d.h) fact('hsk', `<b>${hskName(d.h)}</b> vocabulary`);
+  if (d.h) fact('hsk', `First in <b>${hskName(d.h)}</b>`);   // (the level whose words bring it in, as in the HSK lists)
 
   // what the top of the page says it means: the reading lessons teach
   const mainRd = d.rd.find(r => r[1] === mainPin) || first;
@@ -2190,12 +2198,11 @@ async function pageReader() {
     </a>`;
   };
   const levels = Object.keys(byLevel).sort();
-  app.dataset.layout = 'wide';
+  // (the same width as Words, Characters and Translate, so going between them nothing jumps)
   app.innerHTML = '<h1 class="page-title">Reader</h1>' + withRail(`
     <div class="rd-top">
       <p class="lede">Short original stories graded by HSK level. Tap any word for its meaning; the
          ones you have marked are coloured as you read.</p>
-      <a class="btn quiet" href="#rd-own" id="rd-own-go">Paste your own text</a>
     </div>
     <section class="card rd-next" id="rd-next" aria-label="Read next" hidden></section>
     <div class="rd-shelf-head">
@@ -2205,34 +2212,7 @@ async function pageReader() {
     </div>
     ${levels.map(l => `<section class="rd-level" data-level="${l}" aria-label="${esc(HZ.levelNames[l])}, ${hskName(l)}">
       <h3 class="rd-level-h">${esc(HZ.levelNames[l])} · ${hskName(l)} <span class="muted">${byLevel[l].length} stories</span></h3>
-      <div class="rd-shelf">${byLevel[l].map(card).join('')}</div></section>`).join('')}
-
-    <h2 class="sec-h" id="rd-own">Your own text</h2>
-    <div class="decomp-box pad">
-      <p class="muted small">Paste anything — an article, a chat, a textbook passage. It opens in
-        the same reader as the stories, split into words with the meaning each one has there.
-        The meanings are worked out from the dictionary, so now and then one will be off.</p>
-      <textarea id="reader-text" placeholder="把中文放在这里…">${esc(readerText())}</textarea>
-      <p class="row" style="margin-top:10px"><button class="btn" id="do-read">Read it</button></p>
-    </div>
-
-    <h2 class="sec-h">Books</h2>
-    <div class="decomp-box pad">
-      <p class="muted small">A book (EPUB) or a long text file opens here a page at a time, and remembers where you
-        are. Books stay in this browser.</p>
-      <div id="book-list"></div>
-      <p class="row"><label class="btn quiet book-pick">Open a book or text file…<input type="file" id="book-file"
-        accept=".epub,.txt,text/plain,application/epub+zip" hidden></label><span class="small" id="book-msg"></span></p>
-    </div>
-
-    ${/^https?:$/.test(location.protocol) ? `<h2 class="sec-h">From any web page</h2>
-    <div class="decomp-box pad">
-      <p class="muted small">Drag this button to your bookmarks bar. On a page in Chinese, click it to read the page here
-        (or select a part first, to read just that).</p>
-      <p><a class="btn quiet bookmarklet" href="${esc(bookmarklet())}" onclick="return false"
-        title="Drag me to the bookmarks bar">📖 Read in HanziHome</a></p>
-      <p class="small muted">In the desktop app, Read the screen does this for anything on screen.</p>
-    </div>` : ''}`);
+      <div class="rd-shelf">${byLevel[l].map(card).join('')}</div></section>`).join('')}`);
   // the shelf: one level at a time (the level of the story to read next, until you pick one)
   const showLevel = l => {
     app.querySelectorAll('.rd-level').forEach(s => { s.hidden = s.dataset.level !== String(l); });
@@ -2243,54 +2223,12 @@ async function pageReader() {
   };
   app.querySelectorAll('[data-rl]').forEach(b => b.addEventListener('click', () => showLevel(b.dataset.rl)));
   showLevel(levels[0]);
-  document.getElementById('rd-own-go').addEventListener('click', e => {
-    e.preventDefault();
-    document.getElementById('rd-own').scrollIntoView({ block: 'start' });
-    document.getElementById('reader-text').focus({ preventScroll: true });
-  });
   fillReadNext(showLevel);
-  document.getElementById('do-read').addEventListener('click', () => {
-    const t = document.getElementById('reader-text').value;
-    if (!t.trim()) return;
-    setReaderText(t);
-    go('/reader/text');
-  });
-  paintBooks();
-  document.getElementById('book-file').addEventListener('change', async e => {
-    const f = e.target.files[0], msg = document.getElementById('book-msg');
-    e.target.value = '';
-    if (!f) return;
-    msg.textContent = 'Opening…'; msg.classList.remove('sync-err');
-    try {
-      await needBooks();
-      const book = await Books.open(f);
-      go('/reader/book/' + book.id);
-    } catch (err) {
-      msg.textContent = err.message || String(err); msg.classList.add('sync-err');
-    }
-  });
   paintRail();
 }
 
 /* ---- books (books.js): kept in this browser, read a page at a time ---- */
 const needBooks = () => Promise.all([loadScript('zip.js'), loadScript('books.js')]);
-
-async function paintBooks() {
-  const box = document.getElementById('book-list');
-  if (!box) return;
-  let list = [];
-  try { await needBooks(); list = await Books.list(); } catch (e) { /* no IndexedDB: nothing kept */ }
-  box.innerHTML = list.length ? `<ul class="books">${list.map(b => `<li>
-      <a href="#/reader/book/${esc(b.id)}"><b class="han">${zhOne(b.title)}</b>${b.author ? ` <span class="muted">${esc(b.author)}</span>` : ''}</a>
-      <span class="small muted">page ${b.at + 1} of ${b.pages}</span>
-      <i class="book-bar"><i style="width:${Math.round(100 * (b.at + 1) / b.pages)}%"></i></i>
-      <button class="btn quiet" data-unbook="${esc(b.id)}" aria-label="Remove ${esc(b.title)}">×</button></li>`).join('')}</ul>` : '';
-  box.querySelectorAll('[data-unbook]').forEach(btn => btn.addEventListener('click', async () => {
-    if (!confirm('Remove this book from this browser?')) return;
-    await Books.remove(btn.dataset.unbook);
-    paintBooks();
-  }));
-}
 
 async function pageBook(id, n) {
   const _live = stillHere();   // (a newer page drawn meanwhile: this one stops)
@@ -2313,41 +2251,6 @@ async function pageBook(id, n) {
     <span class="small muted">${at + 1} / ${book.pages.length}</span>${link(at + 1, 'Next page →')}</p>`,
     { kind: 'book', next: at + 1 < book.pages.length ? `#/reader/book/${encodeURIComponent(id)}/${at + 1}` : '' });
   Books.seen(id, at).catch(() => {});
-}
-
-/* the bookmarklet: run on any page, it opens #/reader/incoming here and hands it the
-   page's text (the selection, else the part of the page with the most Chinese) */
-function bookmarklet() {
-  const here = location.href.split('#')[0] + '#/reader/incoming';
-  return 'javascript:' + encodeURIComponent(`(function(){var s=String(getSelection()).trim(),best=document.body,n=0;
-if(!s){[].forEach.call(document.querySelectorAll('article,main,[role=main],#content,.content,.article,.post'),function(e){
-var k=(e.innerText.match(/[\u4e00-\u9fff]/g)||[]).length;if(k>n){n=k;best=e}})}
-var w=window.open(${JSON.stringify(here)});if(!w){alert('HanziHome: allow pop-ups on this site');return}
-var m={hanzihome:'read',title:document.title,text:(s||best.innerText).slice(0,200000)};
-addEventListener('message',function f(e){if(e.source===w&&e.data&&e.data.hanzihome==='ready'){w.postMessage(m,'*');removeEventListener('message',f)}})})()`
-    .replace(/\n/g, ''));
-}
-
-/* where the bookmarklet opens: say it's ready, take the text, read it */
-function pageIncoming() {
-  app.innerHTML = '<div class="card"><p class="empty">Waiting for the page’s text…</p></div>';
-  const take = e => {
-    const d = e.data;
-    // only from the page the button was pressed on, the one that opened this tab
-    if (!window.opener || e.source !== window.opener) return;
-    if (!d || d.hanzihome !== 'read' || typeof d.text !== 'string') return;
-    removeEventListener('message', take);
-    setReaderText(d.text.slice(0, 200000), String(d.title || '').slice(0, 80));
-    go('/reader/text');
-  };
-  addEventListener('message', take);
-  if (window.opener) window.opener.postMessage({ hanzihome: 'ready' }, '*');
-  setTimeout(() => {
-    if (currentPath() === '/reader/incoming') {
-      removeEventListener('message', take);
-      app.innerHTML = '<div class="card"><p class="empty">Nothing arrived. Use the Read in HanziHome button from a page in Chinese.</p></div>';
-    }
-  }, 8000);
 }
 
 /* A word is known ('learned') when marked or learnt as a word, or when every character in
@@ -2546,7 +2449,7 @@ function pageScreen() {
 
 /* What is being read (opts.kind: 'story' with its id, 'book' with the next page's href, or
    'text'), the words looked up in it, and the sentences translated so far. */
-let _readCtx = {}, _looked = new Map(), _sentTr = {}, _sentEx = {}, _sentToks = [];
+let _readCtx = {}, _looked = new Map(), _sentTr = {}, _sentEx = {}, _sentToks = [], _sxOpen = new Set();
 
 /* the reading view's own settings, kept in this browser: text size and focus mode */
 const READ_SIZE_KEY = 'hanzihome.readSize', READ_FOCUS_KEY = 'hanzihome.readFocus';
@@ -2560,6 +2463,7 @@ function showStory(st, back, nav, opts) {
   _looked = new Map();
   _sentTr = {};
   _sentEx = {};
+  _sxOpen = new Set();
   const focus = !!readPref(READ_FOCUS_KEY, false);
   app.innerHTML = `
     <p class="crumb"><a href="#/reader">← ${esc(back)}</a></p>
@@ -2619,12 +2523,9 @@ function showStory(st, back, nav, opts) {
   });
   document.getElementById('read-finish').addEventListener('click', paintReadDone);
   document.getElementById('pane').addEventListener('click', e => {
-    const x = e.target.closest('[data-trclose]');
-    if (x) { delete _sentTr[x.dataset.trclose]; paintStory(); return; }
+    // (one card a sentence: closing it closes its translation too)
     const xe = e.target.closest('[data-exclose]');
-    if (xe) { delete _sentEx[xe.dataset.exclose]; paintStory(); return; }
-    const tr = e.target.closest('[data-extr]');
-    if (tr) translateSentence(tr.dataset.extr);
+    if (xe) { delete _sentEx[xe.dataset.exclose]; delete _sentTr[xe.dataset.exclose]; paintStory(); }
   });
   // a grammar point under a sentence lights up its words, in the card and in the text
   const exLight = (e, on) => {
@@ -2637,6 +2538,11 @@ function showStory(st, back, nav, opts) {
     if (sent) [...sent.querySelectorAll('.w')].forEach((w, i) => w.classList.toggle('sx-hl', !!(cws[i] && cws[i].classList.contains('hl'))));
   };
   const paneEl = document.getElementById('pane');
+  // (which grammar points are open, so a redraw, say when the translation comes, keeps them)
+  paneEl.addEventListener('toggle', e => {
+    const d = e.target.closest && e.target.closest('details[data-sx]');
+    if (d) _sxOpen[d.open ? 'add' : 'delete'](d.dataset.sx);
+  }, true);
   ['mouseover', 'focusin'].forEach(ev => paneEl.addEventListener(ev, e => exLight(e, true)));
   ['mouseout', 'focusout'].forEach(ev => paneEl.addEventListener(ev, e => exLight(e, false)));
   paintStory();
@@ -2663,15 +2569,15 @@ function paintStory() {
   _sentToks = [];
   pane.innerHTML = st.seg.map(par => {
     let html = '', open = false, ended = false;
-    const start = () => { html += `<span class="sent${_sentTr[si] || _sentEx[si] ? ' on' : ''}" data-si="${si}">`; open = true; _sentToks[si] = []; };
+    const start = () => { html += `<span class="sent${_sentEx[si] ? ' on' : ''}" data-si="${si}">`; open = true; _sentToks[si] = []; };
     // a sentence with its grammar or translation open: the paragraph breaks right after it,
     // the cards go under it, and the paragraph carries on below them
     const close = () => {
       if (!open) return;
       html += '</span>';
       open = false;
-      if (_sentEx[si] || _sentTr[si]) {
-        html += '</p>' + (_sentEx[si] ? sentExCard(si) : '') + (_sentTr[si] ? sentTrCard(si) : '') + '<p class="sent-cont">';
+      if (_sentEx[si]) {
+        html += '</p>' + sentExCard(si) + '<p class="sent-cont">';
       }
       si++;
     };
@@ -2738,48 +2644,21 @@ function saySentence(si) {
   if (t && canSpeak()) Sound.speak(t, Store.cfg());
 }
 
-const _trCache = new Map();    // sentence -> its result, for this visit
+const _trCache = new Map();    // sentence -> its translation, for this visit
+/* the sentence in English, with a translator key (Settings): it heads the sentence's card */
 async function translateSentence(si) {
   const text = sentText(si);
-  if (!text) return;
-  hideWordPopNow();
+  if (!text || !trKey()) return;
   if (_trCache.has(text)) { _sentTr[si] = _trCache.get(text); paintStory(); return; }
   _sentTr[si] = { busy: true };
   paintStory();
   const story = _story;
   let r;
-  if (trKey()) {
-    try { r = await translateWithGemini(text, 'zh-en'); }
-    catch (e) {
-      const why = trError(e);
-      r = await translateOffline(text, 'zh-en').catch(() => ({ source: 'offline', grammar: [] }));
-      r.msg = why.msg.replace(/ Here is the offline reading\.$/, '') + ' This is the offline reading.';
-    }
-  } else {
-    r = await translateOffline(text, 'zh-en').catch(() => ({ source: 'offline', grammar: [] }));
-  }
-  if (r.source === 'api' || !r.msg) _trCache.set(text, r);
-  if (_story !== story || !_sentTr[si]) return;      // moved on, or closed meanwhile
+  try { r = await translateWithGemini(text, 'zh-en'); _trCache.set(text, r); }
+  catch (e) { r = { failed: trError(e).msg.replace(/ Here is the offline reading\.$/, '') }; }
+  if (_story !== story || !_sentEx[si]) return;      // moved on, or closed meanwhile
   _sentTr[si] = r;
   paintStory();
-}
-
-function sentTrCard(si) {
-  const r = _sentTr[si];
-  const close = `<button type="button" class="sent-tr-x" data-trclose="${si}" aria-label="Close the translation">×</button>`;
-  if (r.busy) return `<div class="sent-tr" aria-live="polite">${close}<p class="muted small">Translating…</p></div>`;
-  const grammar = (r.grammar || []).slice(0, 4).map(g => `<li><b>${esc(g.title)}</b>${g.explanation ? ` — ${esc(g.explanation)}` : ''}</li>`).join('');
-  const body = r.source === 'api'
-    ? `<p class="sent-tr-en">${esc(r.translation)}</p>${r.structure ? `<p class="small muted han">${esc(r.structure)}</p>` : ''}`
-    : `<p class="sent-tr-en offline">${esc(r.gloss || '')}</p>`;
-  const foot = r.source === 'api'
-    ? 'Translated by Google’s Gemini with your key.'
-    : r.msg ? esc(r.msg)
-    : 'Word by word, worked out offline. <a href="#/settings">Add a Google AI Studio key</a> (Settings → Translator) for a full translation.';
-  return `<div class="sent-tr" aria-live="polite">${close}${body}
-    ${grammar ? `<ul class="sent-tr-g small">${grammar}</ul>` : ''}
-    ${r.notes ? `<p class="small muted">${esc(r.notes)}</p>` : ''}
-    <p class="small muted sent-tr-foot">${foot}</p></div>`;
 }
 
 /* ---- a sentence's grammar, explained under its paragraph ----
@@ -2790,6 +2669,7 @@ function explainSentence(si) {
   hideWordPopNow();
   _sentEx[si] = true;
   paintStory();
+  if (!_sentTr[si]) translateSentence(si);
   const card = document.querySelector(`#pane .sent-ex[data-si="${si}"]`);
   if (card) card.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 }
@@ -2847,7 +2727,7 @@ function sentenceGrammar(si) {
 
 function sentExCard(si) {
   const { words, points } = sentenceGrammar(si);
-  const close = `<button type="button" class="sent-tr-x" data-exclose="${si}" aria-label="Close the grammar">×</button>`;
+  const close = `<button type="button" class="sent-tr-x" data-exclose="${si}" aria-label="Close">×</button>`;
   const ofWord = w => points.map((p, n) => (p.words.includes(w) ? n + 1 : 0)).filter(Boolean);
   const row = words.map(x => {
     if (x.punct) return '';
@@ -2857,18 +2737,31 @@ function sentExCard(si) {
       <small class="sx-gl" title="${esc(x.gloss)}">${esc(short.length > 22 ? short.slice(0, 21) + '…' : short)}</small>
       ${ps.length ? `<b class="sx-n">${ps.join(' ')}</b>` : ''}</span>`;
   }).join('');
-  const list = points.map((p, n) => `<li class="sx-point g${n % 4}" data-p="${n + 1}" tabindex="0">
-      <span class="sx-num" aria-hidden="true">${n + 1}</span>
-      <div><b>${p.note ? `<span class="han">${zhOne(p.title)}</span> <span class="sx-pp">${esc(p.pin)}</span>` : esc(p.title)}</b>
-        <p>${esc(p.explanation)}</p>
-        ${p.link ? `<a class="small" href="#/grammar/${p.link}">Practise this pattern →</a>` : ''}</div></li>`).join('');
+  // each point one line: a story's note says itself there; a pattern opens to its explanation
+  const list = points.map((p, n) => {
+    const num = `<span class="sx-num" aria-hidden="true">${n + 1}</span>`;
+    if (p.note) return `<li class="sx-point note g${n % 4}" data-p="${n + 1}" tabindex="0">${num}
+      <span class="sx-line"><b><span class="han">${zhOne(p.title)}</span> <span class="sx-pp">${esc(p.pin)}</span></b> ${esc(p.explanation)}</span></li>`;
+    return `<li class="sx-point g${n % 4}" data-p="${n + 1}">
+      <details${_sxOpen.has(si + ':' + n) ? ' open' : ''} data-sx="${si}:${n}"><summary>${num}<b>${esc(p.title)}</b></summary>
+        <p>${esc(p.explanation)}${p.link ? ` <a href="#/grammar/${p.link}">Practise →</a>` : ''}</p></details></li>`;
+  }).join('');
+  // with a translator key, the sentence in English heads the card
+  const t = _sentTr[si];
+  const english = !t ? '' : t.busy ? '<p class="sent-tr-en muted">Translating…</p>'
+    : t.failed ? `<p class="small muted">${esc(t.failed)}</p>`
+    : `<p class="sent-tr-en">${esc(t.translation || '')}</p>`;
+  const foot = t && t.translation
+    ? 'Translated by Google’s Gemini with your key; the words and grammar worked out offline.'
+    : trKey() ? 'The words and grammar worked out offline.'
+    : 'The words and grammar worked out offline. <a href="#/settings">Add a Google AI Studio key</a> (Settings → Translator) for a full translation too.';
   return `<div class="sent-tr sent-ex" data-si="${si}" aria-live="polite">${close}
-    <p class="sx-h">Grammar in this sentence</p>
+    ${english}
+    <p class="sx-h">Word by word</p>
     <div class="sx-words">${row}</div>
-    ${points.length ? `<ol class="sx-points">${list}</ol>`
+    ${points.length ? `<p class="sx-h">Grammar</p><ol class="sx-points">${list}</ol>`
       : '<p class="small muted">No grammar patterns stand out here: the words above carry it, each with its meaning in this sentence.</p>'}
-    <p class="small muted sent-tr-foot">Worked out from the sentence's words, offline.${_sentTr[si] ? ''
-      : ` <button type="button" class="sx-tr" data-extr="${si}">Translate the sentence</button>`}</p></div>`;
+    <p class="small muted sent-tr-foot">${foot}</p></div>`;
 }
 
 /* ---- finished: add what you looked up, mark the rest known, read the next one ---- */
@@ -3011,7 +2904,7 @@ function wordPop() {
     const sb = e.target.closest('button[data-sent]');
     if (sb && _wpAnchor) {
       const s = _wpAnchor.closest('.sent');
-      if (s) ({ say: saySentence, tr: translateSentence, explain: explainSentence })[sb.dataset.sent](s.dataset.si);
+      if (s) ({ say: saySentence, tr: explainSentence, explain: explainSentence })[sb.dataset.sent](s.dataset.si);
       return;
     }
     const l = e.target.closest('button[data-learn]');
@@ -3088,8 +2981,7 @@ function showWordPop(el) {
     ${multi ? han.map((c, i) => han.indexOf(c) === i ? row(c, i) : '').join('') : ''}
     ${el.closest('.sent') ? `<div class="wp-sent"><span class="small muted">Sentence:</span>
       ${canSpeak() ? '<button type="button" data-sent="say">🔊 Read aloud</button>' : ''}
-      <button type="button" data-sent="tr">Translate</button>
-      <button type="button" data-sent="explain">Explain grammar</button></div>` : ''}`;
+      <button type="button" data-sent="explain">Explain</button></div>` : ''}`;
   pop.hidden = false;
 
   const r = el.getBoundingClientRect();
@@ -3356,7 +3248,7 @@ function pageSettings() {
       <h2>Appearance</h2>
       <div class="st-field"><div class="st-label">Colour theme</div>
         <div class="pal-pick" role="radiogroup" aria-label="Colour theme">${PALETTES.map(([id, name, face, edge, light, dark]) =>
-          `<button type="button" class="pal${palette() === id ? ' on' : ''}" data-pal="${id}" role="radio" aria-checked="${palette() === id}"
+          `<button type="button" class="pal${palette() === id ? ' on' : ''}" data-pal="${id}" role="radio" aria-checked="${palette() === id}" title="${name}"
             style="--f:${face};--e:${edge};--l:${light};--d:${dark}"><span class="pal-sw"><i></i><i></i></span>${name}</button>`).join('')}</div>
         <p class="st-note">The colour of buttons, highlights and accents. Each comes in light and dark.</p></div>
       <div class="st-field"><div class="st-label">Light or dark</div>
@@ -3384,6 +3276,12 @@ function pageSettings() {
     <section class="card" id="sync-card">
       <h2>Sync with Google Sheets</h2>
       ${syncCardBody()}
+    </section>
+    <section class="card">
+      <h2>Tutorial</h2>
+      <p class="muted small">How learning works here, in four slides, then a look around the app.</p>
+      <p class="row"><button class="btn" data-guide="intro">Take the tour again</button>
+        <button class="btn quiet" data-guide="pictures">How picture names work</button></p>
     </section>
     <section class="card">
       <h2>Data set</h2>
@@ -3896,7 +3794,6 @@ function render(keepScroll) {
   if (seg[0] === 'reviews') return pageReviews();
   if (seg[0] === 'calibrate') return pageCalibrate();
   if (seg[0] === 'reader' && seg[1] === 'book') return pageBook(seg[2], parseInt(seg[3], 10));
-  if (seg[0] === 'reader' && seg[1] === 'incoming') return pageIncoming();
   if (seg[0] === 'reader') return seg[1] ? pageStory(seg[1]) : pageReader();
   if (seg[0] === 'screen') return pageScreen();
   if (seg[0] === 'frequency') return pageFrequency();
@@ -3923,54 +3820,40 @@ function render(keepScroll) {
 /* the menu: a drawer that slides in from the left over the page, as in Boxes;
    body.nav-open drives the scrim. A link closes it, even to this page. While it is
    open the page behind is inert, so the keyboard stays in the menu.
-   On a wide screen it can instead be pinned open beside the page (body.nav-pinned,
-   kept in this browser); the menu button then folds it away again. */
-const NAV_PIN_KEY = 'hanzihome.navpin';
-const navWide = matchMedia('(min-width: 1200px)');
+   Wider than a tablet there is no drawer: the menu is a rail of icons beside the page
+   (style.css), and its profile header sits in the top bar (placeProfile). */
+const navWide = matchMedia('(min-width: 901px)');
 const navEls = () => ({
   side: document.getElementById('sidebar'), btn: document.getElementById('sidebar-toggle'),
   behind: ['app', 'hub-tabs', 'search-form'].map(id => document.getElementById(id))
     .concat(document.querySelector('.topbar .brand')).filter(Boolean),
 });
-let navPinPref = false;
-try { navPinPref = localStorage.getItem(NAV_PIN_KEY) === '1'; } catch (e) {}
-const navPinned = () => navPinPref && navWide.matches;
 function setNav(open) {
   const { side, btn, behind } = navEls();
-  if (navPinned()) open = false;              // (pinned, it is neither a drawer nor in the way)
+  if (navWide.matches) open = false;          // (beside the rail, nothing to open)
   side.classList.toggle('open', open);
   document.body.classList.toggle('nav-open', open);
   behind.forEach(el => { el.inert = open; });
-  btn.setAttribute('aria-expanded', open || navPinned());
+  btn.setAttribute('aria-expanded', open);
   if (open) side.querySelector('nav a').focus({ preventScroll: true });
 }
-function paintPin() {
-  const pinned = navPinned();
-  document.body.classList.toggle('nav-pinned', pinned);
-  const pin = document.getElementById('nav-pin');
-  pin.setAttribute('aria-pressed', pinned);
-  pin.querySelector('span').textContent = pinned ? 'Fold the menu away' : 'Keep the menu open';
-  document.getElementById('sidebar-toggle').setAttribute('aria-expanded', pinned || document.body.classList.contains('nav-open'));
+/* the profile header (your level, streak and what you know): at the top of the drawer, or
+   beside the rail at the top bar's right end, where it is always in sight. The same element,
+   so paintProfile keeps filling it wherever it is. */
+function placeProfile() {
+  const p = document.querySelector('section.player');
+  if (!p) return;
+  if (navWide.matches) document.querySelector('.topbar').appendChild(p);
+  else document.getElementById('sidebar').prepend(p);
 }
-function setPin(on) {
-  navPinPref = on;
-  try { localStorage.setItem(NAV_PIN_KEY, on ? '1' : '0'); } catch (e) {}
-  setNav(false);
-  paintPin();
-}
-paintPin();
-navWide.addEventListener('change', () => { setNav(false); paintPin(); });
+placeProfile();
+navWide.addEventListener('change', () => { setNav(false); placeProfile(); });
 function toggleNav() {
-  if (navPinned()) { setPin(false); return; }
   setNav(!document.getElementById('sidebar').classList.contains('open'));
 }
 document.getElementById('sidebar-toggle').addEventListener('click', e => {
   e.stopPropagation();
   toggleNav();
-});
-document.getElementById('nav-pin').addEventListener('click', () => {
-  setPin(!navPinned());
-  if (!navPinned()) document.getElementById('sidebar-toggle').focus();
 });
 document.getElementById('sidebar').addEventListener('click', e => {
   const a = e.target.closest('a');

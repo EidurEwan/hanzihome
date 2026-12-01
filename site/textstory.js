@@ -154,6 +154,7 @@
       if (last && isNumeral(last) && isNumeral(w) && !(last === '一' && w === '一')) merged[merged.length - 1] = last + w;
       else if (last && w.length === 1 && last === w && !isNumeral(w) && isHan(w)) merged[merged.length - 1] = last + w;
       else if (last && w === '儿' && isWord(D, last + w)) merged[merged.length - 1] = last + w;
+      else if (last && JOIN.has(last + w)) merged[merged.length - 1] = last + w;
       else merged.push(w);
     }
     return merged;
@@ -161,6 +162,9 @@
   // counter + measure word pairs that are words in their own right
   const KEEP_WHOLE = new Set(('一些 一点 一下 一切 一样 一起 一直 一定 一般 一边 一面 一会 一口 一时 一度 一头 一旦 一番 一阵 一身 一手 一路 一眼 这些 那些 哪些 这样 那样 这么 那么 这里 那里 哪里 这边 那边 这儿 那儿 哪儿 这种 那种 半天 整天 几乎 两边 整个 一块 一个个 今天 明天 昨天 天天 今年 明年 去年 '
     + '某些 某种 整顿 一一 四处 一并 一如 一来 一则 一等 一气 二等 四季 四面 两面 万能 万岁').split(' '));
+  // words the frequency model cuts in two, as each half is far more common alone (万能 is
+  // 万 + 能 by the counts): put back together after the cut
+  const JOIN = new Set('万能'.split(' '));
   // 不 + one of these is two words; 不过, 不同, 不错, 不用 … stay whole
   const NOT_BEFORE = '是会能要怕想敢肯在去来说看';
 

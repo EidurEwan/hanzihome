@@ -84,8 +84,9 @@ async function media(cache, req) {
   if (!res) {
     res = await fetch(whole);
     if (!res.ok) return res;
-    // kept in the background: sound shouldn't wait for it, and a recording's ?v never
-    // changes, so there is no older copy to look through the whole cache for
+    // kept in the background: sound shouldn't wait for it, and a recording's ?v hardly
+    // ever changes, so the whole cache isn't looked through for an older copy (one left
+    // at an older ?v, as the generated voice's at ?v=1, just takes up room)
     cache.put(whole, res.clone()).catch(() => {});
   }
   return ranged(res, req.headers.get('range'));

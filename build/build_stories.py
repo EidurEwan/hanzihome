@@ -293,7 +293,7 @@ def load_hsk_levels():
         return level
     for item in json.load(io.open(HSK_PATH, encoding="utf-8")):
         for tag in item.get("level") or []:
-            if tag.startswith("new-"):
+            if tag.startswith("newest-"):
                 w, L = item["simplified"], int(tag.split("-")[1])
                 level[w] = min(L, level.get(w, 9))
     for lv, chars in site_data("hskchars.js").items():
