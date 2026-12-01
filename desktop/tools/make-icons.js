@@ -22,7 +22,7 @@ const SMALL = 24;
 app.whenReady().then(async () => {
   const logo = fs.readFileSync(LOGO, 'utf8').replace(/<!--[\s\S]*?-->/g, '');
   const plain = logo.replace(/<path id="guides"[^>]*\/>/, '');
-  if (plain === logo) throw new Error('logo.svg has no path with id="guides"');
+  // (the logo before 2026-12 had dashed guides, left out at small sizes; today's has none)
 
   const win = new BrowserWindow({
     show: false, width: 256, height: 256, transparent: true, frame: false, useContentSize: true,

@@ -13,7 +13,7 @@
 
 const CACHE = 'hanzihome';
 // (the same ?v= as index.html asks for, or the copy kept is never the one used)
-const SHELL = ['./', 'index.html', 'logo.svg?v=2', 'favicon.svg?v=3', 'manifest.webmanifest?v=2', 'icons/apple-touch-icon.png?v=2',
+const SHELL = ['./', 'index.html', 'logo.svg?v=3', 'favicon.svg?v=4', 'manifest.webmanifest?v=3', 'icons/apple-touch-icon.png?v=3',
   'fonts/poppins-400.woff2', 'fonts/poppins-500.woff2', 'fonts/poppins-600.woff2',
   'img/flame.svg', 'img/gift.svg', 'img/hourglass.svg', 'img/star.svg'];
 

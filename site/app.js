@@ -3715,15 +3715,14 @@ function paintBarColour() {
   document.querySelectorAll('meta[name="theme-color"]').forEach(m => { if (bg) m.setAttribute('content', bg); });
 }
 
-/* The logo (logo.svg): 字 in a writing-practice square, the square in the theme's colour.
-   The guides are left out at small sizes, where they only blur (favicon.svg). */
-function logoSvg(face, guides = true) {
+/* The logo (logo.svg): 字 on one of the app's character cards, its roof (宀) in the colour
+   theme's deep colour. (guides: no longer used; kept so callers don't change) */
+function logoSvg(roof, guides = true) {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <rect x="1.5" y="1.5" width="29" height="29" rx="6" fill="${face}" stroke="#222222" stroke-width="2.2"/>
-  ${guides ? '<path d="M16 3v26M3 16h26" stroke="#222222" stroke-width="1" stroke-dasharray="1.6 1.6" opacity=".3"/>' : ''}
-  <g transform="translate(4 3.6) scale(.75)" fill="none" stroke="#222222" stroke-width="3.3" stroke-linecap="round" stroke-linejoin="round">
-  <path d="M16 3.8V6.2"/><path d="M6.5 11V8.2H25.5V11"/><path d="M10.5 13.5H21.5L17 17.5"/>
-  <path d="M16.8 17.5V26.5Q16.8 28.8 14.2 28"/><path d="M6.5 21.2H25.5"/></g></svg>`;
+  <rect x="2" y="4.5" width="28" height="26" rx="6" fill="#c5d0dc"/>
+  <rect x="2" y="1.5" width="28" height="26" rx="6" fill="#ffffff" stroke="#e6e2d9" stroke-width="1.6"/>
+  <g transform="translate(5 2.6) scale(.69)" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke="${roof}" stroke-width="3.8"><path d="M16 3.8V6.2"/><path d="M6.5 11V8.2H25.5V11"/></g>
+  <g transform="translate(5 2.6) scale(.69)" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke="#222222" stroke-width="3.6"><path d="M10.5 13.5H21.5L17 17.5"/><path d="M16.8 17.5V26.5Q16.8 28.8 14.2 28"/><path d="M6.5 21.2H25.5"/></g></svg>`;
 }
 const logoUrl = (face, guides) => 'data:image/svg+xml,' + encodeURIComponent(logoSvg(face, guides));
 
@@ -3732,7 +3731,7 @@ const logoUrl = (face, guides) => 'data:image/svg+xml,' + encodeURIComponent(log
    (the app can't draw SVG) and handed over; it keeps them for its next start */
 const ICON_SIZES = [16, 20, 24, 32, 48, 64, 256];
 async function paintIcons() {
-  const face = (PALETTES.find(x => x[0] === palette()) || PALETTES[0])[2];
+  const face = (PALETTES.find(x => x[0] === palette()) || PALETTES[0])[3];   // (the roof: the theme's deep colour)
   const link = document.querySelector('link[rel="icon"]');
   if (link) { link.type = 'image/svg+xml'; link.href = logoUrl(face, false); }
   const desk = window.hanzihomeDesktop;
