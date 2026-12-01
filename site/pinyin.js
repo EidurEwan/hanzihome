@@ -117,6 +117,22 @@
     return map;
   }
 
+  /* How far a typed tone is from a word's own: 0 the same, SANDHI for a tone change books
+     print (不 bú before a fourth tone, 一 yí / yì, a third tone said as a second before
+     another third: bú shì, yí gè, ni2 hao3), null when it doesn't fit. next: the tone
+     typed or written after it. */
+  const SANDHI = 0.3;
+  function toneGap(typed, x, k, next) {
+    const own = x.tones[k];
+    if (!typed || typed === own) return 0;
+    if (own === 5) return 0.5;
+    const c = [...x.w][k];
+    if (c === '不' && own === 4 && typed === 2) return SANDHI;
+    if (c === '一' && own === 1 && (typed === 2 || typed === 4)) return SANDHI;
+    if (own === 3 && typed === 2 && (x.tones[k + 1] === 3 || next === 3)) return SANDHI;
+    return null;
+  }
+
   /* the cheapest words for a run of syllables (between punctuation) */
   function convertRun(syl, map) {
     const n = syl.length, best = [{ cost: 0, words: [] }];
@@ -132,8 +148,8 @@
         for (const x of map.get(part.map(p => p.s).join(' ')) || []) {
           let extra = 0, fits = true;
           part.forEach((p, k) => {
-            if (!p.t || p.t === x.tones[k]) return;
-            if (x.tones[k] === 5) extra += 0.5; else fits = false;
+            const gap = toneGap(p.t, x, k, (syl[i + k + 1] || {}).t);
+            if (gap === null) fits = false; else extra += gap;
           });
           if (x.particle) extra += j === n ? -PARTICLE : PARTICLE;
           if (fits) { step(i, j, x, x.cost + extra, part); found = true; }
@@ -157,7 +173,7 @@
   function alternatives(part, map, chosen) {
     if (!part) return [];
     const seen = new Set([chosen]), out = [];
-    const fits = x => part.every((p, k) => !p.t || p.t === x.tones[k] || x.tones[k] === 5);
+    const fits = x => part.every((p, k) => toneGap(p.t, x, k, (part[k + 1] || {}).t) !== null);
     const all = (map.get(part.map(p => p.s).join(' ')) || []).filter(fits).sort((a, b) => a.cost - b.cost);
     const mine = all.find(x => x.w === chosen);
     for (const x of all) {
@@ -181,11 +197,12 @@
       }
       run = [];
     };
-    // runs of pinyin (letters, tone marks, tone numbers; an apostrophe or space ends one,
-    // as in xi'an), and the punctuation between them
-    for (const m of String(text).matchAll(/([A-Za-z\u00C0-\u024F\u0300-\u036f:1-5]+)|([^\sA-Za-z0-9'’-])/g)) {
+    // runs of pinyin (letters, tone marks, tone numbers after them, u: for ü; an apostrophe
+    // or space ends one, as in xi'an), numbers as they are, and the punctuation between
+    for (const m of String(text).matchAll(/((?:[uU]:|[A-Za-z\u00C0-\u024F\u0300-\u036f])(?:[uU]:|[A-Za-z\u00C0-\u024F\u0300-\u036f1-5])*)|([0-9]+(?:[.,][0-9]+)*)|([^\sA-Za-z0-9'’-])/g)) {
       if (m[1]) run.push(...syllablesOf(m[1], Learn));
-      else { flush(); words.push({ w: PUNCT[m[2]] || m[2], pin: '' }); }
+      else if (m[2]) { flush(); words.push({ w: m[2], pin: '' }); }
+      else { flush(); words.push({ w: PUNCT[m[3]] || m[3], pin: '' }); }
     }
     flush();
     return { text: words.map(x => x.w).join(''), words, unknown };

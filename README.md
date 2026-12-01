@@ -209,10 +209,20 @@ type, how well FSRS predicts you (the chance of recall it gave at each review ag
 were right), the next two weeks, stages, and the items hardest for you. Enter steps through a lesson and
 on to the next review.
 
-**Pronunciation** is a person's recording where there is one: the 8,500 words and characters of
-the HSK lists, and every other word read syllable by syllable (`site/audio/`, from audio-cmn by
+**Pronunciation** is a person's recording where there is one: about 8,500 words and characters
+(most of the older HSK 2.0 lists, so not every HSK 3.0 word: 中国 and 北京 have none), and every
+other word read syllable by syllable (`site/audio/`, from audio-cmn by
 Chen Wang and Yue Tan, CC BY-SA: see `site/audio/LICENSE.md`); the browser's Chinese voice reads
-the rest, or everything if Settings says so. Phones only start sound from a tap, so the first tap
+the rest, or everything if Settings says so. The HSK characters and words, and the 3,000 most common
+characters and 3,000 most common words, that no speaker recorded (about 1,900 characters, 么 and 什
+among them, and 3,750 words: 中国, 手机, 北京…) are said by a computer
+voice, Kokoro v1.1-zh's `zf_017` (Apache 2.0), from the site's own pinyin with the tone changes
+applied (`site/audio/g/`, listed as `g` in `site/data/audio.js` by `build/export_genaudio.js`),
+rather than syllable by syllable (a character asked for in another reading, 行 háng, still is).
+Settings › Pronunciation can also pick that voice throughout ("Generated voice"): it has the 3,500
+most common characters, the tone trainer's words and every syllable (`site/audio/gs/`, `gs` in
+`site/data/audio.js`), and `Sound.playFiles` swaps them in for the speakers' wherever it has them,
+the tone trainer included; "Speakers only" leaves it out. Phones only start sound from a tap, so the first tap
 opens the audio, and a sound refused just before it plays then (`Sound.unlock` in `site/study.js`).
 About 4% of the recordings sound cut off: they stop dead, the voice falls away in 25 ms or less, or the
 sound starts with no silence before it (`build/tones/cutoffs.js` measures them). Characters and words
@@ -258,7 +268,12 @@ the present tone places, with `retone-fixes.json` for what its rules couldn't wo
 
 **Grammar** (`#/grammar`, `site/grammarstudy.js`) — 68 points from around HSK 1 to 5 (是 and 吗 up to 不管…都, 即使…也, 与其…不如, 之所以…是因为), each a short explanation with
 examples and the common mistake, and practice at filling gaps, ordering word tiles and spotting the correct sentence, using only characters you
-have learned (`Learn.knownChars`). It is extra study for whenever you like: nothing is scheduled, and it doesn't count towards lessons, reviews
+have learned (`Learn.knownChars`). Sixteen of the commonest points (是, 不/没, 吗, 很, 在, time words, 了, 有, question words,
+想, 比, 过, 得, 因为…所以, 还是/或者, 把) also have drills, where you make the sentence rather than recognise it, in the
+order classroom pattern practice runs: *swap a word* in a model sentence for the cue, *add a word* where it belongs,
+*change it* (negative, a question, turned round), then *say it* from the English. A drill is answered with word tiles,
+a few of them words that don't belong (很 among a 比 sentence's), or typed in characters or pinyin, checked without
+tones. A round goes from recognising the pattern to making sentences with it, drills taking half of it. It is extra study for whenever you like: nothing is scheduled, and it doesn't count towards lessons, reviews
 or limits. **Daily grammar practice** on Today is one button for a short mixed round: at most one new point a
 day, taught first if you haven't read it, then the points you have left longest. The points are in `build/grammar/points.json`; `build/grammar/build.js` makes `site/data/gpoints.js`.
 
@@ -423,7 +438,7 @@ Appearance too, or follows the device.
 | [jieba](https://github.com/fxsjy/jieba) dictionary | word frequency, common/uncommon/rare tiers | MIT |
 | [wordfreq](https://github.com/rspeer/wordfreq) (`pip install wordfreq`) | character frequency ranks and reading coverage, summed from its Chinese word frequencies (`char_freq` in `build/build.py`, leaving out Japanese and Cantonese words and characters that are only a variant of another) | CC BY-SA 4.0 |
 | [Make Me a Hanzi](https://github.com/skishore/makemeahanzi) | stroke counts, radicals | LGPL / Arphic |
-| [complete-hsk-vocabulary](https://github.com/drkameleon/complete-hsk-vocabulary) | HSK 3.0 levels | MIT |
+| [complete-hsk-vocabulary](https://github.com/drkameleon/complete-hsk-vocabulary) | HSK 3.0 levels (2026 syllabus: its `newest-` tags) | MIT |
 | [hanzi-writer-data](https://github.com/chanind/hanzi-writer-data) (Make Me a Hanzi's graphics) | stroke order, writing practice | Arphic Public License |
 | [Hanzi Writer](https://github.com/chanind/hanzi-writer) (`site/vendor/`) | drawing strokes and checking written ones | MIT |
 
@@ -451,7 +466,7 @@ site/lookalike.js       look-alike practice
 site/motion.js          animations: page entry, count-ups, confetti
 test/pinyin.js          checks pinyin.js
 test/grammar.js         checks grammar.js
-test/gpoints.js         checks the Grammar page's points and exercises
+test/gpoints.js         checks the Grammar page's points, exercises and drills, and how a typed answer is checked
 test/phrases.js         checks the phrases
 test/tones.js           checks the tone trainer's words, recordings and rounds, and which tones are weak
 test/charex.js          checks the characters' example sentences
@@ -463,7 +478,11 @@ server.py               optional: serves the same database over HTTP instead
 
 Rebuild with `python build/build.py && python build/export_static.py && python
 build/export_reader.py && python build/word_readings.py` (stop `server.py` first if it is
-running — it holds the database file open).
+running — it holds the database file open), then the steps after it, in order:
+`python build/export_hsk3.py` (HSK 3.0 levels), `python build/refreq.py` (ranks from wordfreq),
+`node build/export_charorder.js`, `node build/export_wordorder.js`, `node build/export_lookalikes.js`
+and `node build/export_s2t.js`. Each of those also runs alone on the site's data as it is, without
+`data/raw/` (`build/export_hsk3.py` needs `data/raw/hsk_complete.json`).
 
 Character detail is split into 64 buckets by codepoint, so opening a character pulls in
 about 300 KB rather than the whole corpus. The word index (6.7 MB) only loads when you
@@ -669,11 +688,13 @@ Playwright installed).
 * **青 is not broken up.** They expand it to 龶 + 月; here it stops, because it is a Kangxi
   radical and, more usefully, the phonetic component of 请. It is the only character
   checked that still decomposes differently.
-* **HSK is HSK 3.0** (the 2021 standard): levels 1 to 6, and the advanced levels 7–9 as one
-  band, as the exam takes them. Its character lists are derived, not the official ones: each
-  level lists the characters first introduced by that level's vocabulary, which comes to about
-  300 a level (298 to 301) and 1,171 for 7–9, close to the official 300 and 1,200. The graded
-  stories are checked against HSK 3.0; the grammar points keep their HSK 2.0 levels.
+* **HSK is HSK 3.0 as in the 2026 syllabus** (not the earlier HSK 3.0 lists, nor HSK 2.0): levels 1
+  to 6, and the advanced levels 7–9 as one band, as the exam takes them, 10,057 words in all.
+  Its character lists are derived, not the official ones: each level lists the characters first
+  introduced by that level's vocabulary (248, 123, 282, 439, 432 and 404, then 1,038 for 7–9;
+  the syllabus's own character table gives 246 for level 1, and isn't in the source data),
+  and a character's page gives that same level ("First in HSK 3"). The graded stories are
+  checked against these levels; the grammar points keep their HSK 2.0 levels.
 * **More characters** — 15,450 indexed against their ~6,800, so "component in N characters"
   runs slightly higher.
 * **No limits and no account.** The original caps tracked characters and full history on

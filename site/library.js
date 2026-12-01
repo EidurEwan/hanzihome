@@ -124,11 +124,14 @@ function libDetail(type, v, page) {
         + syllables(rows) + used(rows, `/sounds/beginning/${v}`);
     }
   }
-  if (type === 'ending' && v === 'none') v = '';
-  if (type === 'ending' && S.finals[v]) {
-    const rows = all.filter(r => r.final === v);
-    return back('endings') + head(endingText(v), S.finals[v][0], S.finals[v][1], playBtn(`data-part="f:${v}"`, 'Play ' + endingText(v)))
-      + syllables(rows) + used(rows, `/sounds/ending/${v}`);
+  if (type === 'ending') {
+    // (no ending is "none" in the address, as no beginning is: an empty part would be dropped)
+    const key = v === 'none' ? '' : v;
+    if (S.finals[key]) {
+      const rows = all.filter(r => r.final === key);
+      return back('endings') + head(endingText(key), S.finals[key][0], S.finals[key][1], playBtn(`data-part="f:${key}"`, 'Play ' + endingText(key)))
+        + syllables(rows) + used(rows, `/sounds/ending/${v}`);
+    }
   }
   if (type === 'syllable') {
     const rows = all.filter(r => r.syl === v);
@@ -149,8 +152,10 @@ function libDetail(type, v, page) {
 }
 
 async function pageSounds(type, v, page) {
+  const _live = stillHere();   // (a newer page drawn meanwhile: this one stops)
   app.innerHTML = LOADING;
   await Promise.all([need.sounds(), optional(need.cmnem())]);
+  if (!_live()) return;
   _libRows = null;              // (the reviewed readings may have arrived since)
   const tab = LIB_TABS.some(t => t[0] === type) ? type : !type ? 'tones' : null;
   const html = tab ? libHead(tab) + libList(tab) : libDetail(type, decodeURIComponent(v || ''), page);

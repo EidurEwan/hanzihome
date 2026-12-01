@@ -9,8 +9,10 @@
  *   #/tones/changes    the tone changes, explained
  *   #/tones/changes/go a two-syllable word that changes: which two do you actually hear?
  *
- * It always plays the people's recordings (site/audio/), whatever Settings says about the
- * voice: a browser's voice can't be relied on for the tones, which here are the whole point.
+ * It always plays recordings (site/audio/), whatever Settings says about the browser's voice:
+ * that can't be relied on for the tones, which here are the whole point. The people's, or with
+ * Settings' "Generated voice" the generated ones (audio/gs/ for syllables, audio/g/ for words:
+ * Sound.playFiles swaps them in).
  *
  * (Store.data.tones: {single|pairs|changes: {runs, best, of, last},
  *   'ear:2': [right, asked], 'mix:2>3': times a second tone was heard as a third})
@@ -58,10 +60,11 @@ function tnWatch() {
   tnWatching = true;
   Sound.player().addEventListener('error', () => {
     const say = document.getElementById('tn-fail');
-    if (say && /audio\/[sw]\//.test(decodeURI(Sound.player().src))) say.hidden = false;
+    if (say && /audio\/(s|w|g|gs)\//.test(decodeURI(Sound.player().src))) say.hidden = false;
   });
 }
-const tnFiles = q => q.files.map(f => `audio/${f}.mp3`);
+// (the generated voice says a word whole, its tone changes too: 你好 ní hǎo)
+const tnFiles = q => q.w && Sound.generated(q.w) ? ['audio/g/' + q.w + '.mp3'] : q.files.map(f => `audio/${f}.mp3`);
 // (ju4's recording is filed as jv4)
 const tnSylFiles = (lets, tones) => lets.map((l, i) => `audio/s/${l === 'ju' && tones[i] === 4 ? 'jv' : l}${tones[i]}.mp3`);
 
@@ -96,7 +99,7 @@ function tnWeak(d) {
   if (!weak.length) return null;
   const worst = weak[0], others = [1, 2, 3, 4].filter(t => t !== worst);
   const mixes = t => (d[`mix:${worst}>${t}`] || 0) + (d[`mix:${t}>${worst}`] || 0);
-  return { tones: [worst, others.sort((a, b) => mixes(b) - mixes(a) || (rate(a) || 1) - (rate(b) || 1))[0]] };
+  return { tones: [worst, others.sort((a, b) => mixes(b) - mixes(a) || (rate(a) ?? 1) - (rate(b) ?? 1))[0]] };   // (?? : a tone at 0% is the weakest, not unknown)
 }
 /* n single syllables on only these tones, about equally */
 function tnRoundFocus(n, tones, syl) {
@@ -336,7 +339,7 @@ function tnHome() {
   app.querySelectorAll('.tn-meet .tn-tone').forEach(b => b.addEventListener('click', () => {
     const t = +b.dataset.t;
     // no recording of "ma" in the neutral tone: the word 吗 is one
-    tnPlay([t === 5 ? 'audio/w/吗.mp3' : `audio/s/ma${t}.mp3`]);
+    tnPlay([t === 5 ? (Sound.generated() ? 'audio/s/ma5.mp3' : 'audio/w/吗.mp3') : `audio/s/ma${t}.mp3`]);
   }));
 }
 
@@ -362,8 +365,11 @@ function tnChanges() {
 }
 
 async function pageTones(kind, sub) {
+  const _live = stillHere();   // (a newer page drawn meanwhile: this one stops)
   app.innerHTML = LOADING;
-  await Promise.all([need.tones(), optional(need.sounds())]);
+  // (data/audio.js: which the generated voice has, for Settings' "Generated voice")
+  await Promise.all([need.tones(), optional(need.sounds()), optional(need.audio())]);
+  if (!_live()) return;
   if (!kind) return tnHome();
   if (kind === 'changes' && sub !== 'go') return tnChanges();
   if (TN_KINDS[kind]) return tnPractice(kind);

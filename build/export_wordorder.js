@@ -31,7 +31,9 @@ for (const [w, [e, rank]] of entry) {
 for (const lv of Object.keys(HZ.hsk)) for (const [w, pin, mean] of HZ.hsk[lv]) {
   if (!whole(w)) continue;
   const known = entry.get(w);
-  if (rows[w]) { if (!rows[w][1]) rows[w][1] = +lv; continue; }
+  // (an HSK word is taught as the HSK list gives it: its everyday reading and meaning, not
+  // the dictionary's, which may open with a place or a brand: 树林 "woods", not Shulin)
+  if (rows[w]) { if (!rows[w][1]) { rows[w][1] = +lv; rows[w][2] = pin; rows[w][3] = short(mean); } continue; }
   rows[w] = [known ? known[1] : 0, +lv, pin, short(mean)];
 }
 const out = path.join(D, 'wordorder.js');

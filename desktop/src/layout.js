@@ -12,7 +12,7 @@
 
 'use strict';
 
-const isHan = c => { const n = c.codePointAt(0); return (n >= 0x3400 && n <= 0x9fff) || n >= 0x20000; };
+const isHan = c => { const n = c.codePointAt(0); return (n >= 0x3400 && n <= 0x9fff) || n >= 0x20000 || n === 0x3007; };   // (〇, the zero in 一九〇〇)
 const hasHan = s => [...s].some(isHan);
 
 const GAP = 0.9;       // lines further apart than this many line heights: new paragraph

@@ -257,7 +257,7 @@ function ordProgress(kind) {
   const total = per.reduce((n, [, , a]) => n + a, 0), have = per.reduce((n, [, h]) => n + h, 0);
   return `<div class="ord-prog">
     <p class="ord-prog-h"><b>${known.size.toLocaleString()}</b> ${name}${known.size === 1 ? '' : 's'} learned${total
-      ? `<span>· ${(total - have).toLocaleString()} to go in HSK 1–${levels[levels.length - 1][0]}</span>` : ''}
+      ? `<span>· ${(total - have).toLocaleString()} to go in HSK 1–${+levels[levels.length - 1][0] >= 7 ? 9 : levels[levels.length - 1][0]}</span>` : ''}
       <a href="#/queue/learned">See them</a></p>
     ${total ? `<div class="ord-bars" role="list" aria-label="By HSK level">${per.map(([l, h, a]) => `<div class="ord-bar" role="listitem"
         aria-label="${hskName(l)}: ${h} of ${a}" title="${hskName(l)}: ${h} of ${a} ${name}s"><span>${hskName(l)}</span>
@@ -282,12 +282,15 @@ function ordLearnedHtml() {
 }
 
 async function pageQueue(tab, count) {
+  const _live = stillHere();   // (a newer page drawn meanwhile: this one stops)
   tab = tab === 'words' ? 'words' : tab === 'learned' ? 'learned' : 'chars';
   count = Math.max(1, count || 1);
   if (!document.querySelector('.ord-items')) app.innerHTML = LOADING;
   await fillPath();
+  if (!_live()) return;
   await Promise.all([optional(need.cmnem()), optional(need.cnames()), optional(need.charorder()), optional(need.hskChars()),
     tab === 'words' ? optional(need.wordorder()) : null, tab === 'words' ? optional(need.hsk()) : null]);
+  if (!_live()) return;
   const tabs = `<div class="tabs">
       <a class="${tab === 'chars' ? 'on' : ''}" href="#/queue/chars">Character order</a>
       <a class="${tab === 'words' ? 'on' : ''}" href="#/queue/words">Word order</a>

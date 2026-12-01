@@ -12,7 +12,8 @@
 'use strict';
 
 const CACHE = 'hanzihome';
-const SHELL = ['./', 'index.html', 'logo.svg?v=2', 'favicon.svg?v=2', 'manifest.webmanifest?v=2',
+// (the same ?v= as index.html asks for, or the copy kept is never the one used)
+const SHELL = ['./', 'index.html', 'logo.svg?v=2', 'favicon.svg?v=3', 'manifest.webmanifest?v=2', 'icons/apple-touch-icon.png?v=2',
   'fonts/poppins-400.woff2', 'fonts/poppins-500.woff2', 'fonts/poppins-600.woff2',
   'img/flame.svg', 'img/gift.svg', 'img/hourglass.svg', 'img/star.svg'];
 
@@ -23,19 +24,34 @@ self.addEventListener('install', e => {
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys()
     .then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
+    .then(dropOldShell)
     .then(() => self.clients.claim()));
 });
+
+/* the shell's files at an older ?v= than SHELL's (addAll keeps both) */
+async function dropOldShell() {
+  const cache = await caches.open(CACHE), want = new Map();
+  for (const f of SHELL) { const u = new URL(f, self.registration.scope); if (u.search) want.set(u.pathname, u.search); }
+  for (const r of await cache.keys()) {
+    const u = new URL(r.url);
+    if (want.has(u.pathname) && u.search !== want.get(u.pathname)) await cache.delete(r);
+  }
+}
+
+/* keeping a copy can fail (storage full, a quota): the answer still goes to the page */
+const quietly = p => p.catch(err => console.warn('offline copy not kept:', err));
+const NAV_WAIT = 4000;     // ms the network gets for the page before the kept copy is shown
 
 /* one copy per file: a newer ?v= of it replaces the older */
 async function keep(cache, req, res) {
   const url = new URL(req.url);
+  await cache.put(req, res);                       // (first: should it fail, the older copy stays)
   if (url.search) {
     for (const old of await cache.keys()) {
       const o = new URL(old.url);
       if (o.pathname === url.pathname && o.search !== url.search) await cache.delete(old);
     }
   }
-  await cache.put(req, res);
 }
 
 /* the part of a whole response that a Range header asks for, as a 206 */
@@ -68,8 +84,9 @@ async function media(cache, req) {
   if (!res) {
     res = await fetch(whole);
     if (!res.ok) return res;
-    // kept in the background: sound shouldn't wait for it, and a recording's ?v never
-    // changes, so there is no older copy to look through the whole cache for
+    // kept in the background: sound shouldn't wait for it, and a recording's ?v hardly
+    // ever changes, so the whole cache isn't looked through for an older copy (one left
+    // at an older ?v, as the generated voice's at ?v=1, just takes up room)
     cache.put(whole, res.clone()).catch(() => {});
   }
   return ranged(res, req.headers.get('range'));
@@ -86,18 +103,20 @@ self.addEventListener('fetch', e => {
   const page = req.mode === 'navigate' || url.pathname.endsWith('/') || url.pathname.endsWith('/index.html');
   e.respondWith(caches.open(CACHE).then(async cache => {
     if (page) {
-      try {
-        const res = await fetch(req);
-        if (res.ok) await cache.put('index.html', res.clone());
+      // the network's page, so a new version shows at once; the kept one when there is
+      // no connection, or when the network has been stuck NAV_WAIT (it is still kept then)
+      const net = fetch(req).then(res => {
+        if (res.ok) e.waitUntil(quietly(cache.put('index.html', res.clone())));
         return res;
-      } catch (err) {
-        return (await cache.match('index.html')) || Response.error();
-      }
+      });
+      const kept = await cache.match('index.html');
+      if (!kept) return net.catch(() => Response.error());
+      return Promise.race([net.catch(() => kept), new Promise(ok => setTimeout(() => ok(kept), NAV_WAIT))]);
     }
     const hit = await cache.match(req);
     if (hit) return hit;
     const res = await fetch(req);
-    if (res.ok) await keep(cache, req, res.clone());
+    if (res.ok) e.waitUntil(quietly(keep(cache, req, res.clone())));
     return res;
   }));
 });

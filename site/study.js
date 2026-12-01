@@ -19,6 +19,9 @@ let lessonState = null, reviewState = null;
 function leaveStudy(page) {
   if (page !== 'lessons') lessonState = null;
   if (page !== 'reviews') reviewState = null;
+  // a look-alikes round left unfinished: its keys (1 to 4, Enter) mustn't answer it from
+  // Weak spots or come back with it (each page that has one starts its own)
+  if (typeof laState !== 'undefined') laState = null;
 }
 
 // ------------------------------------------------------------------ helpers
@@ -308,7 +311,7 @@ const hskPushed = p => p.left.every(c => { const it = Store.load().items[c]; ret
 function hskPushCard(p) {
   if (!p || !Learn.hskIsNear(p)) return '';
   const n = p.left.length, on = hskPushed(p);
-  const tiles = p.left.slice(0, 24).map(c => `<a class="tp-char han" href="#/character/${encodeURIComponent(c)}">${zh(c)}</a>`).join('')
+  const tiles = p.left.slice(0, 24).map(c => `<a class="tp-char han" href="#/character/${encodeURIComponent(c)}" data-k="${esc(c)}" data-lesson="left">${zh(c)}</a>`).join('')
     + (n > 24 ? `<span class="tp-more">+${n - 24}</span>` : '');
   const pct = Math.round(p.done / p.total * 100);
   return `<section class="card td-prompt hsk-push${on ? ' on' : ''}">
@@ -356,6 +359,8 @@ function hskUnpush() {
 function wireHskPush(root, again) {
   root.querySelectorAll('[data-hsk-push]').forEach(b => b.addEventListener('click', () => { hskPush(+b.dataset.hskPush); again(); }));
   root.querySelectorAll('[data-hsk-undo]').forEach(b => b.addEventListener('click', () => { hskUnpush(); again(); }));
+  // the characters left: each one's card on hover or focus, as in Statistics
+  root.querySelectorAll('.hsk-push').forEach(card => fcPopover(card, '.tp-char'));
 }
 
 /* before planning with character unlocking on: look up the components not known yet
@@ -408,14 +413,26 @@ const Sound = {
     return all.filter(v => /^(zh|cmn)/i.test(v.lang) && !/HK|yue/i.test(v.lang));
   },
   gender(v) {
-    if (/xiaoxiao|xiaoyi|xiaochen|xiaohan|xiaomeng|xiaomo|xiaoqiu|xiaorui|xiaoshuang|xiaoxuan|xiaoyan|xiaoyou|xiaozhen|huihui|yaoyao|hanhan|tingting|meijia|lili|female|女/i.test(v.name)) return 'female';
+    if (/xiaoxiao|xiaoyi|xiaochen|xiaohan|xiaomeng|xiaomo|xiaoqiu|xiaorui|xiaoshuang|xiaoxuan|xiaoyan|xiaoyou|xiaozhen|huihui|yaoyao|hanhan|tingting|meijia|lili|google\s*(普通话|國語|国语)|female|女/i.test(v.name)) return 'female';
     if (/yunxi|yunyang|yunjian|yunye|yunfeng|yunhao|yunze|kangkang|zhiwei|\bmale\b|男/i.test(v.name)) return 'male';
     return '';
   },
+  /* how natural a voice sounds, by its name: Edge's neural voices ("Microsoft Xiaoxiao
+     Online (Natural)"), then Chrome's Google voices and Apple's enhanced and premium
+     ones, then the older voices built into the system (Microsoft Huihui) */
+  quality(v) {
+    if (/natural|neural/i.test(v.name)) return 3;
+    if (/\bonline\b|google|enhanced|premium|siri/i.test(v.name)) return 2;
+    return v.localService === false ? 1 : 0;      // (a voice from the network is usually newer)
+  },
+  /* the voice to read with: the chosen gender (one of no known gender next), then mainland
+     Chinese (a Taiwan voice reads some words otherwise: 垃圾 lèsè), then the most natural */
   voice() {
     const want = Store.cfg().voice, vs = this.voices();
-    return vs.find(v => this.gender(v) === want && /CN/i.test(v.lang)) || vs.find(v => this.gender(v) === want)
-      || vs.find(v => /CN/i.test(v.lang)) || vs[0] || null;
+    const score = v => (this.gender(v) === want ? 2 : this.gender(v) ? 0 : 1) * 100 + (/CN/i.test(v.lang) ? 20 : 0) + this.quality(v) * 5;
+    let best = null;
+    for (const v of vs) if (!best || score(v) > score(best)) best = v;
+    return best;
   },
   /* Say a character or word: a person's recording when there is one (site/audio/,
      audio-cmn, CC BY-SA): the word's own (the HSK's 8,500), else its syllables one
@@ -450,6 +467,14 @@ const Sound = {
     const syl = (kind === 'i' ? S.heard.initials : S.heard.finals)[v];
     if (syl) this.syllable(syl, 1);
   },
+  /* the generated voice's words (HZ.audio.g) and syllables (HZ.audio.gs, ma1) */
+  genWords() { return this._gw || (this._gw = new Set(((HZ.audio && HZ.audio.g) || '').split('|'))); },
+  genSyl() { return this._gs || (this._gs = new Set(((HZ.audio && HZ.audio.gs) || '').split('|'))); },
+  /* with Settings' "Generated voice": true, or for w, whether that voice has w whole */
+  generated(w) {
+    if (Store.cfg().audio !== 'generated' || !HZ.audio) return false;
+    return w === undefined || this.genWords().has(w);
+  },
   /* play the recording(s) for text; false when there are none to play */
   recorded(text, pin, cfg) {
     if (!HZ.audio) return false;
@@ -458,8 +483,19 @@ const Sound = {
     // (characters whose own recording stops short: their syllable's is whole. HZ.audio.c)
     const clipped = this.clipped || (this.clipped = new Set((HZ.audio.c || '').split('|')));
     const own = words.has(k) ? ['audio/w/' + k + '.mp3'] : null;
+    // (the HSK and most common characters and words no speaker recorded, said by a generated voice:
+    // HZ.audio.g, site/audio/g/; a character's in its main reading only, so asked for another
+    // (行 háng, not xíng) it is said on that syllable's recording instead)
+    const made = this.genWords();
+    const mainReading = [...k].length > 1 || !pin
+      || String(pin).trim().normalize('NFC').toLowerCase() === String((HZ.index[k] || [])[2] || '').trim().normalize('NFC').toLowerCase();
+    // (cfg.audio: 'recorded' a speaker first, the generated voice for the rest; 'speakers' a
+    // speaker or the syllables, never the generated voice; 'generated' that voice first)
+    const mode = (cfg && cfg.audio) || 'recorded', gen = made.has(k) && mainReading && mode !== 'speakers';
     let files;
-    if (own && !clipped.has(k)) files = own;
+    if (gen && mode === 'generated') files = ['audio/g/' + k + '.mp3'];
+    else if (own && !clipped.has(k)) files = own;
+    else if (!own && gen) files = ['audio/g/' + k + '.mp3'];
     else {
       // the syllables, from the reading the item, the dictionary or the word list gives
       const it = Store.item(k);
@@ -484,7 +520,14 @@ const Sound = {
      for each syllable would be refused. If this play is refused too (nothing tapped
      yet), it waits for the first tap, as long as that comes soon. */
   playFiles(files, text, cfg) {
-    files = files.slice();
+    // (Settings' "Generated voice": a syllable's or a speaker's recording swapped for the
+    // generated one, audio/gs/ma1.mp3 or audio/g/吗.mp3, where there is one)
+    files = cfg && cfg.audio === 'generated' && HZ.audio ? files.map(f => {
+      const m = /^audio\/(s|w)\/(.+)\.mp3$/.exec(f);
+      if (!m) return f;
+      const syl = m[1] === 's', set = syl ? this.genSyl() : this.genWords();
+      return set.has(m[2]) ? `audio/${syl ? 'gs' : 'g'}/${m[2]}.mp3` : f;
+    }) : files.slice();
     const a = this.player(), run = ++this.run;
     this.waiting = null;
     a.pause();
@@ -503,7 +546,9 @@ const Sound = {
       };
       // loading a new file puts playbackRate back to the default rate
       a.defaultPlaybackRate = rate;
-      a.src = files[i] + '?v=1';
+      // (?v=3: the generated voice's tone trainer syllables and words, made again with their
+      // tones set and their ends whole; a copy kept offline at an older ?v would be played instead)
+      a.src = files[i] + (/^audio\/gs?\//.test(files[i]) ? '?v=3' : '?v=1');
       a.playbackRate = rate;
       const p = a.play();
       if (p) p.catch(e => {
@@ -976,6 +1021,12 @@ async function learnFromReader(w, pin, gloss, sentence) {
   return Store.learnAdd(s, kind, { pin, mean: gloss, alts, ex: sentence ? { text: sentence, w, t: Date.now() } : null });
 }
 
+/* the sentence of a text a word is in, at most 160 characters (as the Reader keeps) */
+function sentenceOf(text, w) {
+  const parts = String(text || '').split(/(?<=[。！？!?；…\n])/);
+  return (parts.find(x => x.includes(w)) || text || '').trim().slice(0, 160);
+}
+
 /* the sentence around a word in the reading pane */
 function sentenceAround(el, w) {
   // the reader wraps each sentence in .sent: the one this word is actually in
@@ -1114,7 +1165,7 @@ function practiceState() {
     }
   }
   // weak spots: what you keep missing, across all of it
-  const items = wkItems().length, looks = wkLooks().length, tone = wkTones() ? 1 : 0;
+  const items = Math.min(wkItems().length, WK_ITEMS), looks = wkLooks().length, tone = wkTones() ? 1 : 0;   // (one round's worth)
   out.weak = { n: items + looks + tone, items, looks, tone };
   return out;
 }
@@ -1284,13 +1335,37 @@ function pageStudy() {
   if (!HZ.hskChars) optional(need.hskChars()).then(() => { if (HZ.hskChars && currentPath() === '/study') drawStudy(); });
 }
 
+/* The reviews each day for the next few days, held to the daily review limit (today: what is
+   left of it): what a day can't take moves on to the next. over: what is still waiting after
+   the last day; capped: whether the limit changed any day. With no limit, the plain counts. */
+function limitedForecast(items, now, n, cfg, p) {
+  const due = Learn.forecast(items.map(e => e[1]), now, n);
+  let over = 0, capped = false;
+  const fc = due.map((v, i) => {
+    if (!cfg.reviewLimit) return v;
+    const room = i ? cfg.reviewLimit : Math.max(0, cfg.reviewLimit - (p.reviewsToday || 0));
+    const all = v + over, k = Math.min(all, room);
+    if (all > room) capped = true;
+    over = all - k;
+    return k;
+  });
+  return { fc, over, capped };
+}
+
+/* Held to the limit: said under a forecast, with the way to change it */
+function limitNote(lf, cfg, lastDay) {
+  if (!lf.capped) return '';
+  return `<p class="td-fc-note small muted">Held to your limit of ${num(cfg.reviewLimit)} reviews a day; the rest move to the next day.${lf.over
+    ? ` <b>${num(lf.over)}</b> still waiting after ${lastDay}.` : ''} <a href="#/settings">Change the limit</a></p>`;
+}
+
 /* Today, the home page: what to do now first (how to start, for a newcomer; lessons and
    reviews; something to read once they are done), then the streak, practice, what is coming,
    and your progress. */
 function drawStudy() {
   const d = Store.load(), cfg = Store.cfg(), items = Object.entries(d.items), now = Date.now();
   const p = Store.plan(), unsorted = calibrationSets().unsorted.length;
-  const fc = Learn.forecast(items.map(e => e[1]), now, 7);
+  const { fc, over: fcOver, capped: fcCapped } = limitedForecast(items, now, 7, cfg, p);
   const max = Math.max(1, ...fc);
   const dayName = i => i === 0 ? 'Today' : i === 1 ? 'Tomorrow'
     : new Date(now + i * Learn.DAY).toLocaleDateString(undefined, { weekday: 'long' });
@@ -1333,7 +1408,10 @@ function drawStudy() {
       ${ahead ? `<span class="lx-m-note">${num(ahead)} ready now</span>` : ''}
     </div>`;
 
-  const nextTen = typeof nextUp === 'function' ? nextUp(10) : [];
+  // Next up: a whole day's lessons (the daily limit, 20 with none), as small chips
+  const nextN = cfg.lessonLimit > 0 ? Math.min(cfg.lessonLimit, 60) : 20;
+  const nextTen = typeof nextUp === 'function' ? nextUp(nextN) : [];
+  const todaySet = new Set(p.lessons);
   const started = items.some(([, it]) => it.stage >= 1);            // a lesson has been finished
   const newcomer = !items.length && !Object.keys(d.status || {}).length;
   const noPath = (!cfg.path || cfg.path === 'off') && !p.waiting.length;
@@ -1384,6 +1462,7 @@ function drawStudy() {
       ${fresh ? '' : meter('Reviews', p.reviewsToday, cfg.reviewLimit, '', p.reviewsLeft)}
       </div>
       ${fresh ? '' : `<div class="td-fc" role="list" aria-label="Reviews due each day">${fcRows}</div>`}
+      ${fresh ? '' : limitNote({ over: fcOver, capped: fcCapped }, cfg, dayName(fc.length - 1))}
       ${learnedCount(learnedToday()) ? `<a class="lx-learned small" href="#/learned">Learned today (${learnedCount(learnedToday())}) →</a>` : ''}
     </section>`;
   app.dataset.layout = 'wide';
@@ -1421,8 +1500,9 @@ function drawStudy() {
     ${fresh ? '' : coverageCard()}
     ${nextTen.length ? `<section class="card lx-next" aria-labelledby="lx-next-h">
       <div class="lx-next-head"><h2 id="lx-next-h">Next up</h2><a class="small" href="#/queue">See all →</a></div>
-      <div class="lx-queue">${nextTen.map(k => { const kind = d.items[k] ? d.items[k].kind : 'char';
-        return `<a class="lx-q ${kind} han" href="${itemHref(k)}" title="${kind === 'word' ? 'Word' : 'Character'}: open its page">${zh(k)}</a>`; }).join('')}</div>
+      <div class="lx-queue fc-row">${nextTen.map(k => { const kind = d.items[k] ? d.items[k].kind : 'char';
+        return `<a class="fc-chip ${kind} han" href="${itemHref(k)}" data-k="${esc(k)}" data-lesson="${todaySet.has(k) ? 'today' : 'later'}"
+          aria-label="${kind === 'word' ? 'Word' : 'Character'} ${esc(k)}: open its page">${zh(k)}</a>`; }).join('')}</div>
       <p class="lx-key small" aria-hidden="true">${[['char', 'Characters'], ['word', 'Words']]
         .filter(([k]) => nextTen.some(x => (d.items[x] ? d.items[x].kind : 'char') === k))
         .map(([k, name]) => `<span><i class="${k}"></i>${name}</span>`).join('')}</p>
@@ -1463,6 +1543,9 @@ function drawStudy() {
   const back = document.getElementById('lx-back');
   if (back) back.addEventListener('click', () => { Store.vacation(false); redraw(); });
   paintRail();
+  // Next up's chips: the item's card on hover or focus, as in Statistics
+  const nextCard = app.querySelector('.lx-next');
+  if (nextCard) fcPopover(nextCard);
   if (dayDone) fillStoryNext();
 }
 
@@ -1546,6 +1629,7 @@ function drawLearnedChart(box, items, now) {
 // ------------------------------------------------------------------ lessons
 
 async function pageLessons() {
+  const _live = stillHere();   // (a newer page drawn meanwhile: this one stops)
   if (!lessonState) {
     await fillPath();
     await fillParts();
@@ -1603,6 +1687,7 @@ async function pageLessons() {
     if (goal) return lessonIntro(goal, k, s);
   }
   const f = await itemFacts(k, it);
+  if (!_live()) return;
   const tabs = [it.kind === 'word' ? 'Characters' : 'Composition', 'Mnemonic', 'Examples', 'Confirmation'];
   const quiz = s.tab === 3;
   const rightHtml = `<p class="lx-right">Right: <b>${esc(primary(it))}</b>${others(it).length ? `<span class="muted"> · also ${esc(others(it).slice(0, 4).join(', '))}</span>` : ''}</p>`;
@@ -2100,6 +2185,7 @@ function newSession(keys, mode = 'review') {
 }
 
 async function pageReviews() {
+  const _live = stillHere();   // (a newer page drawn meanwhile: this one stops)
   if (!reviewState) {
     const cfg = Store.cfg(), p = Store.plan();
     // the daily limit is soft: once today's are done, another session of the same size
@@ -2122,10 +2208,13 @@ async function pageReviews() {
   const { k, q } = s.queue[s.i], it = Store.item(k);
   if (!it) { s.i++; return pageReviews(); }
   if (!it.alts.length || !it.pin) await itemFacts(k, it);
+  if (!_live()) return;
   const cfg = Store.cfg();
   // targeted sentences: a word is shown in a sentence
   if (cfg.sentences && it.kind === 'word' && !(k in s.sent)) s.sent[k] = await sentenceFor(k, it);
+  if (!_live()) return;
   if (s.panel === 'info' && !s.facts[k]) s.facts[k] = await itemFacts(k, it);
+  if (!_live()) return;
   const total = new Set(s.queue.map(x => x.k)).size, finished = s.right.length + s.wrong.length;
   const shown = s.shown;
   const can = { info: !!shown, sound: (!!shown || q === 'listen') && Sound.canSay(), settings: true, reveal: !shown,
@@ -2977,8 +3066,10 @@ function wireSounds(root) {
 
 /* a forecast chip's card, on hover or focus: the item, what it is, and when it's back */
 const FC_KIND = { char: 'Character', word: 'Word', comp: 'Component', sound: 'Sound' };
-function fcPopHtml(k, move) {
-  const it = Store.item(k);
+function fcPopHtml(k, move, lesson) {
+  // (a character the path brings later may have no item yet: its dictionary entry)
+  let it = Store.item(k);
+  if (!it && lesson && HZ.index[k]) { const ci = charInfo(k); it = { kind: 'char', pin: ci.pin, mean: ci.mean }; }
   if (!it) return '';
   const kind = it.kind || 'char', sound = kind === 'sound';
   const due = new Date(it.due), today = new Date().setHours(0, 0, 0, 0);
@@ -2988,12 +3079,14 @@ function fcPopHtml(k, move) {
   const mean = sound ? { i: 'how a syllable begins', f: 'how a syllable ends', t: 'a tone' }[k[0]] : kind === 'comp' ? '' : primary(it);
   return `<span class="fc-pop-g ${kind}">${sound ? soundGlyph(k) : `<span class="han">${zh(glyphOf(k))}</span>`}</span>
     <span class="fc-pop-t"><b>${name}</b>${mean ? `<small>${esc(mean)}</small>` : ''}
-      <span class="fc-pop-kind">${FC_KIND[kind]}${move ? '' : ` · ${esc(Learn.stageName(it.stage))}`}</span></span>
+      <span class="fc-pop-kind">${FC_KIND[kind]}${move || lesson ? '' : ` · ${esc(Learn.stageName(it.stage))}`}</span></span>
     ${move ? `<span class="fc-pop-move">${esc(move)}</span>` : ''}
+    ${lesson ? (lesson === 'today' || lesson === 'later' ? `<span class="fc-pop-when">${lesson === 'today' ? 'In today’s lessons' : 'After today’s lessons'}</span>`
+      : lesson === 'left' ? '<span class="fc-pop-when">Not learned yet</span>' : '') : `
     <span class="fc-pop-when"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
-      Back ${day}${diff > 6 ? ` ${due.getDate()}` : ''}</span>`;
+      Back ${day}${diff > 6 ? ` ${due.getDate()}` : ''}</span>`}`;
 }
-function fcPopover(fc) {
+function fcPopover(fc, sel = '.fc-chip') {
   const pop = document.createElement('div');
   pop.className = 'fc-pop';
   pop.setAttribute('aria-hidden', 'true');
@@ -3002,7 +3095,7 @@ function fcPopover(fc) {
   const show = chip => {
     if (on === chip) return;
     on = chip;
-    pop.innerHTML = fcPopHtml(chip.dataset.k, chip.dataset.move);
+    pop.innerHTML = fcPopHtml(chip.dataset.k, chip.dataset.move, chip.dataset.lesson);
     pop.className = 'fc-pop';
     const box = localRect(fc), r = localRect(chip);
     const w = pop.offsetWidth, h = pop.offsetHeight;
@@ -3015,7 +3108,7 @@ function fcPopover(fc) {
     pop.classList.add('on', below ? 'below' : 'above');
   };
   const hide = () => { on = null; pop.classList.remove('on'); };
-  fc.querySelectorAll('.fc-chip').forEach(chip => {
+  fc.querySelectorAll(sel).forEach(chip => {
     chip.addEventListener('pointerenter', e => { if (e.pointerType !== 'touch') show(chip); });
     chip.addEventListener('pointerleave', hide);
     chip.addEventListener('focus', () => show(chip));
@@ -3201,7 +3294,7 @@ function pathCompare(c) {
         <tr><th>…after 1,000 characters</th>${cols.map(([id]) => cell(id, F[id].cover[1000] + '%')).join('')}</tr>
         <tr><th>New components per character (first 1,000)</th>${cols.map(([id]) => cell(id, F[id].newComps.toFixed(2))).join('')}</tr>
       </tbody></table></div>
-    <p class="st-note">Times are at ${daily} new characters a day, if you do them all every day. Levels are HSK 3.0's,
+    <p class="st-note">Times are at ${daily} new characters a day, if you do them all every day. Levels are HSK 3.0's (the 2026 lists),
       with 7–9 taken together as the exam does.</p>
     ${(() => {
       // (the numbers from Learn.PATH_FACTS, which test/learn.js checks against the data)
@@ -3333,11 +3426,13 @@ function paintStudySettings() {
     </details>
 
     <h3 class="st-h">Sounds</h3>
-    ${field('Pronunciation', sel('audio', [['recorded', 'Recordings by Chinese speakers'], ['browser', 'The browser\'s voice']]),
-      'Recordings: the 8,500 words and characters of the HSK lists read by a speaker, and any other word read syllable by syllable (audio-cmn, CC BY-SA: Chen Wang and Yue Tan). Where there is none, the browser\'s voice reads it.')}
+    ${field('Pronunciation', sel('audio', [['recorded', 'Speakers, then generated'],
+      ['speakers', 'Speakers only'], ['generated', 'Generated voice'], ['browser', 'Browser voice']]),
+      'Chinese speakers: about 8,500 words and characters (most of the older HSK lists; audio-cmn, CC BY-SA: Chen Wang and Yue Tan). The generated voice (Kokoro, zf_017): the 3,500 most common characters, the HSK 3.0 and most common words, every syllable, and all of Tones practice, which uses it too when it is chosen here. Anything else is read syllable by syllable, in the voice chosen; where there is none, the browser\'s voice reads it.')}
     ${field('Browser voice', sel('voice', [['female', 'Female'], ['male', 'Male']]),
       `<span id="st-voice-note">${voice ? `Reading with ${esc(voice.name)}${Sound.gender(voice) && Sound.gender(voice) !== c.voice
-        ? ` (this device has no ${c.voice} Chinese voice)` : ''}.`
+        ? ` (this device has no ${c.voice} Chinese voice)` : ''}, the most natural ${Sound.gender(voice) === c.voice ? c.voice + ' ' : ''}Chinese voice on this device.${Sound.quality(voice) < 2
+        ? ' It is an older, more robotic voice: Microsoft Edge has natural-sounding ones (Xiaoxiao, Yunxi), and Chrome has Google 普通话.' : ''}`
         : 'This device has no Chinese voice, so nothing is read aloud. On Windows: Settings → Time &amp; language → Speech → Add voices → Chinese (Simplified).'}</span>`)}
     <div class="st-field">
       ${tog('muteSfx', 'Mute sound effects')}
@@ -3443,11 +3538,12 @@ function pageStats() {
   const log = days.map(k => Object.assign({ r: 0, ok: 0, l: 0, s: 0 }, d.log[k] || {}));
   const maxR = Math.max(1, ...log.map(x => x.r + x.l));
   const total = log.reduce((t, x) => ({ r: t.r + x.r, ok: t.ok + x.ok, l: t.l + x.l, s: t.s + x.s }), { r: 0, ok: 0, l: 0, s: 0 });
-  let streak = 0;
-  for (let i = log.length - 1; i >= 0 && (log[i].r || log[i].l); i--) streak++;
-  if (!streak && log.length > 1) for (let i = log.length - 2; i >= 0 && (log[i].r || log[i].l); i--) streak++;   // today not yet
+  // the same run of days as Today's streak, however long (not just the 30 shown)
+  const streak = dayStreak(d.days || {});
 
-  const fc = Learn.forecast(items.map(e => e[1]), now, 14), maxF = Math.max(1, ...fc);
+  const lf = limitedForecast(items, now, 14, Store.cfg(), Store.plan()), fc = lf.fc, maxF = Math.max(1, ...fc);
+  const fcDay = i => i === 0 ? 'Today' : i === 1 ? 'Tomorrow'
+    : new Date(now + i * Learn.DAY).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric' });
   const hardest = items.filter(([, it]) => (it.hist || []).length >= 3)
     .map(([k, it]) => [k, it, (it.hist || []).filter(Boolean).length / it.hist.length])
     .sort((a, b) => a[2] - b[2] || (b[1].D || 0) - (a[1].D || 0)).slice(0, 12);
@@ -3558,9 +3654,9 @@ function pageStats() {
     </section>
     <section class="card">
       <h2 class="caps">The next two weeks</h2>
-      <div class="lx-fc">${fc.map((n, i) => `<div><span>${i === 0 ? 'Today' : i === 1 ? 'Tomorrow'
-        : new Date(now + i * Learn.DAY).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric' })}</span>
+      <div class="lx-fc">${fc.map((n, i) => `<div><span>${fcDay(i)}</span>
         <i style="width:${Math.round(100 * n / maxF)}%"></i><b>${n ? '+' + n : ''}</b></div>`).join('')}</div>
+      ${limitNote(lf, Store.cfg(), fcDay(fc.length - 1))}
     </section>
     ${hardest.length ? `<section class="card">
       <h2 class="caps">Hardest for you</h2>

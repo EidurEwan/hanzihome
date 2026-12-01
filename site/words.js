@@ -226,8 +226,10 @@ function storyUses(w, max) {
 // ------------------------------------------------------------------ the card
 
 async function pageWord(w) {
+  const _live = stillHere();   // (a newer page drawn meanwhile: this one stops)
   app.innerHTML = LOADING;
   await Promise.all([need.words(), optional(need.hsk()), optional(need.winfo()), optional(need.cmnem()), optional(need.sounds()), optional(need.stories())]);
+  if (!_live()) return;
   const k = learnKey(w);
   const es = wordEntries(k).length ? wordEntries(k) : wordEntries(w);
   if (!es.length) {
@@ -414,12 +416,14 @@ const WD_HEAD = '<div class="wd-head"><span>Word · pinyin · meaning</span><spa
 const wdHeads = n => WD_HEAD + (n > 1 ? WD_HEAD.replace('class="wd-head"', 'class="wd-head wd-head2"') : '');
 
 async function pageWords(src, filter, page) {
+  const _live = stillHere();   // (a newer page drawn meanwhile: this one stops)
   src = WORD_SOURCES.some(x => x[0] === src) ? src : 'common';
   if (filter === 'learning') filter = 'learned';       // (Learning and Learned are one now: Known)
   filter = ['all', 'unknown', 'learned'].includes(filter) ? filter : 'all';
   page = page || 1;
   app.innerHTML = LOADING;
   await Promise.all([need.words(), optional(need.hsk())]);
+  if (!_live()) return;
   let list;
   if (src === 'common') list = HZ.words.slice(0, COMMON_WORDS).map(e => e[0]).filter(w => [...w].length > 1);
   else if (src === 'mine') {

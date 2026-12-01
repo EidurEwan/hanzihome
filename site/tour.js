@@ -1,10 +1,12 @@
 /* tour.js — the tutorials: a few slides each, in a dialog.
  *
- * intro: how learning Mandarin works and how HanziHome teaches it. It opens by
+ * intro: how learning Mandarin works and how HanziHome teaches it, in four slides, then
+ * a walk-through of the app itself (spotlight: each place ringed in turn). It opens by
  * itself once, on a newcomer's first visit (nothing in their lessons, nothing
- * marked); someone who already has progress here never gets it unasked. Whether it
- * has been seen is kept on this device only (localStorage). Its last slide asks a
- * newcomer to choose a learning path, so the tutorial ends with lessons ready.
+ * marked); someone who already has progress here never gets it unasked, but Settings
+ * offers it again. Whether it has been seen is kept on this device only (localStorage).
+ * Its last slide asks a newcomer to choose a learning path, so the tutorial ends with
+ * lessons ready.
  * pictures: how the picture names in the mnemonics work (a component's name; a sound's
  * figure, place and spot). It opens by itself before the very first lesson (picturesFirst).
  * sync: setting up sync with a Google Sheet, step by step.
@@ -22,69 +24,38 @@ const TOUR_INTRO = [
   {
     art: '<div class="tu-tiles"><b>汉</b><b>字</b></div>',
     title: 'Welcome to HanziHome',
-    body: `<p>A home for learning Chinese characters: lessons, reviews, a reader and a translator, all in your
-      browser. Here is how learning Mandarin works, and how this app helps, in under a minute.</p>`,
+    body: `<p>Learn to read Chinese characters, a few a day, with lessons, reviews, a reader and a translator, all in
+      your browser.</p>
+      <p>Three slides on how learning works here, then a quick look around the app.</p>`,
   },
   {
-    art: '<div class="tu-tiles"><b>好</b><em>=</em><b class="comp">女</b><em>+</em><b class="comp">子</b></div>',
-    title: 'Characters are built from parts',
-    body: `<p>Most characters are a few <b>components</b> put together: 好 <i>good</i> is 女 <i>woman</i> + 子
-      <i>child</i>. Learn the parts and new characters stop being random strokes.</p>
-      <p>You don't need them all: about 1,000 common characters cover roughly 90% of everyday text.</p>`,
-  },
-  {
-    art: `<div class="tu-tiles tu-tones"><b class="sound"><span>妈</span>mā</b><b class="sound"><span>麻</span>má</b>
+    art: `<div class="tu-tiles"><b>好</b><em>=</em><b class="comp">女</b><em>+</em><b class="comp">子</b></div>
+      <div class="tu-tiles tu-tones"><b class="sound"><span>妈</span>mā</b><b class="sound"><span>麻</span>má</b>
       <b class="sound"><span>马</span>mǎ</b><b class="sound"><span>骂</span>mà</b></div>`,
-    title: 'Every syllable has a tone',
-    body: `<p>Mandarin has four tones and a neutral one, and the tone changes the word: mā is <i>mother</i>, mǎ is
-      <i>horse</i>. <b>Pinyin</b> writes the sounds in letters. In reviews you type it with tone numbers: ma3.</p>`,
-  },
-  {
-    art: `<div class="tu-tiles tu-path"><b class="sound">mù</b><em>→</em><b class="comp">木</b><em>→</em><b>林</b><em>→</em>
-      <b class="word">树林</b></div>`,
-    title: 'Lessons, then reviews',
-    body: `<p><b>Lessons</b> teach a few new items at a time: sounds and components first, then the characters made
-      of them, then words. Each lesson ends with a short quiz.</p>
-      <p>Once its lesson is done, a character or word is <b>Known</b>, and it comes back in <b>reviews</b>, where you
-      type its meaning and its pinyin. Everything else is <b>Unknown</b> until you learn it.</p>`,
+    title: 'Parts and tones',
+    body: `<p>Most characters are a few <b>components</b> put together: 好 <i>good</i> is 女 <i>woman</i> + 子
+      <i>child</i>. Learn the parts first, and new characters stop being random strokes.</p>
+      <p>Every syllable has a <b>tone</b>, and the tone changes the word: mā is <i>mother</i>, mǎ is <i>horse</i>. You
+      type pinyin with tone numbers: ma3.</p>`,
   },
   {
     art: `<div class="tu-bars">${[[1, 'Today'], [0.55, 'Tomorrow'], [0.3, 'In 3 days'], [0.15, 'In a week'], [0.07, 'In a month']]
       .map(([w, d]) => `<div><span>${d}</span><i style="width:${w * 100}%"></i></div>`).join('')}</div>`,
-    title: 'Reviews come just before you forget',
-    body: `<p>Each review is scheduled by FSRS, a model of memory. Something you know well waits weeks before it
-      comes back; something you keep missing comes back tomorrow. The gaps grow as you remember.</p>
-      <p>Answer honestly: it learns how <i>your</i> memory works.</p>`,
-  },
-  {
-    art: '<div class="tu-goal"><img src="img/flame.svg" alt=""><b>20–30</b><span>minutes a day</span></div>',
-    title: 'Consistency is key',
-    body: `<p>Twenty to thirty minutes <b>every day</b> beats three hours at the weekend. Memory is built by coming
-      back, little and often.</p>
-      <p>Do your reviews first, then lessons if you have time. Skipped days pile reviews up; a daily habit keeps
-      them light. Going away? Settings has a vacation mode that pauses everything.</p>`,
-  },
-  {
-    art: `<div class="tu-read"><div class="tu-line"><span>我</span><span>想</span><span class="on">学习</span><span>中文</span></div>
-      <div class="tu-pop"><b>学习</b> xuéxí<br><small>to study, to learn</small>
-        <span class="tu-acts"><i>＋ Add to lessons</i><i class="on">Unknown</i><i>Known</i></span></div></div>`,
-    title: 'Read, look up, translate',
-    body: `<p>Paste any Chinese into the <b>Reader</b> and point at (or tap) a word for its meaning. Then <b>add it to
-      your lessons</b>, or mark it <b>Known</b> if you already know it (it goes straight to reviews) or <b>Unknown</b>.
-      The <b>Translator</b> turns English, pinyin or characters into word cards and explains the
-      grammar. The <b>Words</b> and character pages are a dictionary with stroke order.</p>
-      <p>Settings has short guides for syncing your progress between devices and for adding a free translator key.</p>`,
+    title: 'Lessons, then reviews',
+    body: `<p><b>Lessons</b> teach a few new items at a time. Each one then comes back in <b>reviews</b>, just before
+      you would forget it: soon at first, then weeks apart as you remember.</p>
+      <p><b>20–30 minutes every day</b> beats hours at the weekend. Do your reviews first, then lessons.</p>`,
   },
   {
     art: '<div class="tu-tiles"><b class="word">加油</b></div>',
     title: 'Ready?',
-    body: `<p>Start with your first lessons: a handful of sounds, components and characters. Come back tomorrow for
-      their first reviews. 加油 <i>jiāyóu</i>: you can do it!</p>`,
+    body: `<p>Your first lessons are waiting: a handful of sounds, components and characters. First, a quick look at
+      where everything is. 加油 <i>jiāyóu</i>: you can do it!</p>`,
     // (for someone with no learning path and nothing queued: the slide below, in its place)
     choose: {
       title: 'Choose your path',
-      body: `<p>HanziHome fills your lessons each day with the next characters to learn, each with its components and
-        sounds first. Which order would you like? You can change it at any time in Settings.</p>`,
+      body: `<p>Each day HanziHome fills your lessons with the next characters to learn, their components and sounds
+        first. Which order would you like? You can change it at any time in Settings.</p>`,
     },
     last: true,
   },
@@ -226,7 +197,7 @@ const TOUR_API = [
 const TOURS = { intro: TOUR_INTRO, sync: TOUR_SYNC, api: TOUR_API, pictures: TOUR_PICTURES };
 // the last slide's button: what it says, and where it goes (nowhere: the page under the guide)
 const TOUR_END = {
-  intro: ['Start studying', '#/study', null],
+  intro: ['Show me around', '#/study', null],            // (then the walk-through: spotlight)
   pictures: ['Got it', null, null],
   sync: ['Open sync settings', '#/settings', 'sync-card'],
   api: ['Add my key', '#/settings', 'translate-card'],
@@ -296,7 +267,8 @@ function showTour(at = 0, name = 'intro') {
       else if (go === 'end') {
         const [, hash, card] = TOUR_END[dlg._name];
         dlg.close();
-        if (hash) goToCard(hash, card);
+        if (dlg._name === 'intro') spotlight();
+        else if (hash) goToCard(hash, card);
       }
       else if (go === 'path') choosePath(dlg, b);
       else dlg._draw(+go);
@@ -374,6 +346,7 @@ async function choosePath(dlg, btn) {
   await fillParts();
   dlg.close();
   if (currentPath() === '/study') render(); else location.hash = '#/study';
+  spotlight();
 }
 
 /* Before the very first lessons, when they start with picture names to learn (a component or a
@@ -390,7 +363,122 @@ function picturesSeen() {
   try { localStorage.setItem(PICTURES_KEY, String(Date.now())); } catch (e) { /* this visit only */ }
 }
 
-/* "show me how" anywhere: a button or link with data-guide="sync", "api" or "pictures" */
+/* The walk-through after the introduction: the page dims, and one place at a time is ringed,
+   with a small card beside it saying what it is for. Beside the rail (a wide screen) it goes
+   round the rail and the top bar; on a phone, where those are in the menu, it points at the
+   menu button instead. A step whose place isn't on the page (Today with nothing left to do)
+   is left out. Esc, Skip or the last step's Done ends it. */
+const SPOT_WIDE = '(min-width: 901px)';
+const SPOT_STEPS = [
+  { at: ['#app .lx-hub'], title: 'Start here, every day',
+    text: 'Today has your lessons and your reviews. Reviews first, then lessons if you have time.' },
+  { at: ['#sidebar nav a[data-nav="/practice"]'], wide: true, title: 'Practice',
+    text: 'Extra practice whenever you like: grammar, phrases, tones by ear, look-alikes and your weak spots. None of it is scheduled.' },
+  { at: ['#sidebar nav a[data-nav="/reader"]'], wide: true, title: 'Reader',
+    text: 'Short stories already written for each HSK level. Tap any word for its meaning, then add it to your lessons or mark it Known.' },
+  { at: ['#sidebar nav a[data-nav="/words"]', '#sidebar nav a[data-nav="/explore"]', '#sidebar nav a[data-nav="/translate"]'],
+    wide: true, title: 'Words, characters, translate',
+    text: 'A dictionary with stroke order, the HSK and frequency lists, and a translator that turns English, pinyin or characters into word cards.' },
+  { at: ['#sidebar-toggle'], wide: false, title: 'The menu',
+    text: 'Practice, the Reader, Words, Characters, Translate, your lists, Statistics and Settings are all in here, with your streak and progress at the top.' },
+  { at: ['#search-form'], title: 'Search',
+    text: 'Look up any character or word: type it, its pinyin (with tones or without) or its English.' },
+  { at: ['.topbar .player'], wide: true, title: 'Your progress',
+    text: 'Your week streak, the characters and words you know, and how far through your HSK level you are.' },
+  { at: ['#sidebar nav a[data-nav="/settings"]'], wide: true, title: 'Settings',
+    text: 'Your learning path and daily limits, the voice, colours, sync between devices and the translator key. You can take this tour again from there.' },
+];
+
+async function spotlight() {
+  // (on Today, with the menu shut, once the page has drawn)
+  if (typeof setNav === 'function') setNav(false);
+  // (coming from another page, wait for Today itself, not the page still showing)
+  const was = document.querySelector('#app > *');
+  const moved = currentPath() !== '/study';
+  if (moved) location.hash = '#/study';
+  const ready = () => currentPath() === '/study' && (!moved || !was || !was.isConnected)
+    && document.querySelector('#app .lx-hub, #app h1');
+  for (let i = 0; i < 40 && !ready(); i++) {
+    await new Promise(r => setTimeout(r, 75));
+  }
+  const wide = matchMedia(SPOT_WIDE).matches;
+  const visible = el => el && el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden';
+  const steps = SPOT_STEPS.filter(s => s.wide === undefined || s.wide === wide)
+    .map(s => ({ ...s, els: s.at.map(q => document.querySelector(q)).filter(visible) }))
+    .filter(s => s.els.length);
+  if (!steps.length) return;
+
+  const old = document.getElementById('spot');
+  if (old) old.remove();
+  const box = document.createElement('div');
+  box.id = 'spot';
+  box.innerHTML = `<div class="spot-ring" aria-hidden="true"></div>
+    <div class="spot-card" role="dialog" aria-modal="true" aria-labelledby="spot-title"></div>`;
+  document.body.appendChild(box);
+  const ring = box.querySelector('.spot-ring'), card = box.querySelector('.spot-card');
+  const back = document.activeElement;
+  let at = 0;
+
+  const place = () => {
+    const rs = steps[at].els.map(el => el.getBoundingClientRect());
+    const pad = 6, r = {
+      left: Math.min(...rs.map(x => x.left)) - pad, top: Math.min(...rs.map(x => x.top)) - pad,
+      right: Math.max(...rs.map(x => x.right)) + pad, bottom: Math.max(...rs.map(x => x.bottom)) + pad };
+    Object.assign(ring.style, { left: r.left + 'px', top: r.top + 'px', width: (r.right - r.left) + 'px', height: (r.bottom - r.top) + 'px' });
+    // the card beside a place in the rail, else under it (over it, without room below)
+    const cw = card.offsetWidth, ch = card.offsetHeight, gap = 14, W = innerWidth, H = innerHeight;
+    let x, y;
+    if (r.right < 160 && r.right + gap + cw < W) { x = r.right + gap; y = r.top; }
+    else {
+      x = (r.left + r.right) / 2 - cw / 2;
+      y = r.bottom + gap + ch < H ? r.bottom + gap : r.top - gap - ch;
+    }
+    card.style.left = Math.max(12, Math.min(W - cw - 12, x)) + 'px';
+    card.style.top = Math.max(12, Math.min(H - ch - 12, y)) + 'px';
+  };
+  const draw = i => {
+    at = i;
+    const s = steps[i], last = i === steps.length - 1;
+    const el = s.els[0], r = el.getBoundingClientRect();
+    if (r.top < 0 || r.bottom > innerHeight) el.scrollIntoView({ block: 'center' });
+    card.innerHTML = `<p class="spot-n">${i + 1} of ${steps.length}</p>
+      <h3 id="spot-title">${s.title}</h3><p>${s.text}</p>
+      <div class="spot-nav">${i ? '<button class="btn quiet" data-spot="back">Back</button>' : '<button class="btn quiet" data-spot="skip">Skip</button>'}
+        <button class="btn" data-spot="${last ? 'done' : 'next'}">${last ? 'Done' : 'Next'}</button></div>`;
+    place();
+    Motion.play(card, 'm-pop');
+    card.querySelector('[data-spot="next"], [data-spot="done"]').focus({ preventScroll: true });
+  };
+  const end = () => {
+    box.remove();
+    removeEventListener('resize', place);
+    removeEventListener('scroll', place, true);
+    if (back && back.focus) back.focus({ preventScroll: true });
+  };
+  box.addEventListener('click', e => {
+    const b = e.target.closest('[data-spot]');
+    if (!b) return;
+    const go = b.dataset.spot;
+    if (go === 'next') draw(at + 1);
+    else if (go === 'back') draw(at - 1);
+    else end();
+  });
+  box.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); end(); }
+    else if (e.key === 'ArrowRight' && at < steps.length - 1) draw(at + 1);
+    else if (e.key === 'ArrowLeft' && at > 0) draw(at - 1);
+    else if (e.key === 'Tab') {            // (round the card's buttons, not out to the page)
+      const bs = [...card.querySelectorAll('button')], i = bs.indexOf(document.activeElement);
+      e.preventDefault();
+      bs[(i + (e.shiftKey ? bs.length - 1 : 1)) % bs.length].focus();
+    }
+  });
+  addEventListener('resize', place);
+  addEventListener('scroll', place, true);
+  draw(0);
+}
+
+/* "show me how" anywhere: a button or link with data-guide="intro", "sync", "api" or "pictures" */
 document.addEventListener('click', e => {
   const g = e.target.closest('[data-guide]');
   if (!g || !TOURS[g.dataset.guide]) return;

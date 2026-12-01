@@ -1439,18 +1439,9 @@ kbd { font: 700 11px/1 ui-monospace, Consolas, monospace; padding: 2px 5px; bord
 /* both kinds of characters: the traditional form beside the simplified one */
 .trad { font-size: .6em; margin-left: .12em; opacity: .75; }
 
-/* the reader's books, and the bookmarklet */
-.book-pick { cursor: pointer; }
-.books { list-style: none; padding: 0; margin: 0 0 10px; }
-.books li { display: grid; grid-template-columns: 1fr auto auto auto; align-items: center; gap: 12px;
-  padding: 8px 0; border-bottom: 1px solid var(--line); }
-.books li a { text-decoration: none; color: var(--ink); min-width: 0; }
-.book-bar { display: block; width: 80px; height: 5px; border-radius: 3px; background: var(--line); overflow: hidden; }
-.book-bar i { display: block; height: 100%; background: var(--green); }
-.books .btn { padding: 2px 9px; }
+/* a book, a page at a time */
 .book-nav { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 6px 0 14px; }
 .book-nav [aria-disabled] { opacity: .45; pointer-events: none; }
-.bookmarklet { cursor: grab; }
 
 /* ---------- words: the card, the list, mnemonics, example sentences ---------- */
 .filters a {
@@ -1925,7 +1916,41 @@ mark.ex-w, .lx-ex mark { background: var(--accent-soft); color: inherit; }
 .menu-btn:hover { background: var(--hover); }
 .menu-btn:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .menu-btn svg { width: 26px; height: 26px; }
+.menu-btn .ic-panel { display: none; }
+/* beside the rail no menu button: the rail is the menu */
+@media (min-width: 901px) {
+  .topbar .menu-btn { display: none; }
+  /* the profile at the bar's right end (app.js placeProfile): the streak and what you know,
+     then your level with its bar; each half leads where it did in the menu */
+  .topbar { padding-right: max(20px, env(safe-area-inset-right)); }
+  .topbar .player { margin: 0 0 0 auto; padding: 0; background: none; border-radius: 0;
+    display: flex; align-items: center; gap: 13px; flex-direction: row-reverse; }
+  /* (three equal columns, whatever their labels' lengths) */
+  .topbar .player-stats { display: grid; grid-template-columns: repeat(3, 64px); gap: 2px; margin: 0; padding: 5px 4px;
+    border: 0; border-radius: 12px; font-size: 10.5px; line-height: 1.15; }
+  .topbar .player-stats > div { display: flex; flex-direction: column; align-items: center; }
+  .topbar .player-stats span { justify-content: center; }
+  /* a hairline between the numbers and the level */
+  .topbar .pf-level { position: relative; }
+  .topbar .pf-level::before { content: ""; position: absolute; left: -7px; top: 8px; bottom: 8px; width: 1px;
+    background: var(--line); }
+  .topbar .player-stats b { font-size: 16px; line-height: 1.2; }
+  .topbar .player-stats img { width: 12px; height: 15px; }
+  .topbar .pf-level { margin: 0; padding: 6px 10px; border-radius: 12px; width: 168px; }
+  .topbar .pf-head b { font-size: 13px; }
+  .topbar .pf-head span { font-size: 11.5px; }
+  .topbar .pf-track { height: 6px; margin-top: 6px; }
+}
+/* narrower, the bar has room for the numbers only */
+@media (min-width: 901px) and (max-width: 1359px) {
+  .topbar .pf-level { display: none; }
+}
 .topbar .search { margin: 0 auto; width: min(460px, 46vw); }
+/* (in the middle of the bar, not of the room the menu button and logo leave it: nothing is
+   on its right to balance them. Narrower, it takes that room, see below) */
+@media (min-width: 901px) {
+  .topbar .search { position: absolute; left: 50%; transform: translateX(-50%); margin: 0; }
+}
 
 /* ---- the drawer ----
    Everything the menu looks like is here, in one place: the drawer and the shade
@@ -2011,12 +2036,6 @@ body.nav-open { overflow: hidden; }
 .sidebar .nav-rows a.on svg { color: #222; }
 @media (pointer: coarse) { .sidebar .nav-rows a { padding-block: 12px; } }
 
-/* pinning it open: only offered where there is room beside the page */
-.nav-pin { display: none; align-items: center; gap: 16px; margin: 10px 16px 0; padding: 8px 12px; border: 0; border-radius: 12px;
-  background: none; color: var(--ink-2); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
-.nav-pin svg { width: 18px; height: 18px; flex: none; }
-.nav-pin:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink); }
-
 /* the small print: where your data is; it leads to Settings → Sync */
 .side-foot { display: block; margin-top: auto; padding: 10px 28px 14px; color: var(--ink); }
 .side-foot .who, .side-foot .muted { display: block; }
@@ -2036,14 +2055,48 @@ body.nav-open { overflow: hidden; }
   .sidebar, .sidebar.open { transition: none; }
 }
 
-/* wide screens: the menu can stay open beside the page (app.js setPin) */
-@media (min-width: 1200px) {
-  .nav-pin { display: flex; }
-  body.nav-pinned { --drawer-w: 320px; }
-  body.nav-pinned .sidebar { top: var(--topbar-h); z-index: 50; transform: none; visibility: visible;
-    border-radius: 0; box-shadow: none; border-right: 1px solid var(--line); transition: none; }
-  body.nav-pinned .sidebar .player, body.nav-pinned .sidebar nav a.main, body.nav-pinned .sidebar .nav-rows { animation: none; }
-  body.nav-pinned .shell { padding-left: var(--drawer-w); }
+/* wider than a tablet: the menu is a rail of icons with their names under them beside the
+   page, as web apps have (no drawer: app.js setNav; the profile is in the top bar) */
+:root { --rail-w: 72px; }
+@media (min-width: 901px) {
+  .shell { padding-left: var(--rail-w); }
+  /* (the logo over the rail's middle) */
+  body .topbar { padding-left: calc(var(--rail-w) / 2 - 13.5px); }
+  /* the rail in the menu's darker colour, a hairline between it and the page */
+  .sidebar:not(.open) {
+    top: var(--topbar-h); z-index: 50; width: var(--rail-w); padding: 8px 0 10px;
+    background: var(--drawer); transform: none; visibility: visible; transition: none; box-shadow: none;
+    border-radius: 0; border-right: 1px solid var(--line); scrollbar-width: none; }
+  .sidebar:not(.open) :is(.player, .side-foot, .chev) { display: none; }
+  .sidebar:not(.open) :is(.player, nav a.main, .nav-rows) { animation: none; }
+  /* Settings at the foot of the rail, as web apps keep it */
+  .sidebar:not(.open) nav,
+  .sidebar:not(.open) .nav-rows.yours { flex: 1; }
+  .sidebar:not(.open) .nav-rows.yours a[data-nav="/settings"] { margin-top: auto; }
+  /* each entry the same: a 32px icon box, its name small under it, all line icons; only
+     the page you are on gets its colour */
+  .sidebar:not(.open) nav a,
+  .sidebar:not(.open) nav a.main {
+    position: relative; flex-direction: column; justify-content: center; gap: 3px;
+    margin: 0 6px 2px; padding: 6px 2px; min-height: 58px; border-radius: 12px; background: none;
+    font-size: 11px; font-weight: 500; line-height: 1.2; text-align: center; color: var(--ink-2); box-shadow: none; }
+  .sidebar:not(.open) nav a.main .lbl { flex: none; justify-content: center; }
+  /* (the four main places keep their coloured tiles, as in the open menu) */
+  .sidebar:not(.open) nav a.main .ico { width: 32px; height: 32px; border-radius: 10px; }
+  .sidebar:not(.open) nav a.main .ico svg { width: 22px; height: 22px; }
+  .sidebar:not(.open) .nav-rows a svg { width: 22px; height: 22px; margin: 5px; flex: none; }
+  .sidebar:not(.open) nav a:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); color: var(--ink); }
+  .sidebar:not(.open) .nav-rows a:hover svg { color: var(--ink); }
+  .sidebar:not(.open) nav a.on { background: color-mix(in srgb, var(--ink) 10%, transparent);
+    color: var(--ink); font-weight: 600; }
+  .sidebar:not(.open) .nav-rows a.on svg { color: var(--ink); }
+  .sidebar:not(.open) .nav-rows.yours::before { margin: 4px 16px 6px; }
+  /* a long name, short here (the whole name stays its label, and is the menu's) */
+  .sidebar:not(.open) nav a[data-short] { font-size: 0; }
+  .sidebar:not(.open) nav a[data-short]::after { content: attr(data-short); font-size: 11px; }
+  /* the due count on the icon's corner, inside the entry */
+  .sidebar:not(.open) .badge { position: absolute; top: 3px; left: calc(50% + 3px); margin: 0;
+    padding: 0 4px; min-width: 16px; box-sizing: border-box; font-size: 9.5px; line-height: 15px; text-align: center; box-shadow: 0 0 0 2px var(--drawer); }
 }
 
 /* ---- the page: one centred column ---- */
@@ -2258,6 +2311,21 @@ a, button, summary, label, input, select, .tile, .reading-pane .w { -webkit-tap-
    scrollable, scrollbars and all, until it lands) */
 .tour-card > * { flex-shrink: 0; }   /* too tall for the screen: the card scrolls, nothing is squashed */
 @keyframes tour-in { from { transform: translateY(8px); opacity: 0; } }
+
+/* the walk-through (tour.js spotlight): the page dimmed but for a ring round one place, and a
+   small card beside it. The layer takes every click, so the page waits while it is up. */
+#spot { position: fixed; inset: 0; z-index: 1000; }
+.spot-ring { position: fixed; border-radius: 14px; pointer-events: none;
+  box-shadow: 0 0 0 2px var(--yellow), 0 0 0 9999px rgba(10, 12, 16, .62);
+  transition: left .28s var(--m-ease), top .28s var(--m-ease), width .28s var(--m-ease), height .28s var(--m-ease); }
+.spot-card { position: fixed; width: min(320px, calc(100vw - 24px)); padding: 16px 18px 14px;
+  background: var(--panel); color: var(--ink); border-radius: 18px; box-shadow: 0 6px 0 var(--tile-edge), var(--shadow);
+  transition: left .28s var(--m-ease), top .28s var(--m-ease); }
+.spot-card h3 { margin: 0 0 6px; font-size: 18px; font-weight: 600; letter-spacing: -.01em; }
+.spot-card p { margin: 0; font-size: 14px; line-height: 1.5; color: var(--ink-2); }
+.spot-card .spot-n { margin-bottom: 4px; font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--ink-3); }
+.spot-nav { display: flex; justify-content: space-between; gap: 10px; margin-top: 14px; }
+@media (prefers-reduced-motion: reduce) { .spot-ring, .spot-card { transition: none; } }
 .tour-x { position: absolute; top: 10px; right: 12px; z-index: 1; width: 36px; height: 36px; border: 0; border-radius: 50%;
   background: rgba(255, 255, 255, .7); color: #222; font-size: 22px; line-height: 1; cursor: pointer; }
 .tour-art { min-height: 170px; display: grid; place-items: center; padding: 64px 20px 26px; background: var(--yellow);
@@ -2339,8 +2407,7 @@ a, button, summary, label, input, select, .tile, .reading-pane .w { -webkit-tap-
 @keyframes m-flicker { 50% { transform: scale(1.06, .95) rotate(-2deg); } }
 @keyframes m-glow { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--green) 55%, transparent); } }
 
-/* a new page rises in, when it isn't dissolving in (Motion.page) */
-#app.rising > * { animation: m-fade-up .24s var(--m-ease) backwards; }
+/* a new page simply appears: no rise, no slide (Motion.page still marks it .rising) */
 
 /* ...and what it measures fills */
 #app.entering .lx-fc i, #app.entering .bar > i, #app.entering .tu-bars i { transform-origin: left; animation: m-grow-x .5s .06s var(--m-ease) backwards; }
@@ -3129,14 +3196,14 @@ body.in-hub #app { padding-top: 22px; }
    at once and comes back softly. Nothing shifts sideways when a page is short. */
 html { scrollbar-gutter: stable; }
 
-@keyframes m-page-in { from { opacity: 0; transform: translateY(8px); } }
 ::view-transition-old(root) { animation: none; opacity: 1; mix-blend-mode: normal; }
-::view-transition-new(root) { animation: m-page-in .2s var(--m-ease) both; mix-blend-mode: normal; }
+/* (the next page simply fades in over the last, without moving: one that slid in looked jittery) */
+::view-transition-new(root) { animation: m-fade .18s ease both; mix-blend-mode: normal; }
 /* a colour change only fades, the page stays where it is (app.js recolour) */
 html.vt-recolour::view-transition-new(root) { animation: m-fade .25s ease both; }
 /* (between pages of one place, say HSK 1 and HSK 2, the title and tabs don't move: the
    page only fades, as one that slid in would shake what stays the same) */
-:root.m-quiet::view-transition-new(root) { animation: m-fade .14s var(--m-ease) both; }
+:root.m-quiet::view-transition-new(root) { animation: m-fade .14s ease both; }
 @media (min-width: 901px) {
   .topbar { view-transition-name: hz-top; }
   ::view-transition-group(hz-top) { animation: none; }
@@ -3144,8 +3211,10 @@ html.vt-recolour::view-transition-new(root) { animation: m-fade .25s ease both; 
   ::view-transition-new(hz-top) { animation: none; opacity: 1; }
 }
 .hub-tabs:not([hidden]) { view-transition-name: hz-tabs; }
-::view-transition-group(hz-tabs) { animation-duration: .2s; animation-timing-function: var(--m-ease); }
-::view-transition-old(hz-tabs), ::view-transition-new(hz-tabs) { animation-duration: .16s; }
+/* (the tabs swap at once too, rather than sliding to their new place) */
+::view-transition-group(hz-tabs) { animation: none; }
+::view-transition-old(hz-tabs) { display: none; }
+::view-transition-new(hz-tabs) { animation: none; opacity: 1; }
 
 .btn, .xs-tile, .tn-tone, .tn-play, .ls-tile, .lx-tile, .tile, .cb-grade, .rv-tool, .gr-tile, .gr-spot, .rs-item, .tr-card, a.chip, .lx-chip, .filters button, .filters a, .tn-slot {
   transition: transform .18s var(--m-ease), box-shadow .18s var(--m-ease), filter .15s ease,
@@ -3497,9 +3566,11 @@ table + p.small { margin-top: 12px; }
 .sent-tr p { margin: 0 0 6px; }
 .sent-tr-en { font-size: 15.5px; color: var(--ink); }
 .sent-tr-en.offline { font-size: 14px; color: var(--ink-2); }
-.sent-tr-g { margin: 4px 0 6px; padding-left: 18px; color: var(--ink-2); }
-.sent-tr-g li { margin-bottom: 3px; }
-.sent-tr-foot { font-size: 12px; margin: 0; }
+.sent-tr .sx-h { margin: 2px 0 6px; }
+.sent-tr .sx-words + .sx-h { margin-top: 4px; }
+/* (the English, with a key, heads the card: set apart from the words under it) */
+.sent-ex .sent-tr-en { margin: 2px 0 12px; font-size: 16px; line-height: 1.5; }
+.sent-tr-foot { font-size: 12px; margin: 0; padding-top: 8px; border-top: 1px solid var(--line); }
 .sent-tr-x { position: absolute; top: 4px; right: 6px; background: none; border: 0; font-size: 18px;
              color: var(--ink-3); cursor: pointer; padding: 2px 6px; line-height: 1; }
 .sent-tr-x:hover { color: var(--ink); }
@@ -3530,7 +3601,6 @@ table + p.small { margin-top: 12px; }
           font-size: 11.5px; font-weight: 700; color: #fff; background: var(--g0); margin-top: 1px; }
 .sx-point.g1 .sx-num { background: var(--g1); } .sx-point.g2 .sx-num { background: var(--g2); }
 .sx-point.g3 .sx-num { background: var(--g3); }
-.sx-tr { background: none; border: 0; padding: 0; color: var(--accent); font: inherit; text-decoration: underline; cursor: pointer; }
 .reading-pane .w.sx-hl { background: var(--accent-soft); border-radius: 3px; }
 @media (max-width: 560px) {
   .sx-gl { max-width: 6.5em; }
@@ -5372,12 +5442,16 @@ a.pt-tile.pt-item:focus-visible { outline: 3px solid var(--accent); outline-offs
 .td-fc-row { display: grid; grid-template-columns: 96px minmax(0, 1fr) 40px; align-items: center; gap: 10px; font-size: 14px; }
 .td-fc-row > span:first-child { color: var(--ink-2); }
 .td-fc-row b { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+.td-fc-note { margin: 10px 0 0; }
 .td-fc-bar { display: block; height: 8px; border-radius: 99px; background: var(--panel-2); overflow: hidden; }
 .td-fc-bar i { display: block; height: 100%; min-width: 2px; border-radius: inherit; background: var(--yellow); }
 .td-coming .lx-learned { display: inline-block; margin-top: 10px; }
 .td-side .card h2 { margin-top: 0; font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); }
 .td-side .donut { flex-wrap: wrap; gap: 12px; }
 .td-side .donut .btn { white-space: normal; font-size: 13px; }
+.donut.cov-top { flex-wrap: nowrap; gap: 14px; }
+.donut.cov-top p { flex: 1; min-width: 0; margin: 0; }
+.cov-note { margin: 12px 0 12px; }
 .td-side .lx-next { padding: 16px 18px; }
 .td-side .lx-next-head h2 { font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
 .td-more { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; margin-top: 4px; margin-bottom: 18px; }
@@ -5475,7 +5549,8 @@ a.pt-tile.pt-item:focus-visible { outline: 3px solid var(--accent); outline-offs
 .st-main .dash section.card { background: none; border: 0; box-shadow: none; border-radius: 0; padding: 26px 0 0; margin: 0 0 22px;
   border-top: 1px solid var(--line); }
 .st-main .dash section.card:first-child { border-top: 0; padding-top: 0; }
-.st-main .dash section.card > h2 { font-size: 19px; margin: 0 0 6px; }
+.st-main > h1.page-title { font-size: 36px; line-height: 1.2; }
+.st-main .dash section.card > h2 { font-size: 30px; line-height: 1.2; margin: 0 0 10px; }
 .st-main .st-field { max-width: none; margin: 0; padding: 14px 0; border-bottom: 1px solid var(--line); }
 @container (min-width: 900px) {
   /* the label and its note on the left, the controls stacked on the right */
@@ -5487,12 +5562,19 @@ a.pt-tile.pt-item:focus-visible { outline: 3px solid var(--accent); outline-offs
 }
 .st-main .st-label { font-weight: 500; font-size: 15px; }
 /* the colour themes: a round swatch each */
-.st-main .pal-pick { display: flex; flex-wrap: wrap; gap: 8px; }
-.st-main .pal { width: 44px; height: 44px; padding: 0; border-radius: 50%; font-size: 0; display: block; overflow: hidden;
-  background: var(--f); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .12); position: relative; }
+/* (six on one line: 6 x 38px and 5 gaps of 12px fit the 300px column) */
+.st-main .pal-pick { display: flex; flex-wrap: wrap; gap: 12px; padding: 4px 0 2px 4px; }
+.st-main .pal { width: 38px; height: 38px; padding: 0; border-radius: 50%; font-size: 0; display: block; position: relative;
+  background: radial-gradient(circle at 32% 28%, rgba(255, 255, 255, .35), transparent 55%), var(--f);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .14), 0 2px 6px rgba(0, 0, 0, .22);
+  transition: transform .15s ease, box-shadow .15s ease; }
+.st-main .pal:hover { transform: scale(1.1); }
 .st-main .pal .pal-sw { display: none; }
-.st-main .pal.on { box-shadow: 0 0 0 3px var(--panel), 0 0 0 5px var(--ink); }
-.st-main .pal::after { content: ""; position: absolute; inset: 50% 0 0 50%; background: var(--d); }
+/* the one chosen: a ring around it and a tick in it */
+.st-main .pal.on { outline: 2px solid var(--ink); outline-offset: 3px; }
+.st-main .pal.on::after { content: ""; position: absolute; left: 50%; top: 46%; width: 12px; height: 7px;
+  border: solid var(--d); border-width: 0 0 2.5px 2.5px; transform: translate(-50%, -50%) rotate(-45deg); }
+.st-main .pal:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
 .st-main .dash section.card > .st-field:last-child, .st-main .dash section.card > :last-child > .st-field:last-child { border-bottom: 0; }
 @container (max-width: 560px) {
   .rd-shelf { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 18px 12px; }
@@ -5530,8 +5612,8 @@ a.pt-tile.pt-item:focus-visible { outline: 3px solid var(--accent); outline-offs
   @media (min-width: 3600px) and (min-height: 2000px) { :root { --ui-z: 2; } }
   @media (min-width: 1800px) and (min-height: 960px) {
     .topbar, .sidebar, #app { zoom: var(--ui-z); }
-    /* the pinned menu is drawn larger, so the page steps further over for it */
-    body.nav-pinned .shell { padding-left: calc(var(--drawer-w) * var(--ui-z)); }
+    /* the rail is drawn larger, so the page steps further over for it */
+    .shell { padding-left: calc(var(--rail-w) * var(--ui-z)); }
     /* a zoomed box's vh is zoomed with it: back to the screen's height */
     .readlist { max-height: calc(62vh / var(--ui-z)); }
     .st-nav-list { max-height: calc(100vh / var(--ui-z) - 84px); }
@@ -5596,3 +5678,74 @@ a.pt-tile.pt-item:focus-visible { outline: 3px solid var(--accent); outline-offs
 .tp-more { align-self: center; font-size: 13px; color: var(--ink-2); padding-left: 2px; }
 .hsk-push.on .tp-badge.hsk { background: var(--green); color: #0f2e1d; box-shadow: 0 3px 0 color-mix(in srgb, var(--green) 60%, #000); }
 @media (prefers-reduced-motion: reduce) { .tp-char { transition: none; } }
+
+/* Grammar's drills (grammarstudy.js): what a drill asks, above the tiles or the box you type in */
+.grd-ask { display: grid; gap: 10px; }
+.grd-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.grd-kind { padding: 3px 11px; border-radius: 99px; font-size: 12px; font-weight: 700; letter-spacing: .02em; color: #222; background: var(--mint); }
+.grd-kind.sub { background: var(--sky, var(--accent-soft)); }
+.grd-kind.add { background: var(--yellow); }
+.grd-kind.change { background: var(--pink, var(--accent-soft)); }
+.grd-kind.say { background: var(--mint); }
+.grd-mode { padding: 4px 10px; border: 0; border-radius: 8px; font: inherit; font-size: 13px; color: var(--ink-2); background: none; cursor: pointer;
+  box-shadow: inset 0 0 0 1.5px var(--line); }
+.grd-mode:hover { color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--accent); }
+.grd-model { padding: 4px 14px; border-radius: 12px; background: var(--panel-2); }
+.grd-model .ex-en:empty { display: none; }
+.grd-model .ex-zh { font-size: 22px; }
+.grd-what { margin: 0; font-size: 17px; font-weight: 600; }
+.grd-say { font-size: 19px; }
+.grd-cue { font-size: 22px; font-weight: 700; padding: 0 6px; border-radius: 6px; background: var(--accent-soft); }
+.grd-cue-pin { font-weight: 500; color: var(--ink-2); }
+.grd-cue-en { font-weight: 400; color: var(--ink-2); font-style: italic; }
+.grd-cue-en::before { content: '“'; } .grd-cue-en::after { content: '”'; }
+.grd-frame { margin: 0; }
+.grd-type { display: flex; gap: 8px; margin-top: 16px; }
+.grd-type input { flex: 1; min-width: 0; padding: 10px 14px; font-size: 22px; color: var(--ink); background: var(--panel-2);
+  border: 2px solid var(--line); border-radius: 12px; }
+.grd-type input:focus { outline: none; border-color: var(--accent); }
+.grd-type input.ok { border-color: var(--green-edge); }
+.grd-type input.no { border-color: var(--bad); }
+.grd-type-note { margin: 6px 0 0; }
+.grd-yours { margin: 4px 0 0; }
+
+/* Today's Next up: a whole day's lessons as small chips, with the item's card on hover */
+.lx-next { position: relative; }
+.lx-next .lx-queue { gap: 5px; }
+.lx-next .fc-chip { min-width: 30px; height: 30px; padding: 0 5px; font-size: 17px; box-shadow: 0 2px 0 var(--char-edge); }
+.lx-next .fc-chip.word { font-size: 14px; box-shadow: 0 2px 0 var(--word-edge); }
+
+/* A new page appears where it will stay: nothing on it rises, slides or springs in as it opens
+   (that read as a jitter between pages). Bars still fill and numbers still count. */
+#app.entering .tilegrid > .tile, #app.entering .hero-glyph, #app.entering .tree > *, #app.entering .decomp-box > *,
+#app.entering .pr-next, #app.entering .pr-mix, #app.entering .pr-grid > .xs-tile, #app.entering .pr-week,
+#app.entering .gr-next, #app.entering .gr-sum, #app.entering .ph-next, #app.entering .ph-cats > .xs-tile,
+#app.entering .rs-headline, #app.entering .rs-stats > div, #app.entering .rs-mt { animation: none; }
+
+/* the HSK card's characters left: their cards pop over it */
+.hsk-push { position: relative; }
+
+/* the sentence card, compact: smaller words, and each grammar point one line until opened */
+.sent-ex { padding: 8px 32px 8px 12px; }
+.sent-ex .sx-h { margin: 0 0 4px; font-size: 11px; }
+.sent-ex .sx-words { gap: 2px 1px; margin: 0 0 8px; }
+.sent-ex .sx-w { padding: 2px 4px 3px; min-width: 1.8em; }
+.sent-ex .sx-w .han { font-size: 18px; line-height: 1.2; }
+.sent-ex .sx-pin, .sent-ex .sx-gl { font-size: 10.5px; }
+.sent-ex .sx-gl { max-width: 7.5em; }
+.sent-ex .sx-points { gap: 0; margin: 0 0 6px; }
+.sent-ex .sx-point { display: block; padding: 0; border-radius: 6px; }
+.sent-ex .sx-point.note { display: flex; align-items: baseline; gap: 8px; padding: 4px 6px; }
+.sent-ex .sx-num { width: 17px; height: 17px; font-size: 10.5px; margin: 0; align-self: center; }
+.sent-ex .sx-point details > summary { display: flex; align-items: center; gap: 8px; padding: 4px 6px; cursor: pointer;
+  list-style: none; border-radius: 6px; font-size: 13.5px; }
+.sent-ex .sx-point details > summary::-webkit-details-marker { display: none; }
+.sent-ex .sx-point details > summary::after { content: ''; margin-left: auto; width: 6px; height: 6px; flex: none;
+  border-right: 1.5px solid var(--ink-3); border-bottom: 1.5px solid var(--ink-3); transform: rotate(45deg); transition: transform .15s; }
+.sent-ex .sx-point details[open] > summary::after { transform: rotate(-135deg); }
+.sent-ex .sx-point details > p { margin: 0 0 6px; padding: 0 6px 0 31px; font-size: 13px; line-height: 1.5; color: var(--ink-2); }
+.sent-ex .sx-line { font-size: 13px; color: var(--ink-2); }
+.sent-ex .sx-line b { color: var(--ink); font-weight: 600; }
+.sent-ex .sx-point .han { font-size: 15px; }
+.sent-ex .sent-tr-foot { padding-top: 6px; font-size: 11.5px; }
+.sent-ex .sent-tr-en { margin: 0 0 8px; font-size: 15px; }

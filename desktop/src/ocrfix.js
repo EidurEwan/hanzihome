@@ -36,7 +36,7 @@ for (const group of ['学字', '已己巳', '大太犬', '看着', '里黑', '�
   for (const c of group) LOOKALIKE[c] = [...group].filter(o => o !== c);
 }
 
-const isHan = c => { const n = c.codePointAt(0); return (n >= 0x3400 && n <= 0x9fff) || n >= 0x20000; };
+const isHan = c => { const n = c.codePointAt(0); return (n >= 0x3400 && n <= 0x9fff) || n >= 0x20000 || n === 0x3007; };   // (〇, the zero in 一九〇〇)
 const isLatin = c => /[A-Za-z0-9]/.test(c);
 // the hook of 儿 as OCR reads it
 const HOOK = new Set(['b', 'L', 'l', '乚', '⺃']);

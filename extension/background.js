@@ -28,7 +28,7 @@ const api = typeof browser !== 'undefined' ? browser : chrome;
 const SITE = 'https://eidurewan.github.io/hanzihome/';
 const DEFAULTS = { on: true, show: { learned: true, new: true }, key: 'ctrl', paused: [] };
 
-const isHan = c => { const n = c.codePointAt(0); return (n >= 0x3400 && n <= 0x9fff) || n >= 0x20000; };
+const isHan = c => { const n = c.codePointAt(0); return (n >= 0x3400 && n <= 0x9fff) || n >= 0x20000 || n === 0x3007; };   // (〇, the zero in 一九〇〇)
 const simp = c => (HZ.t2s || {})[c] || c;
 const known = c => !!(HZ.index[c] || HZ.index[simp(c)]);
 /* the key a word is kept under in the store, as the site's learnKey() makes it */
