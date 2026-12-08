@@ -458,7 +458,7 @@ function trCard(x) {
   if (!hasHan(x.text)) return `<span class="tr-punct">${esc(x.text)}</span>`;
   return `<a class="tr-card ${wordState(learnKey(x.text))}" href="${trHref(x.text)}">
     <span class="han">${zhOne(x.text)}</span><span class="tr-pin">${esc(x.pinyin || '')}</span>
-    <span class="tr-mean">${esc(x.meaning || '')}</span></a>`;
+    <span class="tr-mean">${esc(x.meaning || '').replace(/\//g, '/<wbr>')}</span></a>`;
 }
 
 function drawTranslation(r) {
@@ -469,11 +469,42 @@ function drawTranslation(r) {
     && !Store.item(learnKey(x.text)));
   const unique = [...new Map(fresh.map(x => [learnKey(x.text), x])).values()];
   const chips = ws => ws.filter(Boolean).map(w => `<span class="tr-chip han">${zhOne(w)}</span>`).join('');
+  const squash = s => String(s || '').replace(/\s+/g, '');
+  // the words line up with the translation: each word's pinyin can sit over it
+  const lined = r.dir === 'en-zh' && (r.words || []).length && squash(zhText) === squash(r.translation);
+  /* the sentence with a grammar point's words marked in it: the pattern where it is, not on its own */
+  const marked = ws => {
+    const on = new Array(zhText.length).fill(false);
+    let any = false;
+    ws.filter(Boolean).forEach(w => {
+      for (let i = zhText.indexOf(w); i >= 0; i = zhText.indexOf(w, i + w.length)) {
+        for (let j = i; j < i + w.length; j++) on[j] = true;
+        any = true;
+      }
+    });
+    if (!any) return '';
+    let html = '', run = '', state = on[0];
+    const flush = () => { if (run) html += state ? `<mark>${esc(run)}</mark>` : esc(run); run = ''; };
+    [...zhText].forEach((c, i) => { if (on[i] !== state) { flush(); state = on[i]; } run += c; });
+    flush();
+    return `<p class="tr-gram-line han">${html}</p>`;
+  };
+  // "生活 (subject) · 就像 (verb)": each part as a block with its job under it
+  const structure = s => {
+    const parts = String(s).trim().replace(/[.。]$/, '').split(/\s*[·;；]\s*/).filter(Boolean).map(p => p.match(/^(.+?)\s*[(（]([^)）]+)[)）]$/));
+    if (parts.length < 2 || parts.some(p => !p)) return `<p class="tr-structure"><b>Structure:</b> ${esc(s)}</p>`;
+    return `<div class="tr-struct"><h3 class="tr-sub">Structure</h3><div class="tr-struct-row">${parts.map(p =>
+      `<span class="tr-seg"><span class="han">${zhOne(p[1])}</span><small>${esc(p[2])}</small></span>`).join('')}</div></div>`;
+  };
 
   let top = '';
   if (r.source === 'api') {
     top = r.dir === 'en-zh'
-      ? `<p class="tr-result han">${zhOne(r.translation)}</p><p class="tr-result-pin">${esc(r.pinyin)}</p>`
+      ? lined
+        ? `<p class="tr-ruby-line">${r.words.map(x => hasHan(x.text)
+            ? `<span class="tr-ruby"><i>${esc(x.pinyin || '')}</i><span class="han">${zhOne(x.text)}</span></span>`
+            : `<span class="tr-ruby tr-ruby-p"><i></i><span class="han">${esc(x.text)}</span></span>`).join('')}</p>`
+        : `<p class="tr-result han">${zhOne(r.translation)}</p><p class="tr-result-pin">${esc(r.pinyin)}</p>`
       : r.dir === 'py-en'
         ? `<p class="tr-result han tr-from-py">${zhOne(zhText)}</p><p class="tr-result">${esc(r.translation)}</p>`
         : `<p class="tr-result">${esc(r.translation)}</p>`;
@@ -498,13 +529,16 @@ function drawTranslation(r) {
     ${r.problem ? `<p class="tr-problem">${esc(r.problem)}</p>` : ''}
     ${pyCard}
     ${r.canOffline ? `<p class="row"><button class="btn quiet" id="tr-offline">Read it offline instead</button></p>` : ''}
-    ${top ? `<section class="card tr-top"><h2 class="caps">${r.dir === 'en-zh' ? 'In Chinese' : r.dir === 'py-en' && r.source === 'api' ? 'In characters and English' : 'In English'}</h2>${top}
-      ${r.notes ? `<p class="tr-notes">${esc(r.notes)}</p>` : ''}
+    ${top ? `<section class="card tr-top"><div class="tr-head"><h2 class="caps">${r.dir === 'en-zh' ? 'In Chinese' : r.dir === 'py-en' && r.source === 'api' ? 'In characters and English' : 'In English'}</h2>
+      ${zhText || r.dir === 'en-zh' ? `<span class="tr-tools">
+        <button type="button" class="btn quiet lx-say" id="tr-say" aria-label="Hear it" title="Hear it">▶</button>
+        <button type="button" class="btn quiet" id="tr-copy">Copy</button></span>` : ''}</div>${top}
+      ${r.notes ? `<div class="tr-notes"><b>Note</b><p>${esc(r.notes)}</p></div>` : ''}
       ${r.source === 'api' ? `<p class="small muted tr-by">Translated by Gemini (${esc(r.model)}).</p>` : ''}</section>` : ''}
     ${(r.words || []).length ? `<section class="card">
       <h2 class="caps">Word by word</h2>
       <div class="tr-cards">${r.words.map(trCard).join('')}</div>
-      ${r.structure ? `<p class="tr-structure"><b>Structure:</b> ${esc(r.structure)}</p>` : ''}
+      ${r.structure ? structure(r.structure) : ''}
       <p class="row tr-acts">
         ${unique.length ? `<button class="btn quiet" id="tr-learn">Add ${unique.length} new word${unique.length === 1 ? '' : 's'} to lessons</button>` : ''}
         <button class="btn quiet" id="tr-read">Open in the reader</button></p>
@@ -518,8 +552,8 @@ function drawTranslation(r) {
     </section>` : ''}
     ${(r.grammar || []).length ? `<section class="card">
       <h2 class="caps">The grammar</h2>
-      ${r.grammar.map(g => `<div class="tr-gram"><h3>${esc(g.title)}</h3>
-        ${(g.words || []).length ? `<div class="tr-chips">${chips(g.words)}</div>` : ''}
+      ${r.grammar.map((g, i) => `<div class="tr-gram"><h3><span class="tr-gram-n">${i + 1}</span>${esc(g.title)}</h3>
+        ${(g.words || []).length ? marked(g.words) || `<div class="tr-chips">${chips(g.words)}</div>` : ''}
         <p>${esc(g.explanation)}</p></div>`).join('')}
       ${r.source === 'offline' ? '<p class="small muted">Found by pattern, offline: the common patterns only, and a word with two jobs gets both explained.</p>' : ''}
     </section>` : r.dir !== 'en-zh' && r.words && r.words.length ? `<section class="card"><h2 class="caps">The grammar</h2>
@@ -550,6 +584,15 @@ function drawTranslation(r) {
     Store.save();
     markNav(currentPath());
     learn.textContent = `Added to lessons`;
+  });
+  const spoken = zhText || (r.dir === 'en-zh' ? r.translation : '');
+  const say = document.getElementById('tr-say');
+  if (say) say.addEventListener('click', () => Sound.say(spoken, true));
+  const copy = document.getElementById('tr-copy');
+  if (copy) copy.addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(r.dir === 'zh-en' || r.dir === 'py-en' ? r.translation || spoken : spoken); copy.textContent = 'Copied'; }
+    catch (e) { copy.textContent = 'Could not copy'; }
+    setTimeout(() => { copy.textContent = 'Copy'; }, 1500);
   });
   const read = document.getElementById('tr-read');
   if (read) read.addEventListener('click', () => { setReaderText(zhText); go('/reader/text'); });

@@ -1278,6 +1278,13 @@ function practiceWeekHtml() {
 function drawPractice(final) {
   const st = practiceState(), next = practiceNext(st);
   // (compared once the lists are in, so the first, quicker drawing doesn't count as a change)
+  // Mixed practice: what goes into a round now, and how the last one went
+  const mixLine = st => {
+    const parts = [st.weak.n && 'weak spots', 'words', st.looks.open && 'look-alikes', 'tones'].filter(Boolean);
+    const what = parts.join(', ').replace(/, ([^,]*)$/, ' and $1').replace(/^./, c => c.toUpperCase());
+    const last = ls.get('hanzihome.mix');
+    return last && last.of ? `Last round ${Math.round(100 * last.right / last.of)}% · ${what}` : `${what} · about ${st.weak.n ? 5 : 4} min`;
+  };
   const lines = { daily: String(st.daily.done), weak: String(st.weak.n), grammar: st.grammar.line, phrases: st.phrases.line,
     tones: st.tones.line, looks: st.looks.line, writing: st.writing.line };
   const moved = final ? practiceChanged(lines) : new Set();
@@ -1287,6 +1294,7 @@ function drawPractice(final) {
     weak: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r=".6" fill="currentColor"/>',
     grammar: '<path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h11M9 8h6"/>',
     writing: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>',
+    mix: '<path d="M4 7h3c3.5 0 5.5 10 9 10h4M4 17h3c1.4 0 2.6-1.6 3.6-3.5M13.4 10.5C14.4 8.6 15.6 7 17 7h3M18 4.5 20.5 7 18 9.5M18 14.5l2.5 2.5-2.5 2.5"/>',
     phrases: '<path d="M4 5h16v11H9l-5 4zM8 9.5h8M8 12.5h5"/>', tones: '<path d="M3 12h2l2-6 3 13 3-16 3 13 2-4h3"/>',
     looks: '<rect x="3.5" y="3.5" width="11" height="11" rx="2"/><path d="M9.5 18.5v.5a1.5 1.5 0 0 0 1.5 1.5h8a1.5 1.5 0 0 0 1.5-1.5v-8A1.5 1.5 0 0 0 19 9.5h-.5"/>',
   };
@@ -1297,20 +1305,25 @@ function drawPractice(final) {
   app.innerHTML = '<h1 class="page-title">Practice</h1>' + withRail(`
     <p class="lede">Extra practice, whenever you like. It never adds to your reviews.</p>
     ${heroCard(practiceHero(next, st))}
-    <a class="pr-mix" href="#/weak/mix"><span class="pr-mix-ico" aria-hidden="true">${icon('<path d="M13 3 5 13.5h6L10 21l8-10.5h-6z"/>')}</span>
-      <span class="pr-mix-text"><b>Can't choose? Quick mix</b><small>A few tones${st.looks.open ? ', look-alikes' : ''}${st.weak.n ? ' and weak spots' : ''} in one round · about 2 minutes</small></span>
-      <span class="pr-mix-go" aria-hidden="true">→</span></a>
-    <section class="xs" aria-labelledby="pr-all-h"><h2 class="sec-h" id="pr-all-h">All practice</h2>
-      <div class="xs-grid pr-grid">
+    <section class="xs pr-all" aria-labelledby="pr-all-h"><h2 class="sec-h" id="pr-all-h">All practice</h2>
+      <div class="pr-group"><h3 class="pr-group-h">Quick rounds <span>a few minutes, any day</span></h3>
+        <div class="xs-grid pr-grid">
         ${tile('#/grammar/daily', st.daily.done ? ICO.check : ICO.daily, st.daily.done ? 'mint' : 'yellow', 'Daily grammar',
           st.daily.done ? 'Done for today. Another round?' : 'Today\'s round: six sentences', null, st.daily.done ? ' pr-done' : '', 'daily')}
+        ${tile('#/weak/mix', ICO.mix, 'purple', 'Mixed practice', mixLine(st), null, '', 'mix')}
         ${tile('#/weak', ICO.weak, 'pink', 'Weak spots', st.weak.n ? `${st.weak.n} to work on` : 'Nothing to work on. Nice.', null, st.weak.n ? ' pr-alert' : ' pr-calm', 'weak')}
+        </div></div>
+      <div class="pr-group"><h3 class="pr-group-h">Grammar and words <span>at your own pace</span></h3>
+        <div class="xs-grid pr-grid">
         ${tile('#/grammar', ICO.grammar, 'mint', 'Grammar', st.grammar.line, st.grammar.p, '', 'grammar')}
         ${tile('#/phrases', ICO.phrases, 'pink', 'Phrases', st.phrases.line, st.phrases.p, '', 'phrases')}
         ${tile('#/writing', ICO.writing, 'sky', 'Writing', st.writing.line, null, '', 'writing')}
+        </div></div>
+      <div class="pr-group"><h3 class="pr-group-h">Ear and eye <span>hearing tones, seeing differences</span></h3>
+        <div class="xs-grid pr-grid">
         ${tile('#/tones', ICO.tones, 'yellow', 'Tones', st.tones.line, st.tones.p, '', 'tones')}
         ${tile('#/lookalikes', ICO.looks, 'sky', 'Look-alikes', st.looks.line, st.looks.p, st.looks.open ? '' : ' pr-calm', 'looks')}
-      </div>
+        </div></div>
     </section>
     ${practiceWeekHtml()}`, true);
 }
@@ -1318,13 +1331,19 @@ function drawPractice(final) {
 /* Choosing a learning path: on Today and on the Lessons page when nothing is queued and no
    path is on, and at the end of the tutorial (tour.js). */
 const PATH_CHOICES = [
-  ['mix', 'Balanced', 'Common and simple characters first, in step with the HSK levels. The one to pick if you are not sure.'],
-  ['common', 'Most common first', 'Straight down the frequency list: the quickest way to reading real text.'],
-  ['hsk', 'HSK 1 to 9', 'The exam\'s own order, level by level.'],
+  ['mix', 'Balanced', 'Common and simple characters first, in step with the HSK levels.', 'Recommended',
+    '<path d="M12 4v16M7 20h10M5 8h14M5 8l-2.5 6a3 3 0 0 0 5 0zM19 8l-2.5 6a3 3 0 0 0 5 0z"/>'],
+  ['common', 'Most common first', 'Straight down the frequency list: the quickest way to reading real text.', 'Fastest to reading',
+    '<path d="M5 20V10M10 20V4M15 20v-7M20 20v-4"/>'],
+  ['hsk', 'HSK 1 to 9', 'The exam’s own order, level by level.', 'For the exam',
+    '<path d="m3 9 9-5 9 5-9 5zM7 11.2V16c0 1.4 2.2 3 5 3s5-1.6 5-3v-4.8M21 9v5"/>'],
 ];
 function pathPick() {
-  return `<div class="path-pick">${PATH_CHOICES.map(([id, name, note], i) =>
-    `<button type="button" class="path-opt${i ? '' : ' best'}" data-path="${id}"><b>${name}</b><small>${note}</small></button>`).join('')}</div>`;
+  const ico = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  return `<div class="path-pick">${PATH_CHOICES.map(([id, name, note, tag, d], i) =>
+    `<button type="button" class="path-opt${i ? '' : ' best'}" data-path="${id}">
+      <span class="path-top"><span class="path-ico">${ico(d)}</span><span class="path-tag">${tag}</span></span>
+      <b>${name}</b><small>${note}</small></button>`).join('')}</div>`;
 }
 function wirePathPick(root, after) {
   root.querySelectorAll('[data-path]').forEach(b => b.addEventListener('click', async () => {
@@ -1485,14 +1504,12 @@ function drawStudy() {
         you're back; then every review is moved on by the time you were away.</p>
       <p><button class="btn" id="lx-back">I'm back</button></p></section>` : ''}
     ${noPath && !p.vacation ? `<section class="card lx-path" id="lx-path">
-      <h2 class="caps">${newcomer ? 'Choose how to start' : 'Nothing to learn next?'}</h2>
-      <p class="muted">HanziHome can fill your lessons each day: ${dailyLine(cfg)}, each character with its
-        components and sounds before it. Pick an order; you can change it at any time in
-        <a href="#/settings">Settings</a>.</p>
+      <p class="caps lx-path-eye">${newcomer ? 'Choose how to start' : 'Nothing to learn next?'}</p>
+      <h2 class="lx-path-h">Pick a learning path</h2>
+      <p class="muted lx-path-sub">HanziHome fills your lessons with ${dailyLine(cfg).replace(/ a day: /, ' a day, ')}.
+        Each character comes with its components and sounds first. You can change this any time in <a href="#/settings">Settings</a>.</p>
       ${pathPick()}
-      <p class="small muted">${newcomer ? `Know some characters already? <a href="#/frequency">Mark them as learned</a> and the lessons
-        skip them. ` : ''}Rather choose for yourself? <b>Add to lessons</b> on any
-        character's or word's page does that, with or without a path.</p></section>` : ''}
+      </section>` : ''}
     <div class="td-grid${fresh ? ' first' : ''}">
     <div class="td-main lx-top${fresh ? ' first' : ''}">
     ${dayDone ? '' : `<div class="lx-hub${fresh ? ' solo' : ''}">

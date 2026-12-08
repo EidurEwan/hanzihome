@@ -8,6 +8,8 @@
  *   looks   characters you mix up with their look-alikes (lookalike.js), both of them learned
  *   tones   the tone your ear is worst at, with the one it hears it as (tones.js)
  *
+ * Mixed practice (#/weak/mix) also asks a few Choose the word sentences (writing.js).
+ *
  * An item you get right here steps back for a few days, so the next round isn't the same one
  * (Store.data.weak = {key: when}); a look-alike or a tone improves as its own record does.
  *
@@ -17,7 +19,7 @@
 'use strict';
 
 const WK_ITEMS = 5, WK_LOOKS = 5, WK_TONES = 6;
-const WK_LABEL = { items: 'Characters', looks: 'Look-alikes', tones: 'Tones' };
+const WK_LABEL = { items: 'Characters', words: 'Choose the word', looks: 'Look-alikes', tones: 'Tones' };
 let wkState = null;
 
 /* look-alikes you mix up at least one time in three (the record is kept on this device) */
@@ -71,18 +73,39 @@ function wkStart() {
   wkNext();
 }
 
-/* The quick mix (#/weak/mix, from Practice): a little of everything in one short round, for
-   when you don't want to choose. A few of what you keep missing, if anything; a few
-   look-alikes among what you've learned, if there are any; and always a few tones, any of
-   the four. About two minutes. */
-const MIX_ITEMS = 3, MIX_LOOKS = 4, MIX_TONES = 5;
+/* Mixed practice (#/weak/mix, from Practice): a little of everything in one round, for when you
+   don't want to choose. A few of what you keep missing, if anything; a few Choose the word
+   sentences (near synonyms in context, always some to ask); a few look-alikes among what you've
+   learned, if there are any; and a few tones, any of the four. Kinds take turns, so it never
+   settles into one drill. About four minutes. */
+const MIX_ITEMS = 3, MIX_WORDS = 4, MIX_LOOKS = 4, MIX_TONES = 5;
 function wkMix() {
   const items = wkItems().slice(0, MIX_ITEMS);
   const known = laKnown();
   const looks = HZ.lookalike && [...known].some(c => laKnownLike(c, known).length);
-  const queue = [items.length ? 'items' : null, looks ? 'looks' : null, 'tones'];
+  const words = !!(HZ.nearsyn && HZ.nearsyn.length);
+  const queue = [items.length ? 'items' : null, words ? 'words' : null, looks ? 'looks' : null, 'tones'];
   wkState = { mix: true, queue: queue.filter(Boolean), at: 0, items, looks: [], tones: { tones: [1, 2, 3, 4] }, score: {} };
   wkNext();
+}
+
+/* the mix's Choose the word part: the drill's own page, a short round, then back here */
+async function wkWordPart() {
+  const s = wkState;
+  app.innerHTML = LOADING;
+  await optional(nsNeed());
+  const round = HZ.nearsyn ? nsRound() : null;
+  if (!round || !round.qs.length) { s.at++; return wkNext(); }
+  round.qs = round.qs.slice(0, MIX_WORDS);
+  round.title = 'Mixed practice: choose the word';
+  round.back = '#/practice';
+  round.onDone = r => {
+    nsState = null;
+    wkScored('words', r.right, r.qs.length);
+    wkNext();
+  };
+  nsState = round;
+  drawChoose();
 }
 
 /* one part done: on to the next */
@@ -110,6 +133,7 @@ function wkNext() {
     };
     return go('/reviews');
   }
+  if (part === 'words') return wkWordPart();
   if (part === 'looks') return wkLookPart();
   return wkTonePart();
 }
@@ -135,7 +159,7 @@ async function wkTonePart() {
   app.innerHTML = LOADING;
   await need.tones();
   const round = tnRoundFocus(s.mix ? MIX_TONES : WK_TONES, s.tones.tones, HZ.tones.syl);
-  tnRun('single', round, s.mix ? '<a href="#/practice">Practice</a> / Quick mix: tones' : '<a href="#/weak">Weak spots</a> / Tones', right => {
+  tnRun('single', round, s.mix ? '<a href="#/practice">Practice</a> / Mixed practice: tones' : '<a href="#/weak">Weak spots</a> / Tones', right => {
     wkScored('tones', right, round.length);
     wkNext();
   });
@@ -144,7 +168,11 @@ async function wkTonePart() {
 function wkDone() {
   const s = wkState;
   wkState = null;
-  app.innerHTML = `<h1 class="page-title">${s.mix ? 'Quick mix' : 'Weak spots'}</h1>` + withRail(`
+  if (s.mix) {    // the last round's score, for the tile on Practice
+    const parts = Object.values(s.score);
+    ls.set('hanzihome.mix', { t: Date.now(), right: parts.reduce((n, p) => n + p[0], 0), of: parts.reduce((n, p) => n + p[1], 0) });
+  }
+  app.innerHTML = `<h1 class="page-title">${s.mix ? 'Mixed practice' : 'Weak spots'}</h1>` + withRail(`
     <section class="card wk-done">
       <div class="rs-stats">${s.queue.map(p => `<div><b>${s.score[p] ? s.score[p][0] : 0} / ${s.score[p] ? s.score[p][1] : 0}</b><span>${WK_LABEL[p]}</span></div>`).join('')}</div>
       <div class="rs-actions"><a class="btn" href="${s.mix ? '#/practice' : '#/study'}">${s.mix ? 'Back to Practice' : 'Back to Today'}</a>
@@ -158,7 +186,7 @@ function wkDone() {
 async function pageWeak(sub) {
   const _live = stillHere();   // (a newer page drawn meanwhile: this one stops)
   app.innerHTML = LOADING;
-  await Promise.all([optional(laNeed()), optional(need.tones())]);
+  await Promise.all([optional(laNeed()), optional(need.tones()), sub === 'mix' ? optional(nsNeed()) : null]);
   if (!_live()) return;
   if (sub === 'next' && wkState) return wkNext();
   if (sub === 'mix') return wkMix();

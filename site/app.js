@@ -3183,18 +3183,35 @@ async function pageProdCharacters(page) {
 
 /* ============================ personal pages ============================ */
 
-function pageLists() {
+/* a word as a chip, as chip() is for a character: green once Known, its pinyin under it */
+function knownWordChip(w) {
+  const it = Store.load().items[w];
+  const pin = (HZ.words && typeof wordInfo === 'function' ? wordInfo(w).pin : '') || (it && it.pin) || '';
+  return `<a class="chip wchip ${Store.wstatus(w) === 'learned' ? 'learned' : ''}" href="#/word/${encodeURIComponent(w)}">
+    <span class="g">${zhOne(w)}</span><span class="p">${esc(pin)}</span></a>`;
+}
+
+async function pageLists() {
+  const _live = stillHere();
+  if (!HZ.words) { app.innerHTML = LOADING; await optional(need.words()); if (!_live()) return; }
   const d = Store.load();
   const learned = Store.chars('learned');
   const waiting = Object.keys(d.items).filter(k => d.items[k].kind === 'char' && !(d.items[k].stage >= 1));
+  // words: Known as words (marked, or their lesson done), and those still waiting for their lesson
+  const wKnown = Store.words('learned').filter(w => !oneChar(w));
+  const wWaiting = Object.keys(d.items).filter(k => d.items[k].kind === 'word' && !(d.items[k].stage >= 1));
+  const half = (title, list, chipOf) => `<div class="ls-half"><h3 class="ls-h">${title} <span class="muted small">${num(list.length)}</span></h3>
+      <div class="chips">${list.map(chipOf).join('') || '<span class="empty">Nothing yet.</span>'}</div></div>`;
   app.innerHTML = `<h1 class="page-title">Your lists</h1>` + withRail(`
     <section class="card">
-      <div class="spread"><h2>Known</h2><span class="muted small">${learned.length}</span></div>
-      <div class="chips">${learned.map(c => chip(c)).join('') || '<span class="empty">Nothing yet.</span>'}</div>
+      <div class="spread"><h2>Known</h2><span class="muted small">${num(learned.length + wKnown.length)}</span></div>
+      ${half('Characters', learned, c => chip(c))}
+      ${half('Words', wKnown, knownWordChip)}
     </section>
     <section class="card">
-      <div class="spread"><h2>Waiting for lessons</h2><span class="muted small">${waiting.length}</span></div>
-      <div class="chips">${waiting.map(c => chip(c)).join('') || '<span class="empty">Nothing yet.</span>'}</div>
+      <div class="spread"><h2>Waiting for lessons</h2><span class="muted small">${num(waiting.length + wWaiting.length)}</span></div>
+      ${half('Characters', waiting, c => chip(c))}
+      ${half('Words', wWaiting, knownWordChip)}
     </section>
     ${d.lists.map(l => `<section class="card">
       <div class="spread"><h2>${esc(l.name)}</h2>
