@@ -1164,6 +1164,12 @@ function practiceState() {
         line: `${missed(c) ? 'You mix up' : 'Tell apart'} <span class="han">${zhOne(c)}</span> and <span class="han">${zhOne(other)}</span> · ${pool.length} to practise` };
     }
   }
+  // writing: how often the right word is chosen, and the sentences written
+  const ns = typeof nsStats === 'function' ? Object.values(nsStats()) : [], wl = typeof wrLog === 'function' ? wrLog() : [];
+  const nsR = ns.reduce((n, x) => n + x[0], 0), nsN = ns.reduce((n, x) => n + x[0] + x[1], 0);
+  out.writing = { line: nsN || wl.length
+    ? [nsN && `Right word ${Math.round(100 * nsR / nsN)}%`, wl.length && `${wl.length} sentence${wl.length > 1 ? 's' : ''} written`].filter(Boolean).join(' · ')
+    : 'Pick the right word, then write your own', last: Math.max(0, ...ns.map(x => x[2] || 0), ...wl.map(x => x.at || 0)) };
   // weak spots: what you keep missing, across all of it
   const items = Math.min(wkItems().length, WK_ITEMS), looks = wkLooks().length, tone = wkTones() ? 1 : 0;   // (one round's worth)
   out.weak = { n: items + looks + tone, items, looks, tone };
@@ -1187,6 +1193,7 @@ function practiceNext(st) {
     st.looks.open && { href: '#/lookalikes', colour: 'sky', title: 'Look-alikes', last: st.looks.last,
       why: `Twelve quick questions, ${mins(2)}, on characters you've learned that look alike.` },
     { href: '#/tones', colour: 'yellow', title: 'Tones', last: st.tones.last, why: `Ten sounds to tell apart, ${mins(2)}.` },
+    { href: '#/writing', colour: 'sky', title: 'Writing', last: st.writing.last, why: `Ten sentences, each with a gap and words that all mean the same in English: pick the one that fits, ${mins(3)}.` },
     { href: '#/phrases', colour: 'pink', title: 'Phrases', last: st.phrases.last, why: `A few phrases to learn whole, or a round on the ones you know, ${mins(3)}.` },
   ].filter(Boolean).sort((a, b) => a.last - b.last);
   const pick = left[0], days = Math.floor((now - pick.last) / DAY);
@@ -1207,6 +1214,7 @@ function practiceHero(next, st) {
   } else if (next.href === '#/grammar/daily') { kind = 'grammar'; chips = ['A', '+', han('是'), '+', 'B']; }
   else if (next.href === '#/lookalikes') { kind = 'comp'; chips = (st.looks.pair || []).map(han); }
   else if (next.href === '#/tones') { kind = 'sound'; chips = [1, 2, 3, 4].map(tone); }
+  else if (next.href === '#/writing') { kind = 'phrase'; chips = [han('知道'), '·', han('认识')]; }
   else if (next.href === '#/phrases') {
     kind = 'phrase';
     const n = typeof phNext === 'function' && HZ.phrases ? phNext() : null;
@@ -1226,6 +1234,7 @@ function practiceWeek() {
   for (const v of Object.values(d.weak || {})) times.push(v);
   const la = laStats();
   for (const x of Object.values(la)) times.push(x[2]);
+  if (typeof nsStats === 'function') { for (const x of Object.values(nsStats())) times.push(x[2]); for (const x of wrLog()) times.push(x.at); }
   const now = new Date(), dow = (now.getDay() + 6) % 7, monday = new Date(now.toDateString());
   monday.setDate(monday.getDate() - dow);
   const week = Array(7).fill(false);
@@ -1270,20 +1279,21 @@ function drawPractice(final) {
   const st = practiceState(), next = practiceNext(st);
   // (compared once the lists are in, so the first, quicker drawing doesn't count as a change)
   const lines = { daily: String(st.daily.done), weak: String(st.weak.n), grammar: st.grammar.line, phrases: st.phrases.line,
-    tones: st.tones.line, looks: st.looks.line };
+    tones: st.tones.line, looks: st.looks.line, writing: st.writing.line };
   const moved = final ? practiceChanged(lines) : new Set();
   const icon = paths => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
   const ICO = {
     daily: '<path d="M4 7h7v4H4zM13 7h7v4h-7zM8 15h8v4H8z"/>', check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
     weak: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r=".6" fill="currentColor"/>',
     grammar: '<path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h11M9 8h6"/>',
+    writing: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>',
     phrases: '<path d="M4 5h16v11H9l-5 4zM8 9.5h8M8 12.5h5"/>', tones: '<path d="M3 12h2l2-6 3 13 3-16 3 13 2-4h3"/>',
     looks: '<rect x="3.5" y="3.5" width="11" height="11" rx="2"/><path d="M9.5 18.5v.5a1.5 1.5 0 0 0 1.5 1.5h8a1.5 1.5 0 0 0 1.5-1.5v-8A1.5 1.5 0 0 0 19 9.5h-.5"/>',
   };
   const bar = p => p === null || p === undefined ? '' : `<span class="xs-bar" aria-hidden="true"><i style="--w:${Math.round(100 * Math.min(1, p))}%"></i></span>`;
   const tile = (href, ico, colour, title, line, p, cls = '', key = '') => `<a class="xs-tile${cls}${moved.has(key) ? ' pr-moved' : ''}" href="${href}"><span class="ico ${colour}">${icon(ico)}</span>
     <span class="xs-text"><b>${title}</b><small>${line}</small>${bar(p)}</span></a>`;
-  const nextIco = { '#/weak': ICO.weak, '#/grammar/daily': ICO.daily, '#/lookalikes': ICO.looks, '#/tones': ICO.tones, '#/phrases': ICO.phrases }[next.href];
+  const nextIco = { '#/weak': ICO.weak, '#/grammar/daily': ICO.daily, '#/lookalikes': ICO.looks, '#/tones': ICO.tones, '#/phrases': ICO.phrases, '#/writing': ICO.writing }[next.href];
   app.innerHTML = '<h1 class="page-title">Practice</h1>' + withRail(`
     <p class="lede">Extra practice, whenever you like. It never adds to your reviews.</p>
     ${heroCard(practiceHero(next, st))}
@@ -1297,6 +1307,7 @@ function drawPractice(final) {
         ${tile('#/weak', ICO.weak, 'pink', 'Weak spots', st.weak.n ? `${st.weak.n} to work on` : 'Nothing to work on. Nice.', null, st.weak.n ? ' pr-alert' : ' pr-calm', 'weak')}
         ${tile('#/grammar', ICO.grammar, 'mint', 'Grammar', st.grammar.line, st.grammar.p, '', 'grammar')}
         ${tile('#/phrases', ICO.phrases, 'pink', 'Phrases', st.phrases.line, st.phrases.p, '', 'phrases')}
+        ${tile('#/writing', ICO.writing, 'sky', 'Writing', st.writing.line, null, '', 'writing')}
         ${tile('#/tones', ICO.tones, 'yellow', 'Tones', st.tones.line, st.tones.p, '', 'tones')}
         ${tile('#/lookalikes', ICO.looks, 'sky', 'Look-alikes', st.looks.line, st.looks.p, st.looks.open ? '' : ' pr-calm', 'looks')}
       </div>

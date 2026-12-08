@@ -303,10 +303,15 @@ async function pageWord(w) {
     <section class="pg-sec" id="sec-meaning" tabindex="-1">
       <h2 class="sec-h">Meaning</h2>
       <div class="decomp-box pad">
-        ${es.map((e, n) => `<div class="reading">
-          <p class="r-head">${es.length > 1 ? (n + 1) + '. ' : ''}${esc(e[2])}</p>
-          <p class="r-defs">${plainMeaning(e[3]).split(/;\s*/).map(esc).join(' • ')}</p></div>`).join('')}
-        ${info && info[3] ? `<p class="word-use"><b>Good to know:</b> ${esc(info[3])}</p>` : ''}
+        ${es.map((e, n) => {
+          const sense = s => esc(s).replace(/\(([^)]*)\)/g, '<span class="rd-note">($1)</span>');
+          const defs = [...new Set(plainMeaning(e[3]).split(/;\s*/).map(s => s.trim()).filter(Boolean))];
+          return `<div class="reading rd">
+          <div class="rd-head">${es.length > 1 ? `<span class="rd-n">${n + 1}</span>` : ''}<span class="rd-py">${esc(e[2])}</span></div>
+          ${defs.length ? `<p class="rd-main">${sense(defs[0])}</p>` : ''}
+          ${defs.length > 1 ? `<ul class="rd-list">${defs.slice(1).map(s => `<li>${sense(s)}</li>`).join('')}</ul>` : ''}</div>`;
+        }).join('')}
+        ${info && info[3] ? `<div class="word-use rd-know"><span class="rd-know-h">Good to know</span><p>${esc(info[3])}</p></div>` : ''}
       </div>
     </section>
 

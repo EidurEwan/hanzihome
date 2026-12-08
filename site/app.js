@@ -1082,7 +1082,7 @@ const HUBS = [
   { nav: '/practice', label: 'Practice', bare: /^\/practice$/, tabs: [
     ['All', '/practice', /^\/practice$/],
     ['Grammar', '/grammar', /^\/grammar(\/(?!daily$)[^/]+)?$/], ['Phrases', '/phrases', /^\/phrases(\/[^/]+)?$/],
-    ['Tones', '/tones', /^\/tones$/], ['Look-alikes', '/lookalikes', /^\/lookalikes$/], ['Weak spots', '/weak', /^\/weak$/],
+    ['Writing', '/writing', /^\/writing$/], ['Tones', '/tones', /^\/tones$/], ['Look-alikes', '/lookalikes', /^\/lookalikes$/], ['Weak spots', '/weak', /^\/weak$/],
   ] },
   { nav: '/yours', label: 'Lists and notes', tabs: [['Lists', '/lists'], ['Notes', '/notes'], ['History', '/history']] },
 ];
@@ -1107,7 +1107,7 @@ function paintHub(path) {
 function markNav(path) {
   const hub = hubOf(path);
   if (hub) path = hub.nav;
-  path = path.replace(/^\/(grammar|phrases|tones|lookalikes|weak)(\/|$)/, '/practice/')
+  path = path.replace(/^\/(grammar|phrases|writing|tones|lookalikes|weak)(\/|$)/, '/practice/')
     .replace(/^\/(lessons|learned|reviews|calibrate|queue)(\/|$)/, '/study/')
     .replace(/^\/(character|search)(\/|$)/, '/explore/')
     .replace(/^\/word(\/|$)/, '/words/');
@@ -1713,10 +1713,16 @@ function streakCard() {
 function renderTree(node, top) {
   const [c, kids] = node;
   const known = !top && Store.compKnown(c);
+  // each part with its name under it, as the Components row names it (the character itself:
+  // its meaning); a short one, the first sense
+  const name = !top && typeof compName === 'function' ? compName(c) : '';
+  const gl = String(name || (typeof partGloss === 'function' ? partGloss(c) : glossOf(c)) || '').split(/[;,(]/)[0].trim();
+  const inner = `<span class="tg">${esc(c)}</span>${gl ? `<small>${esc(gl.length > 14 ? gl.slice(0, 13) + '…' : gl)}</small>` : ''}`;
+  // (the character itself: a plain tile, as before, without a name under it)
   const box = top
-    ? `<span class="tbox ${Store.compKnown(c) ? 'known' : ''}">${esc(c)}</span>`
+    ? `<span class="tbox top ${Store.compKnown(c) ? 'known' : ''}"><span class="tg">${esc(c)}</span></span>`
     : `<a class="tbox ${known ? 'known' : ''}" href="#/character/${encodeURIComponent(c)}"
-         title="${esc(glossOf(c) || '')}">${esc(c)}</a>`;
+         title="${esc(gl || '')}">${inner}</a>`;
   return `<div class="tnode">${box}${kids && kids.length
     ? `<div class="tkids">${kids.map(k => renderTree(k, false)).join('')}</div>` : ''}</div>`;
 }
@@ -1920,9 +1926,14 @@ async function pageCharacter(ch) {
     <section class="pg-sec" id="sec-meaning" tabindex="-1">
       <h2 class="sec-h">Pinyin &amp; meaning</h2>
       <div class="decomp-box pad">
-        ${d.rd.map((r, n) => `<div class="reading">
-          <p class="r-head">${n + 1}. ${esc(r[1])} <span>(${esc(r[0])})</span>${Sound.canSay() ? `<button type="button" class="btn quiet lx-say" data-say="${esc(r[1])}" aria-label="Hear ${esc(r[1])}">▶</button>` : ''}</p>
-          <p class="r-defs">${r[2].map(esc).join(' • ')}</p></div>`).join('')
+        ${d.rd.map((r, n) => {
+          const sense = s => esc(s).replace(/\(([^)]*)\)/g, '<span class="rd-note">($1)</span>');
+          const defs = [...new Set(r[2])];
+          return `<div class="reading rd">
+          <div class="rd-head">${d.rd.length > 1 ? `<span class="rd-n">${n + 1}</span>` : ''}<span class="rd-py">${esc(r[1])}</span><span class="rd-num">${esc(r[0])}</span>${Sound.canSay() ? `<button type="button" class="btn quiet lx-say" data-say="${esc(r[1])}" aria-label="Hear ${esc(r[1])}">▶</button>` : ''}</div>
+          ${defs.length ? `<p class="rd-main">${sense(defs[0])}</p>` : ''}
+          ${defs.length > 1 ? `<ul class="rd-list">${defs.slice(1).map(s => `<li>${sense(s)}</li>`).join('')}</ul>` : ''}</div>`;
+        }).join('')
           || '<p class="empty">No dictionary entry.</p>'}
       </div>
     </section>
@@ -1973,24 +1984,18 @@ async function pageCharacter(ch) {
     <section class="pg-sec" id="sec-parts" tabindex="-1">
       <h2 class="sec-h">Parts</h2>
       <h3 class="sub-h">Decomposition</h3>
-      <p class="tip"><i class="info-i">i</i> Components you have marked as known are
-         outlined in green — click one in row 2 to mark it.</p>
+      <p class="tip"><i class="info-i">i</i> Each part has its name under it, and the parts you
+         know are outlined in green; open one to see it on its own.</p>
       <div class="decomp-box">
         <div class="decomp-row">
           <div class="decomp-label"><span class="n">1</span> Breakdown <i class="info-i" title="The character split into its parts, and those parts split again down to named components">i</i></div>
           <div class="decomp-body tree-h">${renderTree(d.bd, true)}</div>
         </div>
         <div class="decomp-row">
-          <div class="decomp-label"><span class="n">2</span> Components <i class="info-i" title="The named building blocks this character is made of">i</i></div>
-          <div class="decomp-body glyphs"><span class="gbox han ${Store.compKnown(ch) ? 'known' : ''}">${esc(ch)}</span><span class="arrow">→</span>
-            ${d.cm.map(c => `<button class="gbox comp-btn ${Store.compKnown(c) ? 'known' : ''}" data-c="${esc(c)}">
-                <span class="han">${esc(c)}</span><small title="${esc((HZ.cnames && HZ.cnames[c] && HZ.cnames[c][1]) || '')}">${esc(compName(c) || 'N/A')}</small></button>`).join('')
-              || '<span class="empty">Atomic — no components.</span>'}</div>
-        </div>
-        <div class="decomp-row">
-          <div class="decomp-label"><span class="n">3</span> Graphical <i class="info-i" title="The same character taken all the way down to individual strokes">i</i></div>
-          <div class="decomp-body glyphs"><span class="gbox han ${Store.compKnown(ch) ? 'known' : ''}">${esc(ch)}</span><span class="arrow">→</span>
-            ${d.gr.map(g => `<span class="gbox han stroke">${esc(g)}</span>`).join('')}</div>
+          <div class="decomp-label"><span class="n">2</span> Graphical <i class="info-i" title="The same character taken all the way down to individual strokes">i</i></div>
+          <!-- the character as a sum of the shapes it is drawn from: 是 = 口 + 一 + 一 + 龰 -->
+          <div class="decomp-body glyphs gr-sum"><span class="gbox han gr-whole">${esc(ch)}</span><span class="gr-op" aria-hidden="true">=</span>
+            ${d.gr.map(g => `<span class="gbox han stroke">${esc(g)}</span>`).join('<span class="gr-op" aria-hidden="true">+</span>')}</div>
         </div>
       </div>
 
@@ -2075,10 +2080,6 @@ async function pageCharacter(ch) {
       rerenderKeepingScroll();
     }));
   });
-  app.querySelectorAll('.comp-btn').forEach(b => b.addEventListener('click', () => {
-    b.classList.toggle('known', Store.toggleComp(b.dataset.c));
-    paintRail();
-  }));
   app.querySelectorAll('button.more').forEach(b => b.addEventListener('click', () => {
     if (b.dataset.chips) {
       b.parentElement.previousElementSibling.insertAdjacentHTML('beforeend',
@@ -3802,6 +3803,7 @@ function render(keepScroll) {
   if (seg[0] === 'phrases') return pagePhrases(seg[1], seg[2]);
   if (seg[0] === 'tones') return pageTones(seg[1], seg[2]);
   if (seg[0] === 'weak') return pageWeak(seg[1]);
+  if (seg[0] === 'writing') return pageWriting(seg[1], seg[2]);
   if (seg[0] === 'phonetic-sets') return pagePhonetic(n(1), n(2));
   if (seg[0] === 'productive-components') return pageProdComponents(n(1));
   if (seg[0] === 'productive-characters') return pageProdCharacters(n(1));
