@@ -18,7 +18,7 @@ let n = 0;
 const check = (name, fn) => { fn(); n++; console.log('ok  ' + name); };
 const sorted = s => s.split('|').slice().sort().join('|');
 const isHan = s => /[一-鿿]/.test(s);
-const fulls = p => [...p.ex, ...p.gap.map(x => x.full), ...p.order.map(x => x.full), ...p.spot.map(x => x.full), ...p.drill.map(d => d.full)];
+const fulls = p => [...p.ex, ...p.gap.map(x => x.full), ...p.order.map(x => x.full), ...p.spot.map(x => x.full), ...p.drill.map(d => d.full), ...p.write.map(x => x.full)];
 
 check('every point has its parts', () => {
   assert(HZ.gpoints.length >= 10);
@@ -130,7 +130,7 @@ check('every drill answer and tile has its pinyin, and no wrong tile is in the a
 
 /* the page's own checking, without a page */
 const SITE = path.join(__dirname, '..', 'site');
-const page = { HZ, Learn: require(path.join(SITE, 'learn.js')), toTrad: s => s, document: undefined,
+const page = { HZ, Learn: require(path.join(SITE, 'learn.js')), toTrad: s => s, document: undefined, shuffle: a => a,
   isHan: c => { const k = c.codePointAt(0); return (k >= 0x3400 && k <= 0x9fff) || k >= 0x20000 || k === 0x3007; } };
 vm.createContext(page);
 vm.runInContext(fs.readFileSync(path.join(SITE, 'grammarstudy.js'), 'utf8'), page);
@@ -146,6 +146,19 @@ check('a typed answer: characters or pinyin, any spacing, tones or not, punctuat
 check('a typed answer may be any of the right ones, in characters or pinyin', () => {
   for (const t of ['我明天去北京', '明天我去北京', 'mingtian wo qu beijing']) assert(typed('time', '我|明天|去|北京|。', t), t);
   for (const t of ['ta qu nar', 'ta qu nali', '他去哪里？']) assert(typed('qwords', '他|去|哪儿|？', t), t);
+});
+
+check('sentences to type: five or more a point, each taking its own answer in characters and pinyin', () => {
+  for (const p of HZ.gpoints) {
+    const all = page.grWriteAll(p);
+    for (const x of p.write) for (const [w] of x.ok.slice(0, 1)) assert(p.mark.some(m => w.split('|').join('').includes(m)), `${p.id}: ${w} doesn't show the pattern`);
+    assert(all.length >= 5, `${p.id}: ${all.length}`);
+    for (const x of all) for (const [w, pin] of x.drill.ok) {
+      w.split('|').forEach((z, i) => { if (isHan(z)) assert(pin.split('|')[i], `${p.id}: no pinyin for ${z} in ${w}`); });
+      assert(page.grCheckTyped(x.drill, w.split('|').join('')), `${p.id}: ${w}`);
+      assert(page.grCheckTyped(x.drill, pin.split('|').join(' ')), `${p.id}: ${pin}`);
+    }
+  }
 });
 
 console.log(`\n${n} checks passed`);

@@ -1054,7 +1054,7 @@ function extraStudy(weak, brief, quiet) {
       : '<h2 class="sr-only" id="xs-h">Practice</h2>'}
     <div class="xs-grid">
       <a class="xs-tile daily${doneToday ? ' done' : ''}" href="#/grammar/daily">${body(doneToday ? '<path d="m5 12.5 4.5 4.5L19 7.5"/>' : '<path d="M4 7h7v4H4zM13 7h7v4h-7zM8 15h8v4H8z"/>', 'white',
-        'Daily grammar practice', doneToday ? 'Done for today. Fancy another round?' : 'A short round. Anything new is taught first.')}</a>
+        'Daily grammar practice', doneToday ? 'Done for today. Fancy another?' : 'Learn one point, then use it.')}</a>
       ${brief && !weak ? '' : `<a class="xs-tile wide" href="#/weak">${body('<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r=".6" fill="currentColor"/>', 'pink',
         'Weak spots', weak ? `${weak} to work on` : 'Nothing yet. What you keep missing will show up here.')}</a>`}
       ${brief ? '' : `<a class="xs-tile" href="#/grammar">${body('<path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h11M9 8h6"/>', 'mint',
@@ -1186,7 +1186,7 @@ function practiceNext(st) {
     why: `What you keep missing: ${what}. A round takes ${mins(w.n * 0.4)}.` };
   if (w.n >= 3) return weak;
   if (!st.daily.done) return { href: '#/grammar/daily', colour: 'mint', title: 'Daily grammar practice',
-    why: `Today's round isn't done yet: six sentences, ${mins(2)}. Anything new is taught first.` };
+    why: `One point: learn it, a few multiple choice questions, then five sentences of your own, ${mins(6)}.` };
   if (w.n) return weak;
   const DAY = 864e5, now = Date.now();
   const left = [
@@ -1309,7 +1309,7 @@ function drawPractice(final) {
       <div class="pr-group"><h3 class="pr-group-h">Quick rounds <span>a few minutes, any day</span></h3>
         <div class="xs-grid pr-grid">
         ${tile('#/grammar/daily', st.daily.done ? ICO.check : ICO.daily, st.daily.done ? 'mint' : 'yellow', 'Daily grammar',
-          st.daily.done ? 'Done for today. Another round?' : 'Today\'s round: six sentences', null, st.daily.done ? ' pr-done' : '', 'daily')}
+          st.daily.done ? 'Done for today. Another?' : 'Learn a point, then use it', null, st.daily.done ? ' pr-done' : '', 'daily')}
         ${tile('#/weak/mix', ICO.mix, 'purple', 'Mixed practice', mixLine(st), null, '', 'mix')}
         ${tile('#/weak', ICO.weak, 'pink', 'Weak spots', st.weak.n ? `${st.weak.n} to work on` : 'Nothing to work on. Nice.', null, st.weak.n ? ' pr-alert' : ' pr-calm', 'weak')}
         </div></div>

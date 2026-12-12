@@ -3067,7 +3067,6 @@ body.in-hub #app { padding-top: 22px; }
   .hub-tabs { flex-wrap: nowrap; overflow-x: auto; padding: 12px 12px 0; max-width: none; box-sizing: border-box; scrollbar-width: none; }
   .hub-tabs::-webkit-scrollbar { display: none; }
 }
-.gr-new { font-weight: 600; margin: 0 0 12px; }
 
 /* Extra study: the Study page's second tier, the same pressable tile as Lessons and Reviews,
    on the panel, with the menu's coloured icons. Daily practice alone gets the yellow face. */
@@ -5789,6 +5788,8 @@ a.pt-tile.pt-item:focus-visible { outline: 3px solid var(--accent); outline-offs
 .grd-type input:focus { outline: none; border-color: var(--accent); }
 .grd-type input.ok { border-color: var(--green-edge); }
 .grd-type input.no { border-color: var(--bad); }
+.grd-type { flex-wrap: wrap; }
+.grd-type input { flex-basis: 220px; }
 .grd-type-note { margin: 6px 0 0; }
 .grd-yours { margin: 4px 0 0; }
 
@@ -6250,3 +6251,33 @@ a.pt-tile.pt-item:focus-visible { outline: 3px solid var(--accent); outline-offs
 .st-fold[open] > summary { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
 .st-fold[open] > summary + * { border-top-left-radius: 0; border-top-right-radius: 0; border-top: 0; }
 @media (prefers-reduced-motion: reduce) { .st-fold > summary svg { transition: none; } }
+
+/* ---- the daily grammar lesson: a lesson's card, the point or the question on it ---- */
+.grl .dk { max-width: 560px; }
+#app .grl .dk-card .lx-band.grammar { --k: #24845f; background: var(--k); display: flex; flex-direction: column; justify-content: center;
+  min-height: 220px; padding: 40px 20px 30px; }
+.grl-title { font-size: 28px; font-weight: 700; line-height: 1.25; margin-bottom: 14px; }
+.grl .gr-formula { margin: 0; padding: 0; background: none; justify-items: center; }
+.grl .gr-way { justify-content: center; }
+.grl .gr-way + .gr-way { justify-self: stretch; border-top-color: rgb(255 255 255 / .3); }
+.grl .gr-chip.key { background: #fff; color: #14553c; box-shadow: none; }
+.grl .gr-chip.slot { background: rgb(0 0 0 / .2); color: #fff; box-shadow: none; }
+.grl .gr-k { background: none; color: inherit; }
+.grl :is(.gr-plus, .gr-comma, .gr-say) { color: #fff; opacity: 1; }
+.grl-q { display: grid; gap: 10px; }
+.grl-q > * { margin: 0; color: #fff; }
+.grl-q .gr-en, .grl-q .grd-say { font-size: 22px; font-weight: 700; line-height: 1.35; }
+.grl-q .gr-sentence { font-size: 36px; line-height: 1.4; }
+.grl-q .gr-blank { border-bottom-color: #fff; }
+.grl-q .grd-frame { font-size: 15px; opacity: .9; }
+.grl ~ .gr-ex { max-width: 720px; margin-inline: auto; }
+.grl ~ .gr-ex .grd-ask { display: none; }   /* (the question is on the card) */
+.grl ~ .gr-ex .grd-type { margin-top: 0; }
+.grl ~ .gr-ex .gr-tiles { justify-content: center; }
+.grl-scores { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.grl-scores span { padding: 6px 14px; border-radius: 99px; background: var(--panel-2); color: var(--ink-2); font-size: 14px; }
+.grl-scores b { color: var(--ink); margin-left: 4px; }
+@media (max-width: 640px) {
+  #app .grl .dk-card .lx-band.grammar { min-height: 180px; }
+  .grl-title { font-size: 23px; } .grl-q .gr-sentence { font-size: 29px; }
+}

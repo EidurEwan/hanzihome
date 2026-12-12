@@ -6,6 +6,7 @@
  *   gap: [[zh with ___, answer, [wrong options], en], …],
  *   order: [[en, 'words|cut|like|this|。', [other right orders]], …],
  *   spot: [[right, wrong, en], …],
+ *   write: [[en, zh, other right answers…], …] (some points): more sentences to type,
  *   drill: [{k, from, cue, cueEn, a, alt, en, trap}, …] (some points)}
  * The drills are pattern practice, making a sentence rather than recognising one. k is the kind:
  *   sub     say the model sentence (from) again with the cue word in it, in place of one of its own
@@ -39,7 +40,7 @@ function cut(zh) {
 }
 /* what a word cut out alone can't tell the segmenter: 只 as a measure word, the particles,
    上 and 里 after a place */
-const AS_USED = { 只: 'zhī', 得: 'de', 地: 'de', 着: 'zhe', 过: 'guo', 上: 'shang', 里: 'li', 星期天: 'xīng qī tiān' };
+const AS_USED = { 只: 'zhī', 得: 'de', 地: 'de', 着: 'zhe', 过: 'guo', 上: 'shang', 里: 'li', 星期天: 'xīng qī tiān', 那儿: 'nàr' };
 /* the words the author cut a sentence into: each one's pinyin */
 function tilesPin(cutWords) {
   return cutWords.map(w => (/[一-鿿]/.test(w) ? AS_USED[w] || cut(w)[1].split('|').join(' ') : ''));
@@ -95,6 +96,10 @@ const out = points.map(p => ({
   order: p.order.map(([en, a, alt]) => ({ en, a, alt: alt || [], full: asEx(a, en) })),
   spot: p.spot.map(([right, wrong, en]) => ({ en, right, wrong, full: fixSaid([...cut(right), en]) })),
   drill: (p.drill || []).map(d => drill(p.id, d)),
+  write: (p.write || []).map(([en, ...zhs]) => {
+    const ok = zhs.map(zh => fixSaid([...cut(zh), '']).slice(0, 2));
+    return { en, ok, full: [...ok[0], en] };
+  }),
 }));
 fs.writeFileSync(path.join(D, 'gpoints.js'), `HZ.gpoints=${JSON.stringify(out)};\n`);
 console.log(`site/data/gpoints.js: ${out.length} points, ${out.reduce((n, p) => n + p.gap.length + p.order.length + p.spot.length + p.drill.length, 0)} exercises (${out.reduce((n, p) => n + p.drill.length, 0)} drills), ${(fs.statSync(path.join(D, 'gpoints.js')).size / 1024).toFixed(0)} KB`);
