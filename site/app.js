@@ -1137,9 +1137,11 @@ function paintProfile() {
   const set = (id, v) => {
     const el = document.getElementById(id);
     if (!el || el.textContent === String(v)) return;
-    const was = el.textContent;
+    // (the first real number replaces the page's placeholder: no bump for that, only for a change later)
+    const first = !el.dataset.painted;
+    el.dataset.painted = '1';
     el.textContent = v;
-    if (was && /\d/.test(v)) Motion.play(el, 'm-bump');
+    if (!first && /\d/.test(v)) Motion.play(el, 'm-bump');
   };
   set('pc-streak', num(streak().weeks));
   set('pc-learned', num(Store.chars('learned').length));
@@ -3200,18 +3202,27 @@ async function pageLists() {
   // words: Known as words (marked, or their lesson done), and those still waiting for their lesson
   const wKnown = Store.words('learned').filter(w => !oneChar(w));
   const wWaiting = Object.keys(d.items).filter(k => d.items[k].kind === 'word' && !(d.items[k].stage >= 1));
-  const half = (title, list, chipOf) => `<div class="ls-half"><h3 class="ls-h">${title} <span class="muted small">${num(list.length)}</span></h3>
+  // Known and Waiting: characters or words, one at a time, by a switch in the card's top right
+  // (the choice kept for next time, the same for both cards)
+  const LS_VIEW = 'hanzihome.listsView';
+  let view = 'chars';
+  try { if (localStorage.getItem(LS_VIEW) === 'words') view = 'words'; } catch (e) { /* (private mode) */ }
+  const half = (kind, list, chipOf) => `<div class="ls-half" data-ls="${kind}"${kind === view ? '' : ' hidden'}>
       <div class="chips">${list.map(chipOf).join('') || '<span class="empty">Nothing yet.</span>'}</div></div>`;
+  const head = (title, chars, words) => `<div class="ls-head"><h2>${title}</h2>
+      <div class="jm-seg ls-seg" role="group" aria-label="${title}: show">
+        ${[['chars', 'Characters', chars], ['words', 'Words', words]].map(([k, label, n]) =>
+          `<button type="button" data-ls="${k}" aria-pressed="${k === view}">${label} <span class="ls-n">${num(n)}</span></button>`).join('')}</div></div>`;
   app.innerHTML = `<h1 class="page-title">Your lists</h1>` + withRail(`
     <section class="card">
-      <div class="spread"><h2>Known</h2><span class="muted small">${num(learned.length + wKnown.length)}</span></div>
-      ${half('Characters', learned, c => chip(c))}
-      ${half('Words', wKnown, knownWordChip)}
+      ${head('Known', learned.length, wKnown.length)}
+      ${half('chars', learned, c => chip(c))}
+      ${half('words', wKnown, knownWordChip)}
     </section>
     <section class="card">
-      <div class="spread"><h2>Waiting for lessons</h2><span class="muted small">${num(waiting.length + wWaiting.length)}</span></div>
-      ${half('Characters', waiting, c => chip(c))}
-      ${half('Words', wWaiting, knownWordChip)}
+      ${head('Waiting for lessons', waiting.length, wWaiting.length)}
+      ${half('chars', waiting, c => chip(c))}
+      ${half('words', wWaiting, knownWordChip)}
     </section>
     ${d.lists.map(l => `<section class="card">
       <div class="spread"><h2>${esc(l.name)}</h2>
@@ -3224,6 +3235,12 @@ async function pageLists() {
       <input id="newlist" placeholder="New list name" style="flex:1;font-family:inherit;padding:8px 12px;
         border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)">
       <button class="btn" id="mklist">Create list</button></div></section>`);
+  app.querySelectorAll('.ls-seg button').forEach(b => b.addEventListener('click', () => {
+    view = b.dataset.ls;
+    try { localStorage.setItem(LS_VIEW, view); } catch (e) { /* (private mode: this visit only) */ }
+    app.querySelectorAll('.ls-seg button').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.ls === view)));
+    app.querySelectorAll('.ls-half[data-ls]').forEach(x => { x.hidden = x.dataset.ls !== view; });
+  }));
   document.getElementById('mklist').addEventListener('click', () => {
     const v = document.getElementById('newlist').value.trim();
     if (v) { Store.addList(v); render(); }

@@ -1969,6 +1969,29 @@ const quizNow = s => s.done.length ? `<button type="button" class="rv-link lx-qu
 function wireQuizNow(s) {
   const b = document.getElementById('lx-quiznow');
   if (b) b.addEventListener('click', () => lessonQuiz(s));
+  fitBatch();
+}
+
+/* the batch on one row: its chips shrink to fit the width (down to about half their size;
+   past that, it wraps). Again once a finished character's parts have folded away, and when
+   the window is resized. */
+function fitBatch() {
+  const strip = app.querySelector('.lx-batchbar .lx-batch');
+  if (!strip) return;
+  const fit = () => {
+    if (!strip.isConnected) return;
+    const bar = strip.parentElement, wrap = bar.querySelector('.lx-quiznow');
+    const room = bar.clientWidth - (wrap ? wrap.offsetWidth + parseFloat(getComputedStyle(bar).columnGap || 0) : 0);
+    strip.style.zoom = '';
+    strip.style.flexWrap = 'nowrap'; strip.style.flex = 'none';
+    const need = strip.offsetWidth;
+    strip.style.flexWrap = ''; strip.style.flex = '';
+    const z = Math.min(1, room / need);
+    if (z < 1) strip.style.zoom = Math.max(.55, Math.floor(z * 1000) / 1000);
+  };
+  fit();
+  strip.addEventListener('animationend', e => { if (e.target.classList.contains('lx-subs')) fit(); });
+  if (!fitBatch.wired) { fitBatch.wired = true; addEventListener('resize', () => fitBatch()); }
 }
 
 /* the batch, under the lesson: its characters and words, the one open, the ones done. The
@@ -2827,8 +2850,11 @@ function reviewsDone() {
    a flat list of keys, or [heading, keys, count] groups), by type, by SRS stage, and by when each
    comes back. o.before (stages before a session) adds Promoted/Demoted and Before/After to the
    stage chart; o.pick marks the ones a button will go over; o.good splits By type into two rows. */
+const SS_BIG = 0;                        // (more items than this: each view built as it is first shown, and glided on a canvas; every card, now)
+const ssBuild = new Map();               // a big card's id -> its views' builders
 function itemsCard(keys, o = {}) {
   const d = Store.load(), now = Date.now();
+  const lazy = keys.length > SS_BIG, id = o.id || 'ss-items', build = {};
   const before = o.before || null, pick = o.pick || new Set();
   const byKind = k => (d.items[k].kind || 'char');
   const day0 = new Date(now).setHours(0, 0, 0, 0);
@@ -2837,18 +2863,19 @@ function itemsCard(keys, o = {}) {
   const moveOf = k => { if (!before) return ''; const b = before[k], a = d.items[k].stage; return a > b ? 'up' : a < b ? 'down' : ''; };
 
   const glyph = k => byKind(k) === 'sound' ? soundGlyph(k) : `<span class="han">${zh(glyphOf(k))}</span>`;
-  const tile = k => {
+  // (a tiny tile hides its glyph, so a tiny one is drawn without it: a big card has thousands)
+  const tile = (k, tiny) => {
     const it = d.items[k], len = byKind(k) === 'word' ? Math.min(4, [...glyphOf(k)].length) : 1;
     const move = before && before[k] !== it.stage ? `${Learn.stageName(before[k])} → ${Learn.stageName(it.stage)}` : '';
     return `<a class="fc-chip ss-t ${byKind(k)} l${len}${pick.has(k) ? ' pick' : ''}" href="${itemHref(k)}" data-k="${esc(k)}"
-      data-move="${esc(move)}" aria-label="${esc(`${itemText(k)} ${it.pin || primary(it) || ''}`)}">${glyph(k)}</a>`;
+      data-move="${esc(move)}" aria-label="${esc(`${itemText(k)} ${it.pin || primary(it) || ''}`)}">${tiny ? '' : glyph(k)}</a>`;
   };
   // the more there are, the smaller the tiles (36px for up to 120, down to 10px); below 16px
   // the glyphs go, and hovering a tile shows its card (fcPopover)
   const fit = n => Math.round(Math.max(10, Math.min(36, 36 * Math.sqrt(120 / Math.max(1, n)))));
   const tiles = (ks, cls = '') => {
     const t = cls ? 0 : fit(ks.length);
-    return `<div class="ss-tiles ${cls}${t ? ` fit${t < 16 ? ' tiny' : ''}" style="--t:${t}px` : ''}">${ks.map(tile).join('')}</div>`;
+    return `<div class="ss-tiles ${cls}${t ? ` fit${t < 16 ? ' tiny' : ''}" style="--t:${t}px` : ''}">${ks.map(k => tile(k, t && t < 16)).join('')}</div>`;
   };
   const group = (name, n, body) => `<div class="ss-grp"><p class="ss-gh">${name}<span>${n}</span></p>${body}</div>`;
   const seg = (name, opts, on) => `<div class="ss-seg" role="group" data-seg="${name}">${opts.map(([v, label]) =>
@@ -2858,12 +2885,16 @@ function itemsCard(keys, o = {}) {
   const views = o.views || [['all', 'All', keys]];
   const viewHtml = body => body.length && Array.isArray(body[0])
     ? body.filter(g => g[1].length).map(([h, ks, n]) => group(h, n, tiles(ks))).join('') : tiles(body);
+  // (a view not drawn yet is left empty, marked data-lazy, with its builder kept for when it shows)
+  const later = (key, html) => { if (!lazy) return html(); build[key] = html; return ''; };
+  const lz = key => lazy && build[key] ? ' data-lazy' : '';
+  const allViews = views.map(([v, , body], i) => [v, i ? later('view:' + v, () => viewHtml(body)) : viewHtml(body)]);
   const allPane = `${views.length > 1 ? `<div class="ss-sub ss-sub-end">${seg('all', views.map(([v, label]) => [v, label]), views[0][0])}</div>` : ''}
-    ${views.map(([v, , body], i) => `<div data-view="${v}"${i ? ' hidden' : ''}>${viewHtml(body)}</div>`).join('')}`;
+    ${allViews.map(([v, html], i) => `<div data-view="${v}"${i ? ' hidden' : ''}${lz('view:' + v)}>${html}</div>`).join('')}`;
 
   // By type: with o.good, the good ones first, then (on a line of their own) the rest
   const KINDS = [['char', 'Characters'], ['word', 'Words'], ['comp', 'Components'], ['sound', 'Sounds']];
-  const typePane = KINDS.map(([kind, name]) => {
+  const typePane = () => KINDS.map(([kind, name]) => {
     const ks = keys.filter(k => byKind(k) === kind);
     if (!ks.length) return '';
     if (!o.good) return group(name, ks.length, tiles(ks, 'sm'));
@@ -2880,7 +2911,7 @@ function itemsCard(keys, o = {}) {
   const cols = (columns, foot, t = colFit(columns.reduce((n, c) => n + c.ks.length, 0))) => `<div class="ss-cols fit${t < 16 ? ' tiny' : ''}"
     style="--t:${t}px;grid-template-columns:${columns.map(c => colWidth(c.ks.length, t)).join(' ')}">${columns.map(c =>
     `<div class="ss-col${c.ks.length ? '' : ' none'}" title="${esc(c.title || '')}"><span class="ss-n">${c.ks.length || ''}</span>
-      <div class="ss-stack">${c.ks.map(tile).join('')}</div></div>`).join('')}${foot}</div>`;
+      <div class="ss-stack">${c.ks.map(k => tile(k, t < 16)).join('')}</div></div>`).join('')}${foot}</div>`;
 
   // SRS stage: each on the stage it stands on now (or, after a session, stood on before);
   // after a session, all of them, the promoted or the demoted
@@ -2908,8 +2939,10 @@ function itemsCard(keys, o = {}) {
     stagePane = `<div class="ss-sub">
         ${seg('move', [['all', 'All'], ['up', `Promoted ${ups.length}`], ['down', `Demoted ${downs.length}`]], 'all')}
         ${seg('when', [['before', 'Before'], ['after', 'After']], 'after')}</div>
-      ${[['all', keys], ['up', ups], ['down', downs]].map(([m, ks]) => ['before', 'after'].map(w =>
-        `<div data-chart="${m}-${w}"${m === 'all' && w === 'after' ? '' : ' hidden'}>${stageChart(ks, w)}</div>`).join('')).join('')}`;
+      ${[['all', keys], ['up', ups], ['down', downs]].map(([m, ks]) => ['before', 'after'].map(w => {
+        const html = later(`chart:${m}-${w}`, () => stageChart(ks, w));
+        return `<div data-chart="${m}-${w}"${m === 'all' && w === 'after' ? '' : ' hidden'}${lz(`chart:${m}-${w}`)}>${html}</div>`;
+      }).join('')).join('')}`;
   } else stagePane = `<div data-chart="all-after">${stageChart(keys, 'after')}</div>`;
 
   // Next review: by how far off (due already, for ones waiting in the reviews)
@@ -2919,17 +2952,20 @@ function itemsCard(keys, o = {}) {
   const byDue = keys.filter(due).sort((a, b) => d.items[a].due - d.items[b].due);
   const nextCols = BUCKETS.map(([label, a, b]) => ({ label, title: label,
     ks: byDue.filter(k => { const n = when(k); return n >= a && n <= b; }) })).filter(c => c.ks.length);
-  const nextPane = nextCols.length ? cols(nextCols, nextCols.map((c, i) =>
+  const nextPane = () => nextCols.length ? cols(nextCols, nextCols.map((c, i) =>
     `<span class="ss-lab" style="grid-column:${i + 1}">${esc(c.label)}</span>`).join(''))
     : '<p class="small muted">None of these are scheduled.</p>';
 
-  return `<section class="card ss-card ss-items" id="${o.id || 'ss-items'}" data-view0="${esc(views[0][0])}">
+  // (the stage pane's outer part is small; its charts are what wait)
+  const panes = { type: later('pane:type', typePane), stage: lazy ? later('pane:stage', () => stagePane) : stagePane, next: later('pane:next', nextPane) };
+  if (lazy) ssBuild.set(id, build); else ssBuild.delete(id);
+  return `<section class="card ss-card ss-items" id="${id}" data-view0="${esc(views[0][0])}"${lazy ? ' data-big' : ''}>
       <div class="ss-items-head"><h2 class="ss-h">${o.title || 'Items'} <span class="ss-count">${o.count || `<b>${keys.length}</b> total`}</span></h2>
         ${seg('tab', [['all', 'All'], ['type', 'By type'], ['stage', 'SRS stage'], ['next', 'Next review']], 'all')}</div>
       <div data-pane="all">${allPane}</div>
-      <div data-pane="type" hidden>${typePane}</div>
-      <div data-pane="stage" hidden>${stagePane}</div>
-      <div data-pane="next" hidden>${nextPane}</div>
+      <div data-pane="type" hidden${lz('pane:type')}>${panes.type}</div>
+      <div data-pane="stage" hidden${lz('pane:stage')}>${panes.stage}</div>
+      <div data-pane="next" hidden${lz('pane:next')}>${panes.next}</div>
     </section>`;
 }
 /* the Items card's switches (the tab, All's order, the stage chart's filter and before/after),
@@ -2939,7 +2975,21 @@ function itemsCard(keys, o = {}) {
 function wireItemsCard(card) {
   if (!card) return;
   const state = { tab: 'all', all: card.dataset.view0, move: 'all', when: 'after' };
+  const big = card.hasAttribute('data-big'), build = ssBuild.get(card.id) || {};
+  // a big card's view, drawn the first time it is about to show
+  const fill = (el, key) => {
+    if (!el || !el.hasAttribute('data-lazy') || !build[key]) return;
+    el.innerHTML = build[key]();
+    el.removeAttribute('data-lazy');
+    delete build[key];
+    wireSounds(el);
+  };
   const apply = st => {
+    if (big) {
+      fill(card.querySelector(`[data-pane="${st.tab}"]`), 'pane:' + st.tab);
+      fill(card.querySelector(`[data-view="${st.all}"]`), 'view:' + st.all);
+      fill(card.querySelector(`[data-chart="${st.move}-${st.when}"]`), `chart:${st.move}-${st.when}`);
+    }
     card.querySelectorAll('[data-pane]').forEach(x => { x.hidden = x.dataset.pane !== st.tab; });
     card.querySelectorAll('[data-view]').forEach(x => { x.hidden = x.dataset.view !== st.all; });
     card.querySelectorAll('[data-chart]').forEach(x => { x.hidden = x.dataset.chart !== `${st.move}-${st.when}`; });
@@ -2962,26 +3012,35 @@ function wireItemsCard(card) {
     layouts = out;
     width = card.offsetWidth;
   };
+  // measuring lays out every view, which takes a moment with many items, so it is done once per
+  // need: asked for again while one is waiting, it is the same one
+  // (a big card is not measured ahead: that would draw every view; a switch measures the two it needs)
   const later = window.requestIdleCallback ? f => requestIdleCallback(f, { timeout: 600 }) : f => setTimeout(f, 200);
-  later(measure);
-  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => later(measure));
+  let waiting = false;
+  const schedule = () => { if (big || waiting) return; waiting = true; later(() => { waiting = false; measure(); }); };
+  schedule();
+  // (again once the fonts are in, only if they were still loading: they change the sizes)
+  if (document.fonts && document.fonts.status !== 'loaded') document.fonts.ready.then(() => { layouts = null; schedule(); });
   if (window.ResizeObserver) {
     let t;
     new ResizeObserver(() => {
-      if (!card.isConnected || card.offsetWidth === width) return;
+      // (its first call, as it starts watching, is not a resize when the first measure is on its
+      // way; with none measured yet, as when the card was hidden, a size is a reason to measure)
+      if (!card.isConnected || card.offsetWidth === width || (!width && waiting)) return;
       layouts = null;
       clearTimeout(t);
-      t = setTimeout(() => later(measure), 150);
+      t = setTimeout(schedule, 150);
     }).observe(card);
   }
-  card.querySelectorAll('.ss-seg').forEach(g => g.addEventListener('click', e => {
-    const b = e.target.closest('button');
-    if (!b || b.getAttribute('aria-pressed') === 'true') return;
+  // (one listener on the card: a view's own switches, as the stage chart's, may be drawn later)
+  card.addEventListener('click', e => {
+    const b = e.target.closest('.ss-seg button'), g = b && b.closest('.ss-seg');
+    if (!b || !card.contains(g) || b.getAttribute('aria-pressed') === 'true') return;
     const from = layouts && layouts.get(keyOf(state));
     state[g.dataset.seg] = b.dataset.v;
     g.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b));
     ssGlide(card, () => apply(state), from, layouts && layouts.get(keyOf(state)));
-  }));
+  });
   fcPopover(card);
   wireSounds(card);
 }
@@ -3005,6 +3064,8 @@ function ssLayout(card) {
    switches) cross-fades; and the card eases to its new height. `from` and `to` are the two
    views' layouts worked out beforehand (ssLayout); without them, they are measured now. */
 const SS_FADE = '.ss-n, .ss-lab, .ss-gh, .ss-count, .ss-sub .ss-seg, [data-pane] > p';
+// the tiles' glide: easing in and out, so they set off gently and settle gently
+const SS_CURVE = [.65, 0, .35, 1], SS_EASE = `cubic-bezier(${SS_CURVE.join(', ')})`;
 function ssGlide(card, change, from, to) {
   // what is shown: not inside a hidden pane, view or chart (asked of the page, not its layout,
   // so nothing has to be laid out while a switch starts)
@@ -3012,6 +3073,7 @@ function ssGlide(card, change, from, to) {
   const shown = () => [...card.querySelectorAll('.ss-t, .ss-line')].filter(open);
   const texts = () => [...card.querySelectorAll(SS_FADE)].filter(open);
   if (Motion.reduced() || !card.animate) return change();
+  if (card.hasAttribute('data-big')) return ssCanvasGlide(card, change);
   card.getAnimations({ subtree: true }).forEach(a => a.finish());
   card.querySelectorAll('.ss-ghost').forEach(g => g.remove());
   // (in the card's own pixels, like ssLayout)
@@ -3043,19 +3105,24 @@ function ssGlide(card, change, from, to) {
   };
   change();
   to = to || ssLayout(card);
-  const EASE = 'cubic-bezier(.2, .8, .2, 1)', MS = 520;
+  const EASE = SS_EASE, MS = 520;
   if (Math.abs(to.h - from.h) > 1) {
     card.style.overflow = 'hidden';
     card.animate([{ height: `${from.h}px` }, { height: `${to.h}px` }], { duration: MS, easing: EASE })
       .finished.then(() => { card.style.overflow = ''; }, () => { card.style.overflow = ''; });
   }
   const now = shown(), stay = new Set();
-  let box1 = null;
-  now.forEach((t, i) => {
+  // only what is on screen, before or after, moves: with a thousand tiles, animating the ones
+  // out of sight costs as much as the rest and shows nothing (they simply land)
+  const top0 = card.getBoundingClientRect().top, vh = window.innerHeight;
+  const seen = a => a && top0 + a.top + a.height > -40 && top0 + a.top < vh + 40;
+  let box1 = null, n = 0;
+  now.forEach(t => {
     const old = was.get(t.dataset.k), r = to.at.get(t.dataset.k) || rel(t, box1 = box1 || localRect(card));
-    const delay = Math.min(i * 3, 180);
+    if (old) stay.add(t.dataset.k);
+    if (!seen(r) && !(old && seen(old[1]))) return;
+    const delay = Math.min(n++ * 3, 180);
     if (old) {
-      stay.add(t.dataset.k);
       const [, a] = old;
       t.animate([
         { transformOrigin: '0 0', transform: `translate(${a.left - r.left}px, ${a.top - r.top}px) scale(${r.width ? a.width / r.width : 1}, ${r.height ? a.height / r.height : 1})` },
@@ -3065,12 +3132,214 @@ function ssGlide(card, change, from, to) {
         { duration: 320, delay: 160 + delay, easing: 'cubic-bezier(.3, 1.4, .5, 1)', fill: 'backwards' });
     }
   });
-  for (const [k, [t, a]] of was) if (!stay.has(k)) ghost(t, a, true);
+  for (const [k, [t, a]] of was) if (!stay.has(k) && seen(a)) ghost(t, a, true);
   // the rest: what stays put stays; what goes fades out, what comes fades in as the tiles land
   const nowText = new Set(texts());
   for (const [t, a] of wasText) if (!nowText.has(t)) ghost(t, a, false);
   for (const t of nowText) if (!wasText.has(t))
     t.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 320, delay: 180, easing: 'ease-out', fill: 'backwards' });
+}
+
+/* A switch in a big Items card (over SS_BIG items): the same glide, drawn on a canvas. Moving a
+   thousand page elements, each its own animation, is more than a browser can do smoothly (the
+   usual limit is a few hundred); painting a thousand rounded squares a frame on one canvas is
+   easy. So: where each tile is now and where it will be are read once (two layouts), the real
+   tiles hide, the canvas glides copies of them (moving, resizing, popping in, fading out, each a
+   moment after the one before), and at the end the real ones show again where the copies landed.
+   Only what is on screen is drawn; the card eases to its new height in the page as usual. */
+let ssGliding = null;                    // (the canvas glide under way, to stop if another starts)
+function ssCanvasGlide(card, change) {
+  if (ssGliding) ssGliding();
+  card.getAnimations().forEach(a => a.finish());
+  const open = t => !t.closest('[hidden]');
+  const shownTiles = () => [...card.querySelectorAll('[data-pane]:not([hidden]) .ss-t, [data-pane]:not([hidden]) .ss-line')].filter(open);
+  // where each shown tile stands, in the card's pixels (as ssLayout), and how it looks; the look
+  // read once per kind of tile (its classes), not once per tile
+  const looks = new Map();
+  const lookOf = t => {
+    const key = t.className + (t.closest('.tiny') ? ' tiny' : '');
+    let lk = looks.get(key);
+    if (!lk) {
+      const cs = getComputedStyle(t), g = t.firstElementChild, gs = g ? getComputedStyle(g) : cs;
+      lk = { fill: cs.backgroundColor, ink: cs.color, r: parseFloat(cs.borderTopLeftRadius) || 0,
+        font: `${gs.fontWeight} ${parseFloat(gs.fontSize) || parseFloat(cs.fontSize)}px ${gs.fontFamily}`,
+        text: !t.closest('.tiny') && !t.classList.contains('ss-line') };   // (a tone, a drawing, has no text: drawn plain)
+      looks.set(key, lk);
+    }
+    return lk;
+  };
+  const read = () => {
+    const out = new Map();
+    for (const t of shownTiles()) {
+      let x = 0, y = 0, e = t;
+      while (e && e !== card) { x += e.offsetLeft; y += e.offsetTop; e = e.offsetParent; }
+      if (e !== card) continue;
+      out.set(t.dataset.k, { x, y, w: t.offsetWidth, h: t.offsetHeight, lk: lookOf(t), txt: '' });
+    }
+    return out;
+  };
+  const textOf = (a, t) => { if (a.lk.text) a.txt = t.textContent.trim(); };
+  const h0 = card.offsetHeight, from = read();
+  card.querySelectorAll('[data-pane]:not([hidden]) .ss-t').forEach(t => { const a = from.get(t.dataset.k); if (a && open(t)) textOf(a, t); });
+  const textsWas = new Set([...card.querySelectorAll(SS_FADE)].filter(open));
+  const EASE = SS_EASE, MS = 520, FADE_IN = 0, FADE_OUT = 140;   // (no fade onto the canvas: the glide starts at once)
+  const z = typeof uiZoom === 'function' ? uiZoom() : 1, vh = window.innerHeight / z;
+  const topNow = () => card.getBoundingClientRect().top / z;
+  let top0 = topNow();
+  const seen = a => a && top0 + a.y + a.h > -40 && top0 + a.y < vh + 40;
+  // nothing of it on screen: just switch
+  if (![...from.values()].some(seen)) { change(); return; }
+
+  // the canvas, over the card; drawn first as the tiles stand now and faded in over them (so the
+  // swap from the page's tiles to the canvas's is a soft blend, not a jump), then the glide
+  const cv = document.createElement('canvas'), dpr = Math.min(2, window.devicePixelRatio || 1);
+  const W = card.offsetWidth;
+  let H = h0;
+  const size = h => { H = h; cv.width = Math.ceil(W * dpr); cv.height = Math.ceil(H * dpr); cv.style.height = `${H}px`; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); };
+  cv.className = 'ss-canvas';
+  cv.setAttribute('aria-hidden', 'true');
+  cv.style.width = `${W}px`;
+  const ctx = cv.getContext('2d');
+  size(h0);
+  card.appendChild(cv);
+  const rr = (x, y, w, h, r) => { r = Math.max(0, Math.min(r, w / 2, h / 2)); if (ctx.roundRect) ctx.roundRect(x, y, w, h, r); else ctx.rect(x, y, w, h); };
+  if (FADE_IN) {
+    const byFill = new Map(), texts = [];
+    for (const a of from.values()) {
+      if (!seen(a)) continue;
+      let list = byFill.get(a.lk); if (!list) byFill.set(a.lk, list = []); list.push(a);
+      if (a.txt) texts.push(a);
+    }
+    for (const [lk, list] of byFill) { ctx.fillStyle = lk.fill; ctx.beginPath(); for (const a of list) rr(a.x, a.y, a.w, a.h, lk.r); ctx.fill(); }
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    let font = '';
+    for (const a of texts) { if (a.lk.font !== font) ctx.font = font = a.lk.font; ctx.fillStyle = a.lk.ink; ctx.fillText(a.txt, a.x + a.w / 2, a.y + a.h / 2 + .5); }
+  }
+  let raf = 0, fading = FADE_IN ? cv.animate([{ opacity: 0 }, { opacity: 1 }], { duration: FADE_IN, easing: 'ease-out' }) : null, done = false;
+  const stop = () => {
+    if (done) return;
+    done = true;
+    cancelAnimationFrame(raf);
+    if (fading) fading.cancel();
+    cv.remove();
+    card.classList.remove('ss-gliding');
+    if (ssGliding === stop) ssGliding = null;
+  };
+  ssGliding = stop;
+
+  const go = () => {
+    if (done) return;
+    fading = null;
+    card.classList.add('ss-gliding');
+    change();
+    const h1 = card.offsetHeight, to = read();
+    card.querySelectorAll('[data-pane]:not([hidden]) .ss-t').forEach(t => { const a = to.get(t.dataset.k); if (a && open(t)) textOf(a, t); });
+    if (Math.abs(h1 - h0) > 1) {
+      card.style.overflow = 'hidden';
+      card.animate([{ height: `${h0}px` }, { height: `${h1}px` }], { duration: MS, easing: EASE })
+        .finished.then(() => { card.style.overflow = ''; }, () => { card.style.overflow = ''; });
+    }
+    for (const t of card.querySelectorAll(SS_FADE)) if (open(t) && !textsWas.has(t))
+      t.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 320, delay: 180, easing: 'ease-out', fill: 'backwards' });
+
+    // what moves, what comes, what goes, in the order they are drawn (each a few ms after the last,
+    // up to 180ms, as the page version); only what is on screen at either end
+    top0 = topNow();
+    const moves = [];
+    let n = 0;
+    for (const [k, b] of to) {
+      const a = from.get(k);
+      if (!seen(b) && !seen(a)) continue;
+      moves.push({ a, b, d: Math.min(n++ * 3, 180), kind: a ? 'move' : 'in' });
+    }
+    for (const [k, a] of from) if (!to.has(k) && seen(a)) moves.push({ a, b: null, d: 0, kind: 'out' });
+    if (Math.max(h0, h1) !== H) size(Math.max(h0, h1));
+    // the same curve as SS_EASE, worked out by bisection
+    const bez = (p1, p2) => t => 3 * (1 - t) * (1 - t) * t * p1 + 3 * (1 - t) * t * t * p2 + t * t * t;
+    const bx = bez(SS_CURVE[0], SS_CURVE[2]), by = bez(SS_CURVE[1], SS_CURVE[3]);
+    const ease = x => { let lo = 0, hi = 1; for (let i = 0; i < 14; i++) { const m = (lo + hi) / 2; if (bx(m) < x) lo = m; else hi = m; } return by((lo + hi) / 2); };
+    const pop = x => { const c = 1.70158 * 1.2; return 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2); };   // (a little overshoot)
+    // tiles with a glyph: each drawn once, at its new size, onto a sheet, and copied from it each
+    // frame (copying an image is far cheaper than drawing text: a thousand texts a frame is not)
+    const sheet = (() => {
+      const list = moves.filter(m => m.b && m.b.txt);
+      if (!list.length) return null;
+      const S = document.createElement('canvas'), SW = 2048, pad = 2;
+      let x = 0, y = 0, row = 0;
+      for (const m of list) {
+        const w = Math.ceil(m.b.w * dpr), h = Math.ceil(m.b.h * dpr);
+        if (x + w > SW) { x = 0; y += row + pad; row = 0; }
+        m.s = [x, y, w, h]; x += w + pad; row = Math.max(row, h);
+      }
+      S.width = SW; S.height = y + row;
+      const c = S.getContext('2d');
+      c.textAlign = 'center'; c.textBaseline = 'middle';
+      let font = '';
+      for (const m of list) {
+        const [sx, sy, w, h] = m.s, lk = m.b.lk;
+        c.fillStyle = lk.fill; c.beginPath();
+        if (c.roundRect) c.roundRect(sx, sy, w, h, Math.min(lk.r * dpr, w / 2, h / 2)); else c.rect(sx, sy, w, h);
+        c.fill();
+        const f = lk.font.replace(/([\d.]+)px/, (_, v) => `${(v * dpr).toFixed(1)}px`);
+        if (f !== font) c.font = font = f;
+        c.fillStyle = lk.ink; c.fillText(m.b.txt, sx + w / 2, sy + h / 2 + dpr * .5);
+      }
+      return S;
+    })();
+    const t0 = performance.now(), END = MS + 180;
+    const frame = now => {
+      if (done) return;
+      const el = now - t0;
+      ctx.clearRect(0, 0, W, H);
+      // tiles at full strength, drawn a colour at a time (one fill for each colour); the rest after
+      const solid = new Map(), soft = [], sprites = [];
+      for (const m of moves) {
+        let x, y, w, h, alpha = 1, lk;
+        if (m.kind === 'move') {
+          const p = ease(Math.max(0, Math.min(1, (el - m.d) / MS)));
+          x = m.a.x + (m.b.x - m.a.x) * p; y = m.a.y + (m.b.y - m.a.y) * p;
+          w = m.a.w + (m.b.w - m.a.w) * p; h = m.a.h + (m.b.h - m.a.h) * p;
+          lk = m.b.lk;
+          if (m.s) { sprites.push([m.s, x, y, w, h, 1]); continue; }
+        } else if (m.kind === 'in') {
+          const q = Math.max(0, Math.min(1, (el - 160 - m.d) / 320));
+          if (!q) continue;
+          const s = .4 + .6 * pop(q);
+          ({ w, h, lk } = m.b); w *= s; h *= s;
+          x = m.b.x + (m.b.w - w) / 2; y = m.b.y + (m.b.h - h) / 2; alpha = q;
+          if (m.s) { sprites.push([m.s, x, y, w, h, alpha]); continue; }
+        } else {
+          const q = Math.min(1, el / 260);
+          if (q >= 1) continue;
+          const s = 1 - .5 * q;
+          ({ w, h, lk } = m.a); w *= s; h *= s;
+          x = m.a.x + (m.a.w - w) / 2; y = m.a.y + (m.a.h - h) / 2; alpha = 1 - q;
+        }
+        if (alpha < 1) soft.push([x, y, w, h, lk, alpha]);
+        else { let list = solid.get(lk); if (!list) solid.set(lk, list = []); list.push([x, y, w, h]); }
+      }
+      for (const [lk, list] of solid) {
+        ctx.fillStyle = lk.fill; ctx.beginPath();
+        for (const [x, y, w, h] of list) rr(x, y, w, h, lk.r);
+        ctx.fill();
+      }
+      for (const [x, y, w, h, lk, alpha] of soft) {
+        ctx.globalAlpha = alpha; ctx.fillStyle = lk.fill; ctx.beginPath(); rr(x, y, w, h, lk.r); ctx.fill();
+      }
+      for (const [[sx, sy, sw, sh], x, y, w, h, alpha] of sprites) {
+        ctx.globalAlpha = alpha; ctx.drawImage(sheet, sx, sy, sw, sh, x, y, w, h);
+      }
+      ctx.globalAlpha = 1;
+      if (el < END) { raf = requestAnimationFrame(frame); return; }
+      // landed: the page's tiles show again under the canvas, and the canvas fades off them
+      card.classList.remove('ss-gliding');
+      fading = cv.animate([{ opacity: 1 }, { opacity: 0 }], { duration: FADE_OUT, easing: 'ease-in', fill: 'forwards' });
+      fading.finished.then(stop, () => {});
+    };
+    frame(t0);
+    raf = requestAnimationFrame(frame);
+  };
+  if (fading) fading.finished.then(go, () => {}); else go();
 }
 
 /* ---- the end of a session, drawn ---- */
@@ -3136,12 +3405,13 @@ function fcPopover(fc, sel = '.fc-chip') {
     pop.classList.add('on', below ? 'below' : 'above');
   };
   const hide = () => { on = null; pop.classList.remove('on'); };
-  fc.querySelectorAll(sel).forEach(chip => {
-    chip.addEventListener('pointerenter', e => { if (e.pointerType !== 'touch') show(chip); });
-    chip.addEventListener('pointerleave', hide);
-    chip.addEventListener('focus', () => show(chip));
-    chip.addEventListener('blur', hide);
-  });
+  // (one set of listeners on the whole box, not four on each chip: a box can hold thousands, and
+  // chips drawn into it later are covered too; a ghost of a leaving tile is not a chip)
+  const chipOf = e => { const c = e.target.closest && e.target.closest(sel); return c && fc.contains(c) && !c.classList.contains('ss-ghost') ? c : null; };
+  fc.addEventListener('pointerover', e => { const c = chipOf(e); if (c && e.pointerType !== 'touch') show(c); });
+  fc.addEventListener('pointerout', e => { const c = chipOf(e); if (c && !c.contains(e.relatedTarget)) hide(); });
+  fc.addEventListener('focusin', e => { const c = chipOf(e); if (c) show(c); });
+  fc.addEventListener('focusout', e => { if (chipOf(e)) hide(); });
 }
 
 /* Learned today: every character, word, component and sound that had its lesson today, as it
@@ -3545,6 +3815,65 @@ function paintStudySettings() {
 /* #/stats: how your studying is going. Answers by type, reviews and lessons by day
    (the store's log), how much you would remember now (FSRS's retrievability) against
    the retention you asked for, what is coming, where your items are, and the hardest. */
+/* Statistics' numbers over a period you pick (7, 30 or 90 days, or all time; kept between visits):
+   reviews, right first time, lessons and time studied, each with a line of how it went and the
+   change from the same stretch before it */
+const ST_PERIODS = [[7, '7 days'], [30, '30 days'], [90, '90 days'], [0, 'All time']];
+const ST_PERIOD_KEY = 'hanzihome.statsPeriod';
+let _stPeriod = null;
+function stPeriod() {
+  if (_stPeriod == null) {
+    _stPeriod = 30;
+    try {
+      const v = localStorage.getItem(ST_PERIOD_KEY);
+      if (v !== null && ST_PERIODS.some(p => p[0] === +v)) _stPeriod = +v;
+    } catch (e) { /* (no storage: 30 days) */ }
+  }
+  return _stPeriod;
+}
+function stKpis(d, n) {
+  const now = Date.now(), DAY = Learn.DAY, log = d.log || {};
+  const logged = Object.keys(log).filter(k => /^\d{4}-\d\d-\d\d$/.test(k)).sort();
+  const first = logged.length ? new Date(logged[0] + 'T12:00').getTime() : now;
+  const len = n || Math.max(1, Math.round((now - first) / DAY) + 1);
+  // days back from today: `count` of them, ending `from` days ago, oldest first
+  const span = (from, count) => Array.from({ length: count }, (_, i) =>
+    Object.assign({ r: 0, ok: 0, l: 0, s: 0 }, log[dayKey(now - (from + count - 1 - i) * DAY)] || {}));
+  const sum = a => a.reduce((t, x) => ({ r: t.r + x.r, ok: t.ok + x.ok, l: t.l + x.l, s: t.s + x.s }), { r: 0, ok: 0, l: 0, s: 0 });
+  const cur = span(0, len), T = sum(cur), P = n ? sum(span(len, len)) : null;
+  const step = Math.max(1, Math.ceil(len / 30)), runs = [];
+  for (let i = 0; i < len; i += step) runs.push(sum(cur.slice(i, i + step)));
+  // a sparkline (86 by 30) of one figure per run; null where a run has nothing to say
+  const spark = f => {
+    let v = runs.map(f), last = null;
+    v = v.map(x => (x == null ? last : (last = x)));
+    const have = v.filter(x => x != null);
+    if (have.length < 2) return '';
+    const hi = Math.max(...have), lo = f === acc ? Math.min(...have) : 0, rng = hi - lo || 1;
+    const pts = v.map((x, i) => x == null ? null : `${(86 * i / (v.length - 1)).toFixed(1)},${(27 - 24 * (x - lo) / rng).toFixed(1)}`).filter(Boolean);
+    return `<svg class="st-spark" viewBox="0 0 86 30" aria-hidden="true"><polyline points="${pts.join(' ')}"/></svg>`;
+  };
+  const acc = x => (x.r ? x.ok / x.r : null);
+  const mins = sec => (sec < 3600 ? Math.round(sec / 60) + ' min' : (sec / 3600).toFixed(1) + ' h');
+  const sign = x => (x > 0 ? '+' : x < 0 ? '−' : '±');
+  const before = `on the ${n} days before`;
+  const since = `Since ${new Date(first).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: new Date(first).getFullYear() !== new Date().getFullYear() ? 'numeric' : undefined })}`;
+  const delta = (have, text, x) => !n ? [since, ''] : !have ? ['', ''] : [text, x > 0 ? 'up' : x < 0 ? 'down' : ''];
+  const pct = T.r ? Math.round(100 * T.ok / T.r) : null, pPct = P && P.r ? Math.round(100 * P.ok / P.r) : null;
+  const tiles = [
+    ['Reviews', `<b data-count="${T.r}">${num(T.r)}</b>`, spark(x => x.r),
+      delta(P && (P.r || T.r), P && P.r ? `${sign(T.r - P.r)}${Math.abs(Math.round(100 * (T.r - P.r) / P.r))}% ${before}` : `None ${before}`, P ? T.r - P.r : 0)],
+    ['Right first time', pct == null ? '<b>—</b>' : `<b data-count="${pct}" data-suffix="%">${pct}%</b>`, spark(acc),
+      delta(pct != null && pPct != null, `${sign(pct - pPct)}${Math.abs(pct - pPct)} point${Math.abs(pct - pPct) === 1 ? '' : 's'} ${before}`, pct - pPct)],
+    ['Lessons', `<b data-count="${T.l}">${num(T.l)}</b>`, spark(x => x.l),
+      delta(P && (P.l || T.l), P ? `${sign(T.l - P.l)}${num(Math.abs(T.l - P.l))} ${before}` : '', P ? T.l - P.l : 0)],
+    ['Time studied', `<b>${mins(T.s)}</b>`, spark(x => x.s),
+      delta(P && (P.s || T.s), P ? `${sign(T.s - P.s)}${mins(Math.abs(T.s - P.s))} ${before}` : '', P ? T.s - P.s : 0)],
+  ];
+  return tiles.map(([label, value, line, [text, cls]]) => `<div class="st-kpi card"><span>${label}</span>
+    <div class="st-kpi-v">${value}${line}</div><small class="${cls}">${text || '&nbsp;'}</small></div>`).join('');
+}
+
 function pageStats() {
   const d = Store.load(), cfg = Store.cfg(), now = Date.now();
   const items = Object.entries(d.items).filter(([, it]) => it.stage >= 1);
@@ -3569,7 +3898,7 @@ function pageStats() {
   // the same run of days as Today's streak, however long (not just the 30 shown)
   const streak = dayStreak(d.days || {});
 
-  const lf = limitedForecast(items, now, 14, Store.cfg(), Store.plan()), fc = lf.fc, maxF = Math.max(1, ...fc);
+  const lf = limitedForecast(items, now, 10, Store.cfg(), Store.plan()), fc = lf.fc, maxF = Math.max(1, ...fc);
   const fcDay = i => i === 0 ? 'Today' : i === 1 ? 'Tomorrow'
     : new Date(now + i * Learn.DAY).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric' });
   const hardest = items.filter(([, it]) => (it.hist || []).length >= 3)
@@ -3613,7 +3942,9 @@ function pageStats() {
   const keys = items.map(([k]) => k);
   const newest = keys.slice().sort((x, y) => (d.items[y].learnt || 0) - (d.items[x].learnt || 0));
   const learnedN = keys.filter(k => d.items[k].stage >= Learn.LEARNED_FROM).length;
-  const itemsHtml = itemsCard(keys, {
+  // (built only when its fold opens: with a thousand items or more it is most of the page, and
+  // laying out each of its views to measure them froze the page for a moment as it opened)
+  const itemsHtml = () => itemsCard(keys, {
     id: 'st-items', title: 'Your items',
     count: `<b>${keys.length}</b> total<b>${learnedN}</b> learned`,
     views: [['newest', 'Newest', newest], ['weakest', 'Weakest', memOf.map(([k]) => k).reverse()]],
@@ -3630,69 +3961,120 @@ function pageStats() {
     paintRail();
     return;
   }
-  app.innerHTML = '<h1 class="page-title">Statistics</h1>' + withRail(`
-    <section class="card">
-      <div class="st-tiles">
-        <div class="st-streak${streak ? ' on' : ''}"><b data-count="${streak}">${streak}</b><span>day${streak === 1 ? '' : 's'} in a row</span></div>
-        <div><b data-count="${total.r}">${total.r}</b><span>reviews in 30 days</span></div>
-        <div><b ${total.r ? `data-count="${Math.round(100 * total.ok / total.r)}" data-suffix="%"` : ''}>${pc(total.ok, total.r)}</b><span>right first time</span></div>
-        <div><b data-count="${total.l}">${total.l}</b><span>lessons in 30 days</span></div>
-        <div><b>${mins(total.s)}</b><span>studied in 30 days</span></div>
+  // ---- the head: what the last 30 days came to (the reading share fills in with stReading)
+  const learned30 = items.filter(([, it]) => (it.kind || 'char') === 'char' && (it.learnt || 0) >= now - 30 * Learn.DAY).length;
+  const lede = learned30
+    ? `You learned <b>${num(learned30)} character${learned30 === 1 ? '' : 's'}</b> in the last 30 days<span id="st-lede-read"></span>.`
+    : `No new characters in the last 30 days<span id="st-lede-read"></span>.`;
+  // ---- the habit: the streak, your best run, and the calendar
+  const best = (() => {
+    let run = 0, top = 0, prev = null;
+    for (const k of Object.keys(d.days || {}).filter(k => d.days[k]).sort()) {
+      const t = new Date(k + 'T12:00').getTime();
+      run = prev != null && Math.round((t - prev) / Learn.DAY) === 1 ? run + 1 : 1;
+      top = Math.max(top, run); prev = t;
+    }
+    return top;
+  })();
+  const todayDone = !!(d.days || {})[dayKey(now)];
+  const habitNote = !streak ? 'Study today to start a new run.'
+    : `${best > streak ? `Your best is ${num(best)}. ` : streak > 1 ? 'Your best run yet. ' : ''}${todayDone ? 'Today is done.' : 'Study today to keep it going.'}`;
+  // ---- memory by type, against the retention you asked for
+  const target = cfg.retention;
+  const low = byKind.filter(x => x.R < target - 0.05);
+  const memRows = byKind.map(x => {
+    const r = Math.round(100 * x.R), bad = x.R < target - 0.05;
+    return `<tr><th scope="row">${x.name}</th><td class="num">${num(x.n)}</td><td class="num">${num(x.learned)}</td><td class="num">${pc(x.right, x.all)}</td>
+      <td><span class="st-rec${bad ? ' low' : ''}" title="The average chance you'd recall one now, by FSRS"><i style="--r:${Math.min(100, r)}%;--t:${Math.round(100 * target)}%"></i><b>${r}%</b></span></td></tr>`;
+  }).join('');
+  const predLine = pred.n >= PRED_MIN
+    ? `Expected ${pp(pred.predicted)} right, you got ${pp(pred.actual)}: ${Math.abs(pred.actual - pred.predicted) <= 0.05 ? 'well matched'
+      : pred.actual < pred.predicted ? 'it waits a little long for you' : 'it could wait longer'}.`
+    : `This builds up as you review: ${pred.n} of the first ${PRED_MIN} reviews so far.`;
+  const fold = (id, title, line, body) => `<details class="st-fold" id="${id}"><summary class="card"><span><b>${title}</b><span class="small muted">${line}</span></span>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>${body}</details>`;
+  app.innerHTML = `<div class="st-top"><div><h1 class="page-title">Statistics</h1><p class="st-lede" id="st-lede">${lede}</p></div>
+      <div class="st-period" role="group" aria-label="Period">${ST_PERIODS.map(([n, label]) =>
+        `<button type="button" data-days="${n}" aria-pressed="${n === stPeriod()}">${label}</button>`).join('')}</div></div>
+    <div class="st-board">
+      <div class="st-row lead">
+        <section class="card st-read" id="st-read" aria-busy="true"><h2 class="caps">How much you can read</h2><div class="st-wait"></div></section>
+        <div class="st-side">
+        <section class="card st-anim st-habit">
+          <div class="st-head"><h2 class="caps">Your habit</h2><span class="small muted">${calActive} day${calActive === 1 ? '' : 's'} in ${CAL_WEEKS} weeks</span></div>
+          <div class="st-streak-big${streak ? ' on' : ''}"><img src="img/flame.svg" alt="">
+            <div><b data-count="${streak}">${num(streak)}</b> day${streak === 1 ? '' : 's'} in a row<span class="small muted">${habitNote}</span></div></div>
+          ${calHtml}
+        </section>
+        <div class="st-kpis" id="st-kpis" aria-live="polite">${stKpis(d, stPeriod())}</div>
+        </div>
       </div>
-    </section>
-    <section class="card st-read" id="st-read" aria-busy="true"><h2 class="caps">How much you can read</h2><div class="st-wait"></div></section>
-    <section class="card st-grow" id="st-grow" aria-busy="true"><h2 class="caps">Characters you know</h2><div class="st-wait"></div></section>
-    <section class="card st-anim">
-      <div class="st-head"><h2 class="caps">Your study calendar</h2><span class="small muted">${calActive} day${calActive === 1 ? '' : 's'} in ${CAL_WEEKS} weeks</span></div>
-      ${calHtml}
-    </section>
-    ${itemsHtml}
-    <section class="card">
-      <h2 class="caps">The last 30 days</h2>
-      <div class="st-days">${log.map((x, i) => `<div title="${esc(days[i])}: ${x.r} reviews (${pc(x.ok, x.r)} right), ${x.l} lessons">
-        <i class="r" style="height:${Math.round(100 * x.r / maxR)}%"></i><i class="l" style="height:${Math.round(100 * x.l / maxR)}%"></i></div>`).join('')}</div>
-      <p class="small muted"><span class="st-key r"></span> reviews <span class="st-key l"></span> lessons · today on the right</p>
-    </section>
-    <section class="card">
-      <h2 class="caps">By type</h2>
-      ${byKind.length ? `<table><thead><tr><th></th><th>In reviews</th><th>Learned</th><th>Right lately</th>
-        <th title="The average chance you'd recall one now, by FSRS">Would recall now</th></tr></thead><tbody>
-        ${byKind.map(x => `<tr><td><b>${x.name}</b></td><td class="num">${x.n}</td><td class="num">${x.learned}</td>
-          <td class="num">${pc(x.right, x.all)}</td><td class="num ${x.R < cfg.retention - 0.05 ? 'st-low' : ''}">${Math.round(100 * x.R)}%</td></tr>`).join('')}
-      </tbody></table>
-      <p class="small muted">You asked for ${Math.round(cfg.retention * 100)}% retention (Settings). Reviews come when
-        an item's chance of recall falls there, so "would recall now" sits a little above it when you are up to date,
-        and below it when reviews have piled up.</p>` : '<p class="empty">Nothing reviewed yet.</p>'}
-    </section>
-    <section class="card">
-      <h2 class="caps">How well FSRS predicts you</h2>
-      ${pred.n >= PRED_MIN ? `<table><thead><tr><th>FSRS gave it</th><th>Reviews</th><th>Expected right</th><th>You got right</th></tr></thead><tbody>
-        ${pred.groups.map(x => `<tr><td>${x.to >= 1 ? pp(x.from) + ' or more' : pp(x.from) + '–' + pp(x.to)}</td><td class="num">${x.n}</td>
-          <td class="num">${pp(x.predicted)}</td><td class="num ${x.n >= 20 && x.actual < x.predicted - 0.1 ? 'st-low' : ''}">${pp(x.actual)}</td></tr>`).join('')}
-        <tr><td><b>All</b></td><td class="num"><b>${pred.n}</b></td><td class="num"><b>${pp(pred.predicted)}</b></td><td class="num"><b>${pp(pred.actual)}</b></td></tr>
-      </tbody></table>
-      <p class="small muted">Each review, FSRS says how likely you are to recall the item. When it knows you well, the
-        two columns agree. Far fewer right than expected means it waits too long for you (a higher retention in Settings
-        brings reviews sooner); far more, that it could wait longer. Anything but a wrong answer counts as right.</p>`
-        : `<p class="empty">This builds up as you review: ${pred.n} of the first ${PRED_MIN} reviews logged so far.</p>`}
-      <p class="row"><button class="btn quiet" id="st-revlog">Download the review log</button></p>
-      <p class="small muted">A CSV for the <a href="https://github.com/open-spaced-repetition/fsrs-optimizer" target="_blank" rel="noopener">FSRS
-        optimizer</a>, which fits FSRS's weights to your own reviews (worth it after a thousand or so). Each item is in it from its
-        lesson on; characters marked Known without a lesson are not.</p>
-    </section>
-    <section class="card">
-      <h2 class="caps">The next two weeks</h2>
-      <div class="lx-fc">${fc.map((n, i) => `<div><span>${fcDay(i)}</span>
-        <i style="width:${Math.round(100 * n / maxF)}%"></i><b>${n ? '+' + n : ''}</b></div>`).join('')}</div>
-      ${limitNote(lf, Store.cfg(), fcDay(fc.length - 1))}
-    </section>
-    ${hardest.length ? `<section class="card">
-      <h2 class="caps">Hardest for you</h2>
-      <div class="lx-chips">${hardest.map(([k, it, r]) => `<a class="lx-chip" href="${itemHref(k)}">
-        <span class="han">${itemHtml(k)}</span><span>${esc(primary(it))} <small class="muted">${Math.round(100 * r)}% right</small></span></a>`).join('')}</div>
-    </section>` : ''}`, true);
+      <div class="st-row wide">
+        <section class="card st-grow" id="st-grow" aria-busy="true"><h2 class="caps">Characters you know</h2><div class="st-wait"></div></section>
+        <section class="card st-fc">
+          <div class="st-head"><h2 class="caps">Coming up</h2><span class="small muted">10 days</span></div>
+          <div class="lx-fc">${fc.map((n, i) => `<div><span>${fcDay(i)}</span>
+            <i style="width:${Math.round(100 * n / maxF)}%"></i><b>${n ? '+' + n : ''}</b></div>`).join('')}</div>
+          ${limitNote(lf, Store.cfg(), fcDay(fc.length - 1))}
+        </section>
+      </div>
+      <div class="st-row">
+        <section class="card st-mem">
+          <div class="st-head"><h2 class="caps">Your memory</h2><span class="small muted">Target: ${Math.round(100 * target)}% recall</span></div>
+          ${byKind.length ? `<div class="st-table"><table><thead><tr><th scope="col">Type</th><th scope="col" class="num">In reviews</th><th scope="col" class="num">Learned</th>
+            <th scope="col" class="num">Right lately</th><th scope="col">Would recall now</th></tr></thead><tbody>${memRows}</tbody></table></div>
+          <p class="small muted">${low.length ? `${low.map(x => x.name).join(' and ')} ${low.length === 1 ? 'is' : 'are'} below your ${Math.round(100 * target)}% target:
+            ${low.length === 1 ? 'it has' : 'they have'} reviews waiting, and catching up brings ${low.length === 1 ? 'it' : 'them'} back.`
+            : `Reviews come when an item's chance of recall falls to your target (<a href="#/settings">Settings</a>), so "would recall now" sits a little above it while you are up to date.`}</p>`
+            : '<p class="empty">Nothing reviewed yet.</p>'}
+        </section>
+        ${hardest.length ? `<section class="card st-hard">
+          <div class="st-head"><h2 class="caps">Hardest for you</h2><a class="small" href="#/weak">Practise them</a></div>
+          <div class="lx-chips">${hardest.map(([k, it, r]) => `<a class="lx-chip" href="${itemHref(k)}">
+            <span class="han">${itemHtml(k)}</span><span>${esc(primary(it))} <small class="muted">${Math.round(100 * r)}% right</small></span></a>`).join('')}</div>
+        </section>` : ''}
+      </div>
+      ${fold('st-allitems', 'All your items', `${num(keys.length)} in reviews, ${num(learnedN)} learned · newest or weakest first`, '')}
+      ${fold('st-fsrs', 'How well FSRS predicts you', predLine, `<section class="card">
+        ${pred.n >= PRED_MIN ? `<div class="st-table"><table><thead><tr><th scope="col">FSRS gave it</th><th scope="col" class="num">Reviews</th><th scope="col" class="num">Expected right</th><th scope="col" class="num">You got right</th></tr></thead><tbody>
+          ${pred.groups.map(x => `<tr><td>${x.to >= 1 ? pp(x.from) + ' or more' : pp(x.from) + '–' + pp(x.to)}</td><td class="num">${x.n}</td>
+            <td class="num">${pp(x.predicted)}</td><td class="num ${x.n >= 20 && x.actual < x.predicted - 0.1 ? 'st-low' : ''}">${pp(x.actual)}</td></tr>`).join('')}
+          <tr><td><b>All</b></td><td class="num"><b>${pred.n}</b></td><td class="num"><b>${pp(pred.predicted)}</b></td><td class="num"><b>${pp(pred.actual)}</b></td></tr>
+        </tbody></table></div>
+        <p class="small muted">Each review, FSRS says how likely you are to recall the item. When it knows you well, the
+          two columns agree. Far fewer right than expected means it waits too long for you (a higher retention in Settings
+          brings reviews sooner); far more, that it could wait longer. Anything but a wrong answer counts as right.</p>`
+          : ''}
+        <p class="row"><button class="btn quiet" id="st-revlog">Download the review log</button></p>
+        <p class="small muted">A CSV for the <a href="https://github.com/open-spaced-repetition/fsrs-optimizer" target="_blank" rel="noopener">FSRS
+          optimizer</a>, which fits FSRS's weights to your own reviews (worth it after a thousand or so). Each item is in it from its
+          lesson on; characters marked Known without a lesson are not.</p>
+      </section>`)}
+    </div>`;
+  app.querySelector('.st-period').addEventListener('click', e => {
+    const b = e.target.closest('[data-days]');
+    if (!b) return;
+    const n = +b.dataset.days;
+    try { localStorage.setItem(ST_PERIOD_KEY, String(n)); } catch (err) { /* (private mode: this visit only) */ }
+    _stPeriod = n;
+    app.querySelectorAll('.st-period [data-days]').forEach(x => x.setAttribute('aria-pressed', String(+x.dataset.days === n)));
+    const box = document.getElementById('st-kpis');
+    box.innerHTML = stKpis(Store.load(), n);
+    stCountUp(box);
+  });
   stDraw();
-  wireItemsCard(document.getElementById('st-items'));
+  // All your items: built the first time it opens (a click on its summary is before it opens, so
+  // it is there for the first frame; toggle catches any other way it opens, such as find in page)
+  const allItems = document.getElementById('st-allitems');
+  const buildItems = () => {
+    if (allItems.querySelector('#st-items')) return;
+    allItems.insertAdjacentHTML('beforeend', itemsHtml());
+    const card = document.getElementById('st-items');
+    stWire(card);
+    wireItemsCard(card);
+  };
+  allItems.querySelector('summary').addEventListener('click', buildItems);
+  allItems.addEventListener('toggle', () => { if (allItems.open) buildItems(); });
   stReading(d);
   document.getElementById('st-revlog').addEventListener('click', () => {
     const blob = new Blob([Learn.reviewLogCsv(Store.load().items).csv], { type: 'text/csv;charset=utf-8' });
@@ -3710,7 +4092,7 @@ function pageStats() {
 function stDraw() {
   const reduced = Motion.reduced();
   // count up
-  app.querySelectorAll('.st-tiles b[data-count]').forEach(b => {
+  app.querySelectorAll('.st-kpis b[data-count], .st-streak-big b[data-count]').forEach(b => {
     const to = +b.dataset.count, suf = b.dataset.suffix || '';
     if (reduced || !to) return;
     const t0 = performance.now(), dur = 900 + Math.min(600, to * 8);
@@ -3792,6 +4174,8 @@ async function stReading(d) {
   else {
     const ranked = Object.keys(F);                     // most common first
     const cover = [...known].reduce((s, c) => s + (F[c] || 0), 0);
+    const ledeRead = document.getElementById('st-lede-read');
+    if (ledeRead) ledeRead.innerHTML = `, and can now read <b>${pp1(cover)}</b> of everyday Chinese`;
     const unknown = ranked.filter(c => !known.has(c));
     const need = goal => {
       let s = cover, n = 0;
@@ -3802,7 +4186,7 @@ async function stReading(d) {
     const next = unknown.slice(0, 10);
     const rankOf = new Map(ranked.map((c, i) => [c, i + 1]));
     const R = 54, C = 2 * Math.PI * R;
-    const tick = g => { const a = 2 * Math.PI * g / 100 - Math.PI / 2; return [60 + 61 * Math.cos(a), 60 + 61 * Math.sin(a), 60 + 47 * Math.cos(a), 60 + 47 * Math.sin(a)]; };
+    const at = g => { const a = 2 * Math.PI * g / 100 - Math.PI / 2; return [60 + R * Math.cos(a), 60 + R * Math.sin(a)]; };   // (a goal's spot on the ring)
     const han = [...ST_PASSAGE].filter(c => /\p{Script=Han}/u.test(c));
     const canRead = han.filter(c => known.has(c)).length;
     read.removeAttribute('aria-busy');
@@ -3812,7 +4196,7 @@ async function stReading(d) {
         <div class="st-ring" role="img" aria-label="Your characters make up ${pp1(cover)} of everyday Chinese text">
           <svg viewBox="0 0 120 120"><circle class="st-ring-bg" cx="60" cy="60" r="${R}"/>
             <circle class="st-ring-fg" cx="60" cy="60" r="${R}" style="--c:${C.toFixed(1)};--to:${(C * (1 - cover / 100)).toFixed(1)}"/>
-            ${GOALS.map(g => { const [x1, y1, x2, y2] = tick(g); return `<line class="st-ring-t${cover >= g ? ' done' : ''}" x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}"/>`; }).join('')}
+            ${GOALS.filter(g => cover < g).map(g => { const [x, y] = at(g); return `<circle class="st-ring-t" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="2.4"/>`; }).join('')}
           </svg>
           <div class="st-ring-n"><b data-count="${Math.round(cover)}" data-suffix="%">${pp1(cover)}</b><span>of everyday text</span></div>
         </div>
