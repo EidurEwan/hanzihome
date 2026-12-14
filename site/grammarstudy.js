@@ -7,34 +7,22 @@
  * Practice only uses what you have learned (Learn.knownChars): a sentence with any other
  * character is left out, and so is a gap's option. The explanations show their examples anyway.
  *
- * A round runs from recognising the pattern to making sentences with it, as pattern practice
- * does in a classroom (mechanical, then meaningful): fill a gap, spot the right sentence, put
- * the words in order, then, for the points that have them, the drills —
- *   sub     Swap a word: the model sentence again with the cue word in place of one of its own
- *   add     Add a word: the model again with the cue (a time, a place) where it belongs
- *   change  Change it: make it negative, a question, turn it round
- *   say     Say it: the English, in Chinese, with only the pattern to go on
- * A drill is answered with word tiles, a few of them wrong (很 among a 比 sentence's), or by
- * typing the sentence in characters or pinyin (checked without tones).
+ * Practice is a lesson in three stages, the same on a point's page and in the daily lesson
+ * (grLesson): Grammar, the explanation; Multiple choice, the word that fits a gap; and
+ * Sentences, an English sentence typed in Chinese, in characters or pinyin (checked without
+ * tones).
  *
  *   #/grammar            the points
- *   #/grammar/ID         one point, with its pattern, why, examples and the common mistake
- *   #/grammar/ID/practice   a round of exercises
- *   #/grammar/daily      the daily lesson: one point: the grammar, multiple choice, then making sentences
- *                        (one new point a day, then the one left longest)
+ *   #/grammar/ID         one point: its lesson, from the explanation
+ *   #/grammar/ID/practice   the same, straight to the questions
+ *   #/grammar/daily      the daily lesson: today's point (one new a day, then the one left
+ *                        longest)
  *
  * Content: data/gpoints.js, from build/grammar/points.json (build/grammar/build.js).
  * site/grammar.js is another thing: it finds patterns in a sentence for the translator. */
 
-const GR_ROUND = 6;                 // exercises in a round
-const GR_DRILLS = 3;                // of them drills, when a point has them
-/* the order a round goes in: recognising the pattern, then making sentences with it */
-const GR_STAGES = ['gap', 'spot', 'order', 'sub', 'add', 'change', 'say'];
-const grByStage = round => round.sort((a, b) => GR_STAGES.indexOf(a.stage) - GR_STAGES.indexOf(b.stage));
-
 const grHan = s => [...s].filter(isHan);
 const grZh = x => x.full[0].split('|').join('');
-const grTotal = p => p.gap.length + p.order.length + p.spot.length + p.drill.length;
 const grJoin = s => s.split('|').join('');
 /* the exercises you can do: every character in them learned. A gap keeps the wrong options
    you know, and needs one at least. */
@@ -45,42 +33,11 @@ function grReady(p) {
     ...p.gap.filter(x => can(grZh(x))).map(x => ({ kind: 'gap', stage: 'gap', point: p, ...x, wrong: x.wrong.filter(can) })).filter(x => x.wrong.length),
     ...p.order.filter(x => can(grZh(x))).map(x => ({ kind: 'order', stage: 'order', point: p, ...x })),
     ...p.spot.filter(x => can(x.right) && can(x.wrong)).map(x => ({ kind: 'spot', stage: 'spot', point: p, ...x })),
-    // (a drill's wrong tiles: only the ones you know)
-    ...p.drill.filter(d => can(grJoin(d.ok[0][0])) && (!d.from || can(grJoin(d.from[0]))))
-      .map(d => grDrillItem({ ...d, extra: d.extra.filter(can) }, p)),
+    ...p.drill.filter(d => can(grJoin(d.ok[0][0])) && (!d.from || can(grJoin(d.from[0])))).map(d => ({ stage: d.k, point: p, full: d.full })),
   ];
 }
 
-/* ---- the drills: making a sentence with the pattern ---- */
-
-const GR_DRILL = { sub: 'Swap a word', add: 'Add a word', change: 'Change it', say: 'Say it in Chinese' };
-/* how you answer a drill: word tiles or typing (this device only) */
-const GR_INPUT = 'hanzihome.drillInput';
-const grTyping = () => { try { return localStorage.getItem(GR_INPUT) === 'type'; } catch (e) { return !!grTyping.fallback; } };
-function grSetTyping(on) {
-  try { localStorage.setItem(GR_INPUT, on ? 'type' : 'tiles'); } catch (e) { /* private mode: for this page only */ }
-  grTyping.fallback = on;
-}
-
-/* what a drill asks, above the tiles or the box you type in: the model sentence with its
-   pinyin, and what to do with it */
-function grDrillAsk(d, p) {
-  const word = `<span class="grd-cue han">${zhOne(d.cue)}</span>${d.cuePin ? ` <span class="grd-cue-pin">${esc(d.cuePin)}</span>` : ''}${d.cueEn ? ` <span class="grd-cue-en">${esc(d.cueEn)}</span>` : ''}`;
-  const what = {
-    sub: `Say it again with ${word} in it.`,
-    add: `Add ${word} where it belongs.`,
-    change: `${esc(d.cue)}${/[.?!]$/.test(d.cue) ? '' : '.'}`,
-    say: `<span class="grd-say">${esc(d.en)}</span>`,
-  }[d.k];
-  const typing = grTyping();
-  return `<div class="grd-ask">
-    <div class="grd-top"><span class="grd-kind ${d.k}">${GR_DRILL[d.k]}</span>
-      ${d.typed ? '' : `<button type="button" class="grd-mode" data-grd-mode="${typing ? 'tiles' : 'type'}">${typing ? 'Use word tiles' : 'Type it instead'}</button>`}</div>
-    ${d.from ? `<div class="grd-model">${exampleHtml([d.from[0], d.from[1], ''], '')}</div>` : ''}
-    <p class="grd-what">${what}</p>
-    ${d.k === 'say' ? `<p class="grd-frame small muted">Pattern: <span class="han">${esc(p.pattern)}</span></p>` : ''}
-  </div>`;
-}
+/* ---- typing a sentence ---- */
 
 /* a typed answer: characters, or pinyin with or without tones; punctuation and spaces don't count */
 function grCheckTyped(d, typed) {
@@ -93,7 +50,8 @@ function grCheckTyped(d, typed) {
 function grDrawTyped(x, head, answered) {
   const d = x.drill;
   app.innerHTML = `${head}<section class="card gr-ex">
-    ${grDrillAsk(d, x.point)}
+    <p class="grd-what"><span class="grd-say">${esc(x.en)}</span></p>
+    <p class="grd-frame small muted">Pattern: <span class="han">${esc(x.point.pattern)}</span></p>
     <form class="grd-type" id="grd-form" autocomplete="off">
       <input id="grd-input" class="han" type="text" lang="zh" enterkeyhint="done" spellcheck="false" autocorrect="off" autocapitalize="off"
         placeholder="Characters or pinyin" aria-label="Your sentence, in characters or pinyin">
@@ -129,38 +87,9 @@ function grDrawTyped(x, head, answered) {
   input.focus({ preventScroll: true });
 }
 
-/* a drill as one of grRun's exercises: tiles (an order with wrong words among them) or typing,
-   whichever is chosen when it is drawn */
-function grDrillItem(d, p) {
-  return {
-    get kind() { return grTyping() ? 'custom' : 'order'; },
-    stage: d.k, drill: d, point: p,
-    en: d.en, a: d.ok[0][0], alt: d.ok.slice(1).map(o => o[0]), full: d.full,
-    extra: d.extra, pins: d.pins,
-    get ask() { return grDrillAsk(d, p); },
-    draw(head, answered) { grDrawTyped(this, head, answered); },
-  };
-}
-/* switching between tiles and typing redraws the drill you are on */
-if (typeof document !== 'undefined') document.addEventListener('click', e => {
-  const b = e.target.closest && e.target.closest('[data-grd-mode]');
-  if (!b) return;
-  grSetTyping(b.dataset.grdMode === 'type');
-  if (grRun.again) grRun.again();
-});
 /* the word to highlight in an example */
 const grMarked = (p, ex) => p.mark.find(m => ex[0].includes(m)) || p.mark[0];
 
-/* a round: some of what you can do, picked anew each time, from recognising the pattern to
-   making sentences with it. A point with drills gives them half the round, or more when
-   there is less of the rest. */
-function grRound(p) {
-  const all = shuffle(grReady(p)), drills = all.filter(x => x.drill), rest = all.filter(x => !x.drill);
-  const pick = drills.slice(0, Math.max(GR_DRILLS, GR_ROUND - rest.length));
-  pick.push(...rest.slice(0, GR_ROUND - pick.length));
-  return grByStage(pick);
-}
-const GR_NOT_YET = 'Practice opens once you have learned the characters in its sentences.';
 
 /* a point in the list: only what is its own (read, practised, ready), not what every
    point would say */
@@ -211,7 +140,7 @@ function grList() {
   app.innerHTML = `<h1 class="page-title">Grammar</h1>
     <p class="lede">Short explanations, and practice at building sentences. Never scheduled, never counted.</p>
     ${next ? heroCard({ kind: 'grammar', eyebrow: `${next.eyebrow} · point ${pts.indexOf(next.p) + 1}`, chips: grChips(next.p, pts.indexOf(next.p) + 1),
-      title: `<span class="han">${esc(next.p.title)}</span>`, sub: `<span class="han">${esc(next.p.pattern)}</span> · ${next.go === 'Read' ? 'a short read, then practice' : 'a round of practice'}`,
+      title: `<span class="han">${esc(next.p.title)}</span>`, sub: `<span class="han">${esc(next.p.pattern)}</span> · ${next.go === 'Read' ? 'a short read, then practice' : 'multiple choice, then five sentences'}`,
       go: next.go, href: next.href || `#/grammar/${next.p.id}` }) : ''}
     <div class="pt-grid three">
       ${ptTile('Read', `<b class="pt-big">${nRead} <small>of ${pts.length}</small></b>${ptBar(nRead / pts.length, 'grammar')}`)}
@@ -268,23 +197,6 @@ function grWireSay(root = app) {
   }));
 }
 
-/* the explanation: its pattern, why, examples and the common mistake */
-function grExplain(p) {
-  return `<section class="card">
-      <h1 class="han">${esc(p.title)}</h1>
-      ${grFormula(p.pattern)}
-      <p>${esc(p.why)}</p>
-    </section>
-    <h2 class="sec-h">Examples</h2>
-    <div class="decomp-box pad">${p.ex.map(ex => `<div class="example gr-example"><div>${exampleHtml(ex, grMarked(p, ex))}</div>${grSayBtn(ex)}</div>`).join('')}</div>
-    <h2 class="sec-h">The common mistake</h2>
-    <div class="decomp-box pad gr-mistake">
-      <p class="gr-wrong han"><span aria-hidden="true">✗</span> <span class="sr-only">Wrong:</span> ${zh(p.mistake[0])}</p>
-      <p class="gr-right han"><span aria-hidden="true">✓</span> <span class="sr-only">Right:</span> ${zh(p.mistake[1])}</p>
-      <p class="muted">${esc(p.mistake[2])}</p>
-    </div>`;
-}
-
 /* what practice on a point is waiting for: the fewest characters that would open a
    sentence, and how many sentences there are. {chars: [...], opens: n} or null */
 function grLocked(p) {
@@ -302,53 +214,28 @@ function grLocked(p) {
   return { chars, opens };
 }
 
-function grPoint(p) {
-  const i = HZ.gpoints.indexOf(p), prev = HZ.gpoints[i - 1], next = HZ.gpoints[i + 1];
+/* a point's own page: its lesson, with the ones before and after it */
+function grPoint(p, start) {
   grMarkRead(p);
-  const ready = grReady(p).length, lock = ready ? null : grLocked(p);
-  const charLinks = cs => cs.map(c => `<a class="gr-need-c han" href="#/character/${encodeURIComponent(c)}">${esc(c)}</a>`).join('');
-  app.innerHTML = `<p class="crumb"><a href="#/grammar">Grammar</a> / <span class="han">${esc(p.title)}</span></p>
-    ${grExplain(p)}
-    ${ready ? `<p class="gr-actions"><a class="btn" href="#/grammar/${p.id}/practice">Practise</a>
-        <span class="small muted gr-ready">${ready} of ${grTotal(p)} sentences ready</span></p>`
-      : lock ? `<div class="gr-need"><span class="gr-need-lock" aria-hidden="true">🔒</span>
-        <p><b>Practice is waiting on ${lock.chars.length === 1 ? 'one character' : `${lock.chars.length} characters`}</b>
-        <span class="small muted">Learn ${lock.chars.length === 1 ? 'it' : 'them'} in lessons, or mark ${lock.chars.length === 1 ? 'it' : 'them'} Known, to open ${lock.opens === 1 ? 'the first practice sentence' : `${lock.opens} practice sentences`}.</span></p>
-        <div class="gr-need-cs">${charLinks(lock.chars)}</div></div>`
-      : `<p class="muted small">${GR_NOT_YET}</p>`}
+  grLesson(p, { start });
+}
+/* under its explanation: what the questions are waiting for, if you can't read any yet, and
+   the points either side */
+function grPointFoot(p, ready) {
+  const i = HZ.gpoints.indexOf(p), prev = HZ.gpoints[i - 1], next = HZ.gpoints[i + 1], lock = ready ? null : grLocked(p);
+  const it = lock && lock.chars.length === 1 ? 'it' : 'them';
+  return `${lock ? `<div class="gr-need"><span class="gr-need-lock" aria-hidden="true">🔒</span>
+        <p><b>The questions are waiting on ${it === 'it' ? 'one character' : `${lock.chars.length} characters`}</b>
+        <span class="small muted">Learn ${it} in lessons, or mark ${it} Known, to open ${lock.opens === 1 ? 'the first practice sentence' : `${lock.opens} practice sentences`}.</span></p>
+        <div class="gr-need-cs">${lock.chars.map(c => `<a class="gr-need-c han" href="#/character/${encodeURIComponent(c)}">${esc(c)}</a>`).join('')}</div></div>`
+      : ready ? '' : '<p class="muted small">The questions open once you have learned the characters in its sentences.</p>'}
     <nav class="gr-pager" aria-label="Grammar points">
       ${prev ? `<a class="gr-page prev" href="#/grammar/${prev.id}"><small>← Previous</small><b class="han">${esc(prev.title)}</b></a>` : '<span></span>'}
       ${next ? `<a class="gr-page next" href="#/grammar/${next.id}"><small>Next →</small><b class="han">${esc(next.title)}</b></a>` : ''}
     </nav>`;
-  grWireSay();
 }
 
-/* a round on one point */
-function grPractice(p) {
-  const round = grRound(p);
-  if (!round.length) return grPoint(p);
-  const crumb = `<a href="#/grammar">Grammar</a> / <a class="han" href="#/grammar/${p.id}">${esc(p.title)}</a>`;
-  grRun(round, crumb, (right, missed) => {
-    const d = Store.load(), was = { runs: 0, best: 0, ...d.grammar[p.id] };
-    const better = !was.of || right / round.length >= was.best / was.of;
-    d.grammar[p.id] = { ...was, runs: was.runs + 1, best: better ? right : was.best, of: better ? round.length : was.of, last: Date.now() };
-    Store.save();
-    app.innerHTML = `<p class="crumb">${crumb}</p>
-      <section class="card gr-done"><h1>${right} of ${round.length}</h1>
-        <p class="muted">${right === round.length ? 'All of them right.' : 'Go again whenever you like, or look over the explanation.'}</p>
-        ${grMissesHtml(missed)}
-        <p class="gr-actions"><button type="button" class="btn${missed.length ? ' quiet' : ''}" id="gr-again">Practise again</button>
-          <a class="btn quiet" href="#/grammar/${p.id}">The explanation</a>
-          <a class="btn quiet" href="#/grammar">All grammar</a></p></section>`;
-    document.getElementById('gr-again').addEventListener('click', () => grPractice(p));
-    const just = document.getElementById('gr-misses');
-    if (just) just.addEventListener('click', () => grRetry(missed, crumb,
-      `<a class="btn" href="#/grammar/${p.id}/practice">A new round</a> <a class="btn quiet" href="#/grammar/${p.id}">The explanation</a>`));
-    window.scrollTo(0, 0);
-  });
-}
-
-/* ---- the daily lesson: one point, as the character lessons go ----
+/* ---- a lesson on one point, as the character lessons go ----
    Grammar (the pattern, why, examples, the common mistake), Multiple choice (the word that
    fits the gap), Sentences (an English sentence, typed in Chinese with the pattern). What you
    miss in a step comes round once more at its end; the score is what was right first time. */
@@ -356,7 +243,7 @@ const GR_CHOOSE = 4, GR_WRITE = 5;
 
 /* a sentence to type in Chinese from its English. ok: the right answers, [words, pinyin] */
 function grWriteItem(p, full, ok = [full]) {
-  const d = { k: 'say', typed: true, en: full[2], ok };
+  const d = { en: full[2], ok };
   return { kind: 'custom', stage: 'say', point: p, drill: d, en: d.en, full,
     draw(head, answered) { grDrawTyped(this, head, answered); } };
 }
@@ -423,11 +310,15 @@ function grDaily() {
           <a class="btn quiet" href="#/grammar">Read the grammar</a></p></section>`;
     return;
   }
-  grLesson(pick.p, pick.fresh);
+  grLesson(pick.p, { daily: true, fresh: pick.fresh });
 }
 
-function grLesson(p, fresh) {
-  const sets = grLessonSets(p), crumb = '<a href="#/practice">Practice</a> / Daily grammar';
+/* daily: as today's lesson (fresh: a point not read before); else from the point's own page.
+   start: the step to open at, 1 for straight to the questions */
+function grLesson(p, { daily = false, fresh = false, start = 0 } = {}) {
+  const ready = grReady(p).length, sets = ready ? grLessonSets(p) : { choose: [], write: [] };
+  const crumb = daily ? '<a href="#/practice">Practice</a> / Daily grammar'
+    : `<a href="#/grammar">Grammar</a> / <span class="han">${esc(p.title)}</span>`;
   const steps = [{ name: 'Grammar' }, { name: 'Multiple choice', round: sets.choose }, { name: 'Sentences', round: sets.write }]
     .filter(s => !s.round || s.round.length);
   const missedAll = new Set();
@@ -441,6 +332,7 @@ function grLesson(p, fresh) {
 
   /* past the explanation: it is read, and this is today's point until it is finished */
   const begun = () => {
+    if (!daily) return;
     grMarkRead(p);
     const d = Store.load();
     d.grammar._daily = { ...d.grammar._daily, cur: p.id, curDay: today(), ...(fresh ? { newDay: today() } : {}) };
@@ -450,7 +342,7 @@ function grLesson(p, fresh) {
   const learn = () => {
     const next = steps[1];
     app.innerHTML = `<p class="crumb">${crumb}</p>
-      ${card(0, `<div class="grl-title han">${esc(p.title)}</div>${grFormula(p.pattern)}`, fresh ? 'New today' : 'Again')}
+      ${card(0, `<div class="grl-title han" role="heading" aria-level="1">${esc(p.title)}</div>${grFormula(p.pattern)}`, !daily ? `Point ${HZ.gpoints.indexOf(p) + 1} of ${HZ.gpoints.length}` : fresh ? 'New today' : 'Again')}
       <div class="lx-body"><div class="lx-main lt-tiles">
         ${lxTile('How it works', `<p>${esc(p.why)}</p>`, 'wide')}
         ${lxTile('Examples', p.ex.map(ex => `<div class="example gr-example"><div>${exampleHtml(ex, grMarked(p, ex))}</div>${grSayBtn(ex)}</div>`).join(''), 'span2')}
@@ -458,14 +350,16 @@ function grLesson(p, fresh) {
           <p class="gr-wrong han"><span aria-hidden="true">✗</span> <span class="sr-only">Wrong:</span> ${zh(p.mistake[0])}</p>
           <p class="gr-right han"><span aria-hidden="true">✓</span> <span class="sr-only">Right:</span> ${zh(p.mistake[1])}</p>
           <p class="muted">${esc(p.mistake[2])}</p></div>`)}
-        <p class="gr-actions lt-after"><button type="button" class="btn" id="gr-start">${next.name} ›</button></p>
-      </div></div>`;
+        ${next ? `<p class="gr-actions lt-after"><button type="button" class="btn" id="gr-start">${next.name} ›</button></p>` : ''}
+      </div></div>
+      ${daily ? '' : grPointFoot(p, ready)}`;
     grWireSay();
     wireSteps(0);
     window.scrollTo(0, 0);
-    const start = document.getElementById('gr-start');
-    start.addEventListener('click', () => go(1));
-    start.focus({ preventScroll: true });
+    const on = document.getElementById('gr-start');
+    if (!on) return;
+    on.addEventListener('click', () => go(1));
+    if (daily) on.focus({ preventScroll: true });
   };
 
   /* a step of questions: the question on the card, its answers under it */
@@ -500,29 +394,31 @@ function grLesson(p, fresh) {
     const missed = [...missedAll];
     const d = Store.load(), was = { runs: 0, best: 0, ...d.grammar[p.id] }, better = !was.of || right / of >= was.best / was.of;
     d.grammar[p.id] = { ...was, runs: was.runs + 1, best: better ? right : was.best, of: better ? of : was.of, last: Date.now() };
-    d.grammar._daily = { ...d.grammar._daily, day: today(), cur: null };
+    if (daily) d.grammar._daily = { ...d.grammar._daily, day: today(), cur: null };
     Store.save();
+    const back = daily ? ['#/practice', 'Back to Practice'] : ['#/grammar', 'All grammar'];
     app.innerHTML = `<p class="crumb">${crumb}</p>
       <section class="card gr-done"><h1>${right} of ${of}</h1>
         <p class="muted">right first time on <span class="han">${esc(p.title)}</span></p>
         <div class="grl-scores">${scored.map(s => `<span>${s.name} <b>${s.score[0]} / ${s.score[1]}</b></span>`).join('')}</div>
         ${grMissesHtml(missed)}
-        <p class="gr-actions"><a class="btn${missed.length ? ' quiet' : ''}" href="#/practice">Back to Practice</a>
-          <button type="button" class="btn quiet" id="gr-again">Another lesson</button>
-          <a class="btn quiet" href="#/grammar/${p.id}">The explanation</a></p></section>`;
-    document.getElementById('gr-again').addEventListener('click', grDaily);
+        <p class="gr-actions"><a class="btn${missed.length ? ' quiet' : ''}" href="${back[0]}">${back[1]}</a>
+          <button type="button" class="btn quiet" id="gr-again">${daily ? 'Another lesson' : 'Practise again'}</button>
+          <button type="button" class="btn quiet" id="gr-explain">The explanation</button></p></section>`;
+    document.getElementById('gr-again').addEventListener('click', () => daily ? grDaily() : grPoint(p, 1));
+    // (a button: the page's address may be the point's already)
+    document.getElementById('gr-explain').addEventListener('click', () => grPoint(p));
     const just = document.getElementById('gr-misses');
-    if (just) just.addEventListener('click', () => grRetry(missed, crumb, '<a class="btn" href="#/practice">Back to Practice</a>'));
+    if (just) just.addEventListener('click', () => grRetry(missed, crumb, `<a class="btn" href="${back[0]}">${back[1]}</a>`));
     window.scrollTo(0, 0);
   };
 
-  learn();
+  go(steps[start] ? start : 0);
 }
 
 /* a round: for each exercise the English, its own part, and what happens once it is answered.
    crumb: the trail above it; finish(number right, the ones missed) draws what comes after.
-   Besides the kinds above (choose, spot, gap, order), the drills use: an order with x.extra,
-   wrong words among the tiles, and x.ask, what to do, above the line; and 'custom', which
+   Besides the kinds above (choose, spot, gap, order) there is 'custom', which
    x.draw(head, answered) draws itself (typing the answer).
    opts: top(x) is drawn above the exercise, drawn() is called once it is, last names the
    last button.
@@ -652,15 +548,12 @@ function grRun(round, crumb, finish, opts = {}) {
       const noEnd = s => { const w = s.split('|'); return isWord(w[w.length - 1]) ? w : w.slice(0, -1); };
       const end = isWord(parts[parts.length - 1]) ? '' : parts[parts.length - 1];
       const tiles = noEnd(x.a).map((w, i) => ({ w, pin: pins[i], i }));
-      // (wrong words among them: the line is checked once it has any)
-      const extra = x.extra || [];
-      tiles.push(...extra.map((w, k) => ({ w, pin: x.pins[w] || '', i: tiles.length + k })));
       const answers = [x.a, ...x.alt].map(s => noEnd(s).join('|'));
       let pool;
       do { pool = shuffle(tiles.slice()); } while (answers.includes(pool.map(t => t.w).join('|')) && tiles.length > 1);
       const placed = [];
       app.innerHTML = `${head}<section class="card gr-ex">
-        ${x.ask || `<p class="gr-en">${esc(x.en)}</p>`}
+        <p class="gr-en">${esc(x.en)}</p>
         <div class="gr-line han" id="gr-line"></div>
         <div class="gr-tiles" id="gr-pool"></div>
         <p class="gr-actions"><button type="button" class="btn" id="gr-check" disabled>Check <kbd class="gr-key in-btn" aria-hidden="true">Enter</kbd></button></p>
@@ -685,9 +578,9 @@ function grRun(round, crumb, finish, opts = {}) {
       const draw = (animate = true) => {
         const was = animate ? where() : null;
         line.innerHTML = placed.length ? placed.map(t => tile(t.w, t.pin, `data-i="${t.i}" aria-label="Take back ${esc(t.w)}"`)).join('')
-          : `<span class="muted small gr-hint">Tap the words in order${extra.length ? '. Not every word belongs' : ''}</span>`;
+          : `<span class="muted small gr-hint">Tap the words in order</span>`;
         box.innerHTML = pool.map((t, n) => tile(t.w, t.pin, `data-i="${t.i}"`, key(n))).join('');
-        check.disabled = (extra.length ? !placed.length : placed.length !== tiles.length) || locked;
+        check.disabled = placed.length !== tiles.length || locked;
         glide(was);
         if (locked) { app.querySelectorAll('.gr-ex .gr-tile').forEach(b => { b.disabled = true; }); return; }
         line.querySelectorAll('button').forEach(b => {
@@ -760,9 +653,6 @@ function grRun(round, crumb, finish, opts = {}) {
     if (opts.drawn) opts.drawn();
     window.scrollTo(0, 0);
   };
-  // (drawing the exercise you are on again, as it was, until it is answered: a drill
-  //  switching between tiles and typing)
-  grRun.again = () => { if (round[at] && app.querySelector('.gr-ex') && !document.getElementById('gr-next')) show(); };
   show();
 }
 
@@ -800,5 +690,5 @@ async function pageGrammar(id, sub) {
     app.innerHTML = `<div class="card"><h1>Not found</h1><p class="empty">No such grammar point.</p><p><a href="#/grammar">All grammar</a></p></div>`;
     return;
   }
-  return sub === 'practice' ? grPractice(p) : grPoint(p);
+  return grPoint(p, sub === 'practice' ? 1 : 0);
 }

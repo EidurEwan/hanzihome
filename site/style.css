@@ -2946,8 +2946,6 @@ a.mn-chip:hover { text-decoration: none; outline: 1px solid var(--lx-sound); }
 .ord-item.word .han { font-size: 18px; }
 .ord-item small { font-size: 11px; color: var(--ink-2); overflow-wrap: anywhere; text-align: center; }
 .ord-item .ord-n { position: absolute; top: 3px; left: 6px; font-size: 10px; color: var(--ink-3); }
-.ord-item .ord-mark { position: absolute; top: 2px; right: 5px; font-style: normal; font-size: 13px; color: var(--accent); }
-.ord-item.prio { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--panel)); }
 
 .ord-more { text-align: center; margin: 16px 0; }
 .ord-dlg { width: min(340px, calc(100vw - 32px)); padding: 20px; border: 1px solid var(--line-2); border-radius: 14px;
@@ -4184,7 +4182,6 @@ b.rd-stretch { color: var(--amber); } b.rd-hard { color: var(--bad); }
   transition: transform .1s ease, box-shadow .1s ease; }
 .gr-need-c:hover { text-decoration: none; background: var(--accent-soft); }
 .gr-need-c:active { transform: translateY(3px); box-shadow: 0 0 0 var(--line-2); }
-.gr-ready { align-self: center; }
 
 /* previous and next point */
 .gr-pager { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 26px; }
@@ -4524,7 +4521,7 @@ b.rd-stretch { color: var(--amber); } b.rd-hard { color: var(--bad); }
 .fc-chip { display: grid; place-items: center; min-width: 28px; height: 28px; padding: 0 4px; border-radius: 8px; font-size: 16px; line-height: 1;
   color: #fff; background: var(--lx-char); text-decoration: none; transition: transform .12s var(--m-ease); }
 .fc-chip:hover { text-decoration: none; transform: translateY(-2px) scale(1.08); position: relative; z-index: 1; }
-.fc-chip.word { background: var(--lx-word); font-size: 12px; }
+.fc-chip.word { background: var(--lx-word); font-size: 12px; border: 0; }   /* (no outline: .word gives one) */
 .fc-chip.comp { background: var(--lx-comp); }
 .fc-chip.sound { background: var(--lx-sound); color: var(--lx-sound-ink); font-size: 11.5px; font-weight: 700; }
 .fc-chip .snd-key { color: inherit; background: none; font: inherit; }
@@ -4675,8 +4672,6 @@ a.ord-item .ord-main { cursor: pointer; }
 .ord-act.skip:hover { background: var(--lx-char); color: #fff; box-shadow: none; }
 .ord-act.back:hover { background: var(--green); color: #10301f; box-shadow: none; }
 .ord-act:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.ord-item.prio .ord-acts { inset: 3px 3px auto auto; }
-.ord-item.prio:hover .ord-mark { opacity: 0; }
 .ord-key { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 6px; vertical-align: -4px;
   background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--line-2); color: var(--ink-2); }
 .ord-key svg { width: 12px; height: 12px; }
@@ -5021,23 +5016,20 @@ a.lx-q.prio:hover { box-shadow: 0 0 0 3px var(--yellow); }
 .ord-item .ord-mean { display: block; max-width: 100%; padding: 0 4px; font-size: 11px; opacity: .82; white-space: nowrap;
   overflow: hidden; text-overflow: ellipsis; }
 .ord-item .ord-n { color: rgb(255 255 255 / .7); font-weight: 700; top: 5px; left: 8px; }
-.ord-item .ord-mark { color: var(--yellow); top: 4px; right: 7px; }
-.ord-item.prio { background: var(--face); border-color: transparent; box-shadow: 0 4px 0 var(--edge), 0 0 0 3px var(--yellow); }
-.ord-item.prio:hover { box-shadow: 0 1px 0 var(--edge), 0 0 0 3px var(--yellow); }
 .ord-item[class*=" hsk"]::after { right: 8px; bottom: 8px; box-shadow: 0 0 0 2px rgb(255 255 255 / .85); }
 .ord-act { background: rgb(0 0 0 / .28); color: #fff; box-shadow: none; }
 @media (prefers-reduced-motion: reduce) { .ord-item { transition: none; } }
-/* a skipped one: a plain grey tile, its text faint but readable, in light and dark */
-.ord-item.skip, .ord-item.skip.word { --face: var(--panel-2); --edge: var(--line-2); color: var(--ink-3); }
-.ord-item.skip .han, .ord-item.skip small, .ord-item.skip .ord-n { color: var(--ink-3); }
-.ord-item.skip[class*=" hsk"]::after { opacity: .45; }
 /* the tiles as small review cards: the face in its own colour with a light rim */
 .ord-item { border-radius: 14px; }
 .ord-main { min-height: 96px; padding: 10px 4px 8px; box-sizing: border-box; border: 5px solid color-mix(in srgb, var(--face) 52%, #fff);
   border-radius: 14px; }
 .ord-face { display: flex; flex-direction: column; align-items: center; }
 .ord-item .ord-n { top: 8px; left: 11px; }
-.ord-item .ord-mark { top: 7px; right: 10px; }
+/* prioritised or skipped: only an icon, in the bottom left corner (the meaning keeps clear of it) */
+.ord-mark { position: absolute; left: 8px; bottom: 8px; display: grid; place-items: center; width: 16px; height: 16px; border-radius: 50%;
+  background: #fff; color: #1b1f27; pointer-events: none; }
+.ord-mark svg { width: 10px; height: 10px; }
+.ord-item.prio .ord-mean, .ord-item.skip .ord-mean { padding: 0 20px; }
 .ord-item[class*=" hsk"]::after { right: 11px; bottom: 11px; }
 
 /* the lesson's batch: words without the outline .word gives them */
@@ -5762,25 +5754,11 @@ a.pt-tile.pt-item:focus-visible { outline: 3px solid var(--accent); outline-offs
 @media (prefers-reduced-motion: reduce) { .tp-char { transition: none; } }
 
 /* Grammar's drills (grammarstudy.js): what a drill asks, above the tiles or the box you type in */
-.grd-ask { display: grid; gap: 10px; }
-.grd-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-.grd-kind { padding: 3px 11px; border-radius: 99px; font-size: 12px; font-weight: 700; letter-spacing: .02em; color: #222; background: var(--mint); }
-.grd-kind.sub { background: var(--sky, var(--accent-soft)); }
-.grd-kind.add { background: var(--yellow); }
-.grd-kind.change { background: var(--pink, var(--accent-soft)); }
-.grd-kind.say { background: var(--mint); }
 .grd-mode { padding: 4px 10px; border: 0; border-radius: 8px; font: inherit; font-size: 13px; color: var(--ink-2); background: none; cursor: pointer;
   box-shadow: inset 0 0 0 1.5px var(--line); }
 .grd-mode:hover { color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--accent); }
-.grd-model { padding: 4px 14px; border-radius: 12px; background: var(--panel-2); }
-.grd-model .ex-en:empty { display: none; }
-.grd-model .ex-zh { font-size: 22px; }
 .grd-what { margin: 0; font-size: 17px; font-weight: 600; }
 .grd-say { font-size: 19px; }
-.grd-cue { font-size: 22px; font-weight: 700; padding: 0 6px; border-radius: 6px; background: var(--accent-soft); }
-.grd-cue-pin { font-weight: 500; color: var(--ink-2); }
-.grd-cue-en { font-weight: 400; color: var(--ink-2); font-style: italic; }
-.grd-cue-en::before { content: '“'; } .grd-cue-en::after { content: '”'; }
 .grd-frame { margin: 0; }
 .grd-type { display: flex; gap: 8px; margin-top: 16px; }
 .grd-type input { flex: 1; min-width: 0; padding: 10px 14px; font-size: 22px; color: var(--ink); background: var(--panel-2);
@@ -6271,7 +6249,6 @@ a.pt-tile.pt-item:focus-visible { outline: 3px solid var(--accent); outline-offs
 .grl-q .gr-blank { border-bottom-color: #fff; }
 .grl-q .grd-frame { font-size: 15px; opacity: .9; }
 .grl ~ .gr-ex { max-width: 720px; margin-inline: auto; }
-.grl ~ .gr-ex .grd-ask { display: none; }   /* (the question is on the card) */
 .grl ~ .gr-ex .grd-type { margin-top: 0; }
 .grl ~ .gr-ex .gr-tiles { justify-content: center; }
 .grl-scores { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }

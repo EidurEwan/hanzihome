@@ -85,8 +85,7 @@ function orderInfo(k, kind) {
   return { pin: (it && it.pin) || (cm && cm[2]) || e[2] || '', mean: (cm && cm[0]) || (it && it.mean) || String(e[3] || '').split(/;|…/)[0] };
 }
 
-/* The order with what you skipped left in, where it would have come (greyed out on the
-   page): the order as if nothing were skipped says where each skipped one goes, just after
+/* The order with what you skipped left in, where it would have come (with its icon): the order as if nothing were skipped says where each skipped one goes, just after
    the last one before it that is still coming. */
 function withSkips(list, ghost) {
   const skips = new Set(skipList()), out = list.map(k => ({ k })), at = new Map(list.map((k, i) => [k, i]));
@@ -149,8 +148,9 @@ function orderItem(k, kind, n, extra = '') {
       <button type="button" class="ord-act skip" data-a="skip" title="Skip it" aria-label="Skip ${esc(k)}">${ORD_ICO.skip}</button>`;
   return `<div class="ord-item ${kind} ${mark}${extra}" data-k="${esc(k)}" data-kind="${kind}">
     <button type="button" class="ord-main" aria-label="${esc(label)}">
-      ${n ? `<small class="ord-n">${n}</small>` : ''}${mark === 'prio' ? '<i class="ord-mark" aria-hidden="true">★</i>' : ''}
+      ${n ? `<small class="ord-n">${n}</small>` : ''}
       <span class="ord-face"><span class="han">${zh(k)}</span><small class="ord-pin">${esc(info.pin)}</small></span>${ordMean(info.mean)}</button>
+    ${mark ? `<i class="ord-mark ${mark}" aria-hidden="true">${mark === 'prio' ? ORD_ICO.up : ORD_ICO.skip}</i>` : ''}
     <span class="ord-acts">${acts}</span></div>`;
 }
 /* a tile's meaning: its first sense, short */
@@ -164,23 +164,37 @@ const ORD_ICO = {
   back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h11a5 5 0 0 1 0 10H9"/><path d="M8 5 4 9l4 4"/></svg>',
 };
 
-/* an action on one item, from its popup or its tile, then the page again where it was */
-async function orderDo(a, k, kind, tab, count) {
+/* an action on one item, from its popup or its tile. The tile stays where it is and only
+   gains (or loses) its icon; the order is worked out again the next time the page opens. */
+async function orderDo(a, k, kind) {
   if (a === 'prio') orderPrioritise(k, kind);
   if (a === 'unprio') orderUnprioritise(k);
   if (a === 'skip') orderSkip(k);
   if (a === 'unskip') orderUnskip(k);
+  const el = [...app.querySelectorAll('.ord-item[data-k]')].find(x => x.dataset.k === k && x.dataset.kind === kind);
+  if (el) {
+    const n = el.querySelector('.ord-n'), keys = el.contains(document.activeElement) && document.activeElement.matches(':focus-visible');
+    const extra = [...el.classList].filter(c => /^(far|hsk\d+)$/.test(c)).map(c => ' ' + c).join('');
+    el.insertAdjacentHTML('afterend', orderItem(k, kind, n && n.textContent, extra));
+    const now = el.nextElementSibling;
+    el.remove();
+    orderWire(now);
+    if (keys) now.querySelector('.ord-act').focus();
+  }
   await fillPath();
   await fillParts();
   markNav(currentPath());
-  if (currentPath().startsWith('/queue')) {
-    const y = window.scrollY;
-    await pageQueue(tab, count);
-    window.scrollTo(0, y);
-  }
+}
+function orderWire(el) {
+  const k = el.dataset.k, kind = el.dataset.kind;
+  el.querySelector('.ord-main').addEventListener('click', () => orderPopup(k, kind));
+  el.querySelectorAll('.ord-act').forEach(b => b.addEventListener('click', e => {
+    e.stopPropagation();
+    orderDo(b.dataset.a, k, kind);
+  }));
 }
 
-function orderPopup(k, kind, tab, count) {
+function orderPopup(k, kind) {
   let dlg = document.getElementById('ord-dlg');
   if (!dlg) {
     dlg = document.createElement('dialog');
@@ -205,7 +219,7 @@ function orderPopup(k, kind, tab, count) {
       <button class="btn quiet" data-a="close">Close</button></p>`;
   const act = a => {
     dlg.close();
-    if (a !== 'close') orderDo(a, k, kind, tab, count);
+    if (a !== 'close') orderDo(a, k, kind);
   };
   dlg.querySelectorAll('[data-a]').forEach(b => b.addEventListener('click', () => act(b.dataset.a)));
   dlg.querySelector('a').addEventListener('click', () => dlg.close());
@@ -305,8 +319,8 @@ async function pageQueue(tab, count) {
   const cfg = Store.cfg(), kind = tab === 'words' ? 'word' : 'char', n = count * ORDER_STEP;
   // (asks for one more than it shows, to know if there is more)
   const list = tab === 'words' ? upcomingWords(n + 1) : upcomingChars(n + 1);
-  // (with what you skipped greyed out where it would have come, out of the count)
-  const ghost = tab === 'words' ? upcomingWords(n + 1, true) : upcomingChars(n + 1, true);
+  // (with what you skipped where it would have come, out of the count)
+  const ghost = !skipList().length ? [] : tab === 'words' ? upcomingWords(n + 1, true) : upcomingChars(n + 1, true);
   const shown = list.slice(0, n), rows = withSkips(shown, ghost);
   const pathName = { mix: 'Balanced', common: 'Most common first', hsk: 'HSK 1 to 9' }[cfg.path];
   const inline = new Set(rows.filter(r => r.skip).map(r => r.k));
@@ -344,15 +358,18 @@ async function pageQueue(tab, count) {
     const i = Math.max(...left.map(c => at.get(c)));
     doneAfter.set(i, [...(doneAfter.get(i) || []), [l, all.length]]);
   });
+  // (each one's day in words, and how many share it)
+  const said = new Map(), whenOf = dated ? shown.map((_, j) => { const dy = dayOf(j); if (!said.has(dy)) said.set(dy, ordWhen(dy)); return said.get(dy); }) : [];
+  const counts = new Map();
+  whenOf.forEach(w => counts.set(w, (counts.get(w) || 0) + 1));
   let html = '', last = null, i = -1;
   for (const { k, skip } of rows) {
     if (skip) { html += orderItem(k, kind); continue; }
     i++;
     if (dated) {
-      const when = ordWhen(dayOf(i));
+      const when = whenOf[i];
       if (when !== last) {
-        const cnt = shown.filter((_, j) => ordWhen(dayOf(j)) === when).length;
-        html += `<p class="ord-day${dayOf(i) >= 28 ? ' far' : ''}"><b>${when}</b><span>${cnt}</span></p>`;
+        html += `<p class="ord-day${dayOf(i) >= 28 ? ' far' : ''}"><b>${when}</b><span>${counts.get(when)}</span></p>`;
         last = when;
       }
     }
@@ -376,14 +393,7 @@ async function pageQueue(tab, count) {
       : `<p class="empty">${off ? 'Nothing here yet. Turn on a learning path in Settings, or add some yourself.' : 'Nothing to come.'}</p>`}
     ${list.length > n ? `<p class="ord-more"><a class="btn quiet" href="#/queue/${tab}/${count + 1}">Show more</a></p>` : ''}
     ${skipped.length ? `<h2 class="sec-h">${inline.size ? 'Also skipped' : 'Skipped'} (${skipped.length})</h2>
-      <p class="small muted">You won't learn these${inline.size ? ' (the ones above stay greyed out where they would have come)' : ''}. Use ${ORD_ICO.back.replace('<svg', '<svg class="ord-inline"')} to bring one back.</p>
+      <p class="small muted">You won't learn these${inline.size ? ' (the ones above stay where they would have come)' : ''}. Use ${ORD_ICO.back.replace('<svg', '<svg class="ord-inline"')} to bring one back.</p>
       <div class="ord-items">${skipped.map(k => orderItem(k, kind)).join('')}</div>` : ''}`;
-  app.querySelectorAll('.ord-item').forEach(el => {
-    const k = el.dataset.k, kd = el.dataset.kind;
-    el.querySelector('.ord-main').addEventListener('click', () => orderPopup(k, kd, tab, count));
-    el.querySelectorAll('.ord-act').forEach(b => b.addEventListener('click', e => {
-      e.stopPropagation();
-      orderDo(b.dataset.a, k, kd, tab, count);
-    }));
-  });
+  app.querySelectorAll('.ord-item').forEach(orderWire);
 }

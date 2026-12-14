@@ -817,21 +817,29 @@
      the same day's choice; each character also counts as a component once chosen. */
   function pickChars(rows, n, isKnown, skip) {
     // (a component learnt on the way isn't the character itself: 女 can still be chosen after 好)
-    const chosen = new Set(), learnt = new Set(), known = c => learnt.has(c) || isKnown(c), out = [];
+    const learnt = new Set(), known = c => learnt.has(c) || isKnown(c), out = [];
     const open = Object.keys(rows).filter(c => !skip || !skip(c));
+    // each one's score, worked out again only when one of its components is learnt: doing
+    // them all for every choice took seconds on the Upcoming page
+    const scores = open.map(c => pickScore(rows[c], known)), ranks = open.map(c => rows[c][0] || 1e9), madeOf = new Map();
+    open.forEach((c, i) => { for (const p of rows[c][3] || '') { if (madeOf.has(p)) madeOf.get(p).push(i); else madeOf.set(p, [i]); } });
+    const learn = p => {
+      if (known(p)) return;
+      learnt.add(p);
+      for (const i of madeOf.get(p) || []) if (scores[i] >= 0) scores[i] = pickScore(rows[open[i]], known);
+    };
     while (out.length < n) {
-      let best = null, top = -1;
-      for (const c of open) {
-        if (chosen.has(c)) continue;
-        const score = pickScore(rows[c], known);
+      let best = -1, top = -1;
+      for (let i = 0; i < scores.length; i++) {
         // (a tie goes to the commoner)
-        if (score > top || (score === top && (rows[c][0] || 1e9) < (rows[best][0] || 1e9))) { top = score; best = c; }
+        if (scores[i] > top || (best >= 0 && scores[i] === top && ranks[i] < ranks[best])) { top = scores[i]; best = i; }
       }
-      if (best === null) break;
-      chosen.add(best);
-      learnt.add(best);
-      for (const p of rows[best][3] || '') learnt.add(p);   // its components come with it
-      out.push(best);
+      if (best < 0) break;
+      const c = open[best];
+      scores[best] = -1;                              // (chosen)
+      out.push(c);
+      learn(c);
+      for (const p of rows[c][3] || '') learn(p);     // its components come with it
     }
     return out;
   }
