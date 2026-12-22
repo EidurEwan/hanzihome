@@ -26,7 +26,7 @@ if (typeof importScripts === 'function' && typeof TextStory === 'undefined') {
 
 const api = typeof browser !== 'undefined' ? browser : chrome;
 const SITE = 'https://eidurewan.github.io/hanzihome/';
-const DEFAULTS = { on: true, show: { learned: true, new: true }, key: 'ctrl', paused: [] };
+const DEFAULTS = { on: true, show: { learned: true, learning: true, new: true }, key: 'ctrl', paused: [] };
 
 const isHan = c => { const n = c.codePointAt(0); return (n >= 0x3400 && n <= 0x9fff) || n >= 0x20000 || n === 0x3007; };   // (〇, the zero in 一九〇〇)
 const simp = c => (HZ.t2s || {})[c] || c;
@@ -106,14 +106,19 @@ function compact(d) {
 }
 
 /* make a queued change in the copy, as the site will make it */
+const NOVICE = Learn.stageName(1);
+/* marked Known, the site puts it in the reviews at Novice I (unless it is in them already:
+   one still waiting for its lesson joins them too) */
+const joins = (store, k) => { if (!store.items[k] || store.items[k] === 'In lessons') store.items[k] = NOVICE; };
+/* marked Unknown, one that only just joined leaves them again */
+const leaves = (store, k) => { if (store.items[k] === NOVICE) delete store.items[k]; };
 function applyTo(store, op) {
-  // marked Known, the site puts it in the reviews at Novice I (if it isn't in them already)
   if (op.t === 'mark') {
-    if (op.s) { store.status[op.c] = 'learned'; if (HZ.index[op.c] && !store.items[op.c]) store.items[op.c] = Learn.stageName(Learn.LEARNED_FROM); }
-    else delete store.status[op.c];
+    if (op.s) { store.status[op.c] = 'learned'; if (HZ.index[op.c]) joins(store, op.c); }
+    else { delete store.status[op.c]; leaves(store, op.c); }
   } else if (op.t === 'wmark') {
-    if (op.s) { store.wstatus[op.w] = 'learned'; if (!store.items[op.w]) store.items[op.w] = Learn.stageName(Learn.LEARNED_FROM); }
-    else delete store.wstatus[op.w];
+    if (op.s) { store.wstatus[op.w] = 'learned'; joins(store, op.w); }
+    else { delete store.wstatus[op.w]; leaves(store, op.w); }
   }
   else if (op.t === 'learn') { const k = learnKey(op.w); if (!store.items[k]) store.items[k] = 'In lessons'; }
 }

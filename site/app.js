@@ -121,7 +121,8 @@ const need = {
   // sentences for a character's lesson and page, as winfo's
   charex: () => HZ.charex ? Promise.resolve() : loadScript('data/charex.js'),
   gpoints: () => HZ.gpoints ? Promise.resolve() : loadScript('data/gpoints.js'),
-  phrases: () => HZ.phrases ? Promise.resolve() : loadScript('data/phrases.js'),
+  structures: () => HZ.structures ? Promise.resolve() : loadScript('data/structures.js?v=3'),
+  phrases: () => HZ.phrases ? Promise.resolve() : loadScript('data/phrases.js?v=2'),
   tones: () => HZ.tones ? Promise.resolve() : loadScript('data/tones.js'),
   // the reader for pasted text: the engine, every character's readings, and the
   // word list with frequencies (~9 MB, so only when someone reads their own text)
@@ -167,9 +168,10 @@ const Store = {
     d.days = d.days || {}; d.goal = d.goal || GOAL_DEFAULT; d.study = d.study || {};
     d.wstatus = d.wstatus || {};      // words: 'learned' (Known), as status is for characters
     d.log = d.log || {};              // study by day: {date: {r: reviews, ok: right first time, l: lessons, s: seconds}}
-    d.grammar = d.grammar || {};      // grammar practice, noted and never scheduled: {point: {runs, best, last}}
+    d.grammar = d.grammar || {};      // grammar read and practised: {point: {runs, best, last}}
     d.phrases = d.phrases || {};      // phrases learned, and their practice (phrases.js)
     d.tones = d.tones || {};          // the tone trainer's scores, and how your ear does with each tone (tones.js)
+    d.prac = d.prac || {};            // when practice comes back, and today's session (prac.js, practice.js)
     d.weak = d.weak || {};            // what you got right in Weak spots lately (weak.js)
     // The old Study flashcards (srs) gave way to lessons and reviews: a character
     // that was marked Learning joins the reviews at Novice I, due when it was due.
@@ -960,7 +962,7 @@ function merge3(base, local, remote) {
   new Set([...Object.keys(b), ...Object.keys(local), ...Object.keys(remote)]).forEach(k => {
     // (items: each character or word learnt changes on its own; study: each setting;
     //  srs is the old flashcards)
-    if (['status', 'wstatus', 'comps', 'notes', 'srs', 'items', 'study', 'grammar', 'phrases', 'tones', 'weak'].includes(k)) out[k] = map(b[k], local[k], remote[k]);
+    if (['status', 'wstatus', 'comps', 'notes', 'srs', 'items', 'study', 'grammar', 'phrases', 'tones', 'weak', 'prac'].includes(k)) out[k] = map(b[k], local[k], remote[k]);
     else if (k === 'lists') out[k] = lists();
     else if (k === 'history') out[k] = history();
     else if (k === 'days') out[k] = days();
@@ -1081,8 +1083,8 @@ const HUBS = [
   // (its own page already has a tile for each, so the tabs are only for moving between them)
   { nav: '/practice', label: 'Practice', bare: /^\/practice$/, tabs: [
     ['All', '/practice', /^\/practice$/],
-    ['Grammar', '/grammar', /^\/grammar(\/(?!daily$)[^/]+)?$/], ['Phrases', '/phrases', /^\/phrases(\/[^/]+)?$/],
-    ['Writing', '/writing', /^\/writing$/], ['Tones', '/tones', /^\/tones$/], ['Look-alikes', '/lookalikes', /^\/lookalikes$/], ['Weak spots', '/weak', /^\/weak$/],
+    ['Recall', '/recall', /^\/recall$/], ['Sentences', '/sentences', /^\/sentences(\/(?!read$|make$)[^/]+)?$/], ['Grammar', '/grammar', /^\/grammar(\/(?!daily$)[^/]+)?$/], ['Phrases', '/phrases', /^\/phrases(\/[^/]+)?$/],
+    ['Writing', '/writing', /^\/writing$/], ['Tones', '/tones', /^\/tones$/], ['Listening', '/listen', /^\/listen$/], ['Look-alikes', '/lookalikes', /^\/lookalikes$/], ['Weak spots', '/weak', /^\/weak$/],
   ] },
   { nav: '/yours', label: 'Lists and notes', tabs: [['Lists', '/lists'], ['Notes', '/notes'], ['History', '/history']] },
 ];
@@ -2277,7 +2279,7 @@ async function pageStory(id) {
   const _live = stillHere();   // (a newer page drawn meanwhile: this one stops)
   if (id === 'text') return pageText();
   app.innerHTML = LOADING;
-  await optional(need.stories());
+  await Promise.all([optional(need.stories()), optional(need.structures())]);
   if (!_live()) return;
   const st = (HZ.stories || []).find(x => x.id === id);
   if (!st) {
@@ -2285,7 +2287,7 @@ async function pageStory(id) {
     return;
   }
   storyOpened(id);
-  showStory(st, 'Back to stories', '', { kind: 'story', id });
+  showStory(st, 'Back to stories', HZ.structures ? stBefore(st) : '', { kind: 'story', id });
 }
 
 /* Which stories have been opened, on this device: the next one offered is one that hasn't. */
@@ -2497,7 +2499,7 @@ function showStory(st, back, nav, opts) {
         <section class="card read-done" id="read-done">
           <button type="button" class="btn" id="read-finish">${_readCtx.kind === 'book' ? 'Done with this page' : 'I’ve finished reading'}</button>
         </section>
-        ${nav || ''}
+        ${_readCtx.kind === 'story' ? '' : nav || ''}
       </div>
     </div>`;
 
@@ -3818,7 +3820,7 @@ function render(keepScroll) {
   if (seg[0] === 'word') return pageWord(seg.slice(1).join('/'));
   if (seg[0] === 'words') return pageWords(seg[1], seg[2], n(3));
   if (seg[0] === 'study') return pageStudy();
-  if (seg[0] === 'practice') return pagePractice();
+  if (seg[0] === 'practice') return seg[1] === 'today' ? pageDaily() : pagePractice();
   if (seg[0] === 'queue') return pageQueue(seg[1], parseInt(seg[2], 10) || 1);
   if (seg[0] === 'translate') return pageTranslate();
   if (seg[0] === 'lessons') return pageLessons();
@@ -3835,6 +3837,9 @@ function render(keepScroll) {
   if (seg[0] === 'sounds') return pageSounds(seg[1], seg[2], parseInt(seg[3], 10) || 1);
   if (seg[0] === 'grammar') return pageGrammar(seg[1], seg[2]);
   if (seg[0] === 'phrases') return pagePhrases(seg[1], seg[2]);
+  if (seg[0] === 'recall') return pageRecall(seg[1]);
+  if (seg[0] === 'listen') return pageListen(seg[1]);
+  if (seg[0] === 'sentences') return pageSentences(seg[1], seg[2]);
   if (seg[0] === 'tones') return pageTones(seg[1], seg[2]);
   if (seg[0] === 'weak') return pageWeak(seg[1]);
   if (seg[0] === 'writing') return pageWriting(seg[1], seg[2]);

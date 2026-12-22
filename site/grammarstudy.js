@@ -1,7 +1,7 @@
 /* grammarstudy.js — the Grammar page (#/grammar): short explanations of the patterns a
  * beginner needs, and practice at putting sentences together. It is extra study, to dip
- * into whenever you like: nothing here is scheduled, or counts towards the day's lessons,
- * reviews, limits or streak. What you did is only noted beside each point
+ * into whenever you like: nothing here counts towards the day's lessons, reviews, limits or
+ * streak. When a point comes back in the daily practice is prac.js's; what you did is noted here
  * (Store.data.grammar = {point id: {read, runs, best, of, last}, _daily: {day, newDay, cur, curDay}}).
  *
  * Practice only uses what you have learned (Learn.knownChars): a sentence with any other
@@ -47,35 +47,47 @@ function grCheckTyped(d, typed) {
   const mine = letters(typed);
   return !!mine && d.ok.some(([, pin]) => letters(pin.split('|').join(' ')) === mine);
 }
-function grDrawTyped(x, head, answered) {
+/* (x of another kind of practice, recall.js: frame, the line under the question; check(typed) ->
+   {ok, again, ask}, again for a second go, ask for an answer that isn't finished; hint; label and typed, the notes. recount: answered's) */
+function grDrawTyped(x, head, answered, { recount } = answered) {
   const d = x.drill;
   app.innerHTML = `${head}<section class="card gr-ex">
     <p class="grd-what"><span class="grd-say">${esc(x.en)}</span></p>
-    <p class="grd-frame small muted">Pattern: <span class="han">${esc(x.point.pattern)}</span></p>
+    <p class="grd-frame small muted">${x.frame || `Use <span class="han">${esc(x.point.pattern)}</span>`}</p>
     <form class="grd-type" id="grd-form" autocomplete="off">
       <input id="grd-input" class="han" type="text" lang="zh" enterkeyhint="done" spellcheck="false" autocorrect="off" autocapitalize="off"
-        placeholder="Characters or pinyin" aria-label="Your sentence, in characters or pinyin">
+        placeholder="Characters or pinyin" aria-label="${x.label || 'Your sentence, in characters or pinyin'}">
       <button type="submit" class="btn" id="grd-go">Check</button>
+      ${x.hint ? '<button type="button" class="btn quiet" id="grd-hint">Hint</button>' : ''}
       <button type="button" class="btn quiet" id="grd-show">Show me</button>
     </form>
-    <p class="small muted grd-type-note">Pinyin is checked without tones. Punctuation doesn't matter.</p>
+    <p class="small muted grd-type-note" id="grd-note" aria-live="polite">${x.typed || "Pinyin is checked without tones. Punctuation doesn't matter."}</p>
     <div id="gr-result" hidden aria-live="polite"></div></section>`;
-  const form = document.getElementById('grd-form'), input = document.getElementById('grd-input');
+  const form = document.getElementById('grd-form'), input = document.getElementById('grd-input'), note = document.getElementById('grd-note');
+  let again = false;
   form.addEventListener('submit', e => {
     e.preventDefault();
     const v = input.value.trim();
     if (!v || input.disabled) return;
-    settle(grCheckTyped(d, v), v);
+    const res = x.check ? x.check(v) : { ok: grCheckTyped(d, v) };
+    if (res.ask || (res.again && !again)) {
+      if (!res.ask) again = true;
+      note.textContent = res.ask || res.again;
+      note.classList.add('again');
+      return res.ask ? input.focus() : input.select();
+    }
+    settle(res.ok, v);
   });
   const settle = (ok, v) => {
+    const said = !ok && v && x.meant ? x.meant(v) : null;
     form.querySelectorAll('input, button').forEach(b => { b.disabled = true; });
     input.classList.add(ok ? 'ok' : 'no');
-    answered(ok, ok || !v ? '' : `<p class="small muted grd-yours">You wrote <span class="han">${esc(v)}</span>
+    answered(ok, ok || !v ? '' : `<p class="small muted grd-yours">You wrote <span class="han">${esc(v)}</span>${!said ? '' : said.none ? ', which isn\'t a word in the dictionary.' : `: <span class="han">${zhOne(said.k)}</span> ${esc(said.pin)}, ${esc(said.mean)}.`}
       <button type="button" class="grd-mode" id="grd-mine">Mine was right too</button></p>`);
     // (only the answers written down here can be checked: another good one is yours to judge)
     const mine = document.getElementById('grd-mine');
     if (mine) mine.addEventListener('click', () => {
-      answered.recount();
+      recount();
       input.classList.replace('no', 'ok');
       document.getElementById('gr-result').className = 'gr-result ok';
       app.querySelector('.gr-verdict').textContent = 'Counted as right. Another way:';
@@ -83,6 +95,12 @@ function grDrawTyped(x, head, answered) {
       document.getElementById('gr-next').focus({ preventScroll: true });
     });
   };
+  const hint = document.getElementById('grd-hint');
+  if (hint) hint.addEventListener('click', () => {
+    note.innerHTML = `${x.hintName || 'Starts'}: <b>${esc(x.hint)}</b>`;
+    hint.disabled = true;
+    input.focus({ preventScroll: true });
+  });
   document.getElementById('grd-show').addEventListener('click', () => settle(false, ''));
   input.focus({ preventScroll: true });
 }
@@ -138,7 +156,7 @@ function grList() {
   const next = grNextPoint(ready);
   const levels = [...new Set(pts.map(p => p.level))];
   app.innerHTML = `<h1 class="page-title">Grammar</h1>
-    <p class="lede">Short explanations, and practice at building sentences. Never scheduled, never counted.</p>
+    <p class="lede">Short explanations, and practice at building sentences. It never adds to your reviews.</p>
     ${next ? heroCard({ kind: 'grammar', eyebrow: `${next.eyebrow} · point ${pts.indexOf(next.p) + 1}`, chips: grChips(next.p, pts.indexOf(next.p) + 1),
       title: `<span class="han">${esc(next.p.title)}</span>`, sub: `<span class="han">${esc(next.p.pattern)}</span> · ${next.go === 'Read' ? 'a short read, then practice' : 'multiple choice, then five sentences'}`,
       go: next.go, href: next.href || `#/grammar/${next.p.id}` }) : ''}
@@ -313,6 +331,15 @@ function grDaily() {
   grLesson(pick.p, { daily: true, fresh: pick.fresh });
 }
 
+/* a point's explanation, as a lesson's tiles; and its name and pattern, for the card above them */
+const grTiles = p => `${lxTile('How it works', `<p>${esc(p.why)}</p>`, 'wide')}
+  ${lxTile('Examples', p.ex.map(ex => `<div class="example gr-example"><div>${exampleHtml(ex, grMarked(p, ex))}</div>${grSayBtn(ex)}</div>`).join(''), 'span2')}
+  ${lxTile('The common mistake', `<div class="gr-mistake">
+    <p class="gr-wrong han"><span aria-hidden="true">✗</span> <span class="sr-only">Wrong:</span> ${zh(p.mistake[0])}</p>
+    <p class="gr-right han"><span aria-hidden="true">✓</span> <span class="sr-only">Right:</span> ${zh(p.mistake[1])}</p>
+    <p class="muted">${esc(p.mistake[2])}</p></div>`)}`;
+const grTitle = p => `<div class="grl-title han" role="heading" aria-level="1">${esc(p.title)}</div>${grFormula(p.pattern)}`;
+
 /* daily: as today's lesson (fresh: a point not read before); else from the point's own page.
    start: the step to open at, 1 for straight to the questions */
 function grLesson(p, { daily = false, fresh = false, start = 0 } = {}) {
@@ -342,14 +369,9 @@ function grLesson(p, { daily = false, fresh = false, start = 0 } = {}) {
   const learn = () => {
     const next = steps[1];
     app.innerHTML = `<p class="crumb">${crumb}</p>
-      ${card(0, `<div class="grl-title han" role="heading" aria-level="1">${esc(p.title)}</div>${grFormula(p.pattern)}`, !daily ? `Point ${HZ.gpoints.indexOf(p) + 1} of ${HZ.gpoints.length}` : fresh ? 'New today' : 'Again')}
+      ${card(0, grTitle(p), !daily ? `Point ${HZ.gpoints.indexOf(p) + 1} of ${HZ.gpoints.length}` : fresh ? 'New today' : 'Again')}
       <div class="lx-body"><div class="lx-main lt-tiles">
-        ${lxTile('How it works', `<p>${esc(p.why)}</p>`, 'wide')}
-        ${lxTile('Examples', p.ex.map(ex => `<div class="example gr-example"><div>${exampleHtml(ex, grMarked(p, ex))}</div>${grSayBtn(ex)}</div>`).join(''), 'span2')}
-        ${lxTile('The common mistake', `<div class="gr-mistake">
-          <p class="gr-wrong han"><span aria-hidden="true">✗</span> <span class="sr-only">Wrong:</span> ${zh(p.mistake[0])}</p>
-          <p class="gr-right han"><span aria-hidden="true">✓</span> <span class="sr-only">Right:</span> ${zh(p.mistake[1])}</p>
-          <p class="muted">${esc(p.mistake[2])}</p></div>`)}
+        ${grTiles(p)}
         ${next ? `<p class="gr-actions lt-after"><button type="button" class="btn" id="gr-start">${next.name} ›</button></p>` : ''}
       </div></div>
       ${daily ? '' : grPointFoot(p, ready)}`;
@@ -392,6 +414,7 @@ function grLesson(p, { daily = false, fresh = false, start = 0 } = {}) {
   const done = () => {
     const scored = steps.filter(s => s.score), right = scored.reduce((n, s) => n + s.score[0], 0), of = scored.reduce((n, s) => n + s.score[1], 0);
     const missed = [...missedAll];
+    pracLog('g:' + p.id, right / of >= 0.8);
     const d = Store.load(), was = { runs: 0, best: 0, ...d.grammar[p.id] }, better = !was.of || right / of >= was.best / was.of;
     d.grammar[p.id] = { ...was, runs: was.runs + 1, best: better ? right : was.best, of: better ? of : was.of, last: Date.now() };
     if (daily) d.grammar._daily = { ...d.grammar._daily, day: today(), cur: null };
@@ -420,7 +443,9 @@ function grLesson(p, { daily = false, fresh = false, start = 0 } = {}) {
    crumb: the trail above it; finish(number right, the ones missed) draws what comes after.
    Besides the kinds above (choose, spot, gap, order) there is 'custom', which
    x.draw(head, answered) draws itself (typing the answer).
-   opts: top(x) is drawn above the exercise, drawn() is called once it is, last names the
+   An exercise with a prac key (prac.js) moves when that thing comes back, and says when; one
+   with noted(ok) is told how it went.
+   opts: head (or head(at)) is drawn in place of the trail and the bar, top(x) above the exercise, drawn() is called once it is, last names the
    last button.
    Keys: 1–9 pick an answer (a word, in the order the tiles are in), Backspace takes the last
    word back, Enter checks and goes on. */
@@ -441,15 +466,16 @@ function grRun(round, crumb, finish, opts = {}) {
       if (go && e.target !== go) { e.preventDefault(); go.click(); }
       return;
     }
+    // (heard again once it is answered too, with the words there to read)
+    if (/^[rs]$/i.test(e.key)) {
+      const hear = document.getElementById(/r/i.test(e.key) ? 'gr-listen' : 'gr-slow');
+      if (hear) { e.preventDefault(); hear.click(); }
+      return;
+    }
     if (next) return;
     if (e.key === 'Backspace') {
       const last = app.querySelectorAll('#gr-line .gr-tile:not(:disabled)');
       if (last.length) { e.preventDefault(); last[last.length - 1].click(); }
-      return;
-    }
-    if (e.key === 'r' || e.key === 'R') {
-      const hear = document.getElementById('gr-listen');
-      if (hear) { e.preventDefault(); hear.click(); }
       return;
     }
     if (/^[1-9]$/.test(e.key)) {
@@ -463,20 +489,23 @@ function grRun(round, crumb, finish, opts = {}) {
     const x = round[at];
     if (!x) return finish(right, missed);
     const p = x.point;
-    const head = `<p class="crumb">${crumb}</p>
+    const head = `${(typeof opts.head === 'function' ? opts.head(at) : opts.head) || `<p class="crumb">${crumb}</p>
       <div class="gr-prog" role="progressbar" aria-valuemin="0" aria-valuemax="${round.length}" aria-valuenow="${at}" aria-label="Question ${at + 1} of ${round.length}">
-        <span class="gr-prog-bar"><i style="--w:${(100 * at) / round.length}%"></i></span><span class="gr-prog-n">${at + 1} / ${round.length}</span></div>${opts.top ? opts.top(x) : ''}`;
+        <span class="gr-prog-bar"><i style="--w:${(100 * at) / round.length}%"></i></span><span class="gr-prog-n">${at + 1} / ${round.length}</span></div>`}${opts.top ? opts.top(x) : ''}`;
     const key = i => `<kbd class="gr-key" aria-hidden="true">${i + 1}</kbd>`;
     const tile = (w, pin, attrs, k = '') => `<button type="button" class="gr-tile han" ${attrs}>${k}<span>${zhOne(w)}</span>${pin ? `<small>${esc(pin)}</small>` : ''}</button>`;
     /* it is answered: say so, show the sentence in full, on to the next */
+    let was;
+    const log = ok => { if (x.prac) was = pracLog(x.prac, ok); if (x.noted) x.noted(ok); };
     const answered = (ok, note = '') => {
+      log(ok);
       if (ok) right++; else missed.push(x);
       const bar = app.querySelector('.gr-prog-bar i');
       if (bar) bar.style.setProperty('--w', `${(100 * (at + 1)) / round.length}%`);
       const box = document.getElementById('gr-result');
       box.hidden = false;
       box.className = 'gr-result ' + (ok ? 'ok' : 'no');
-      box.innerHTML = `<p class="gr-verdict">${ok ? 'Right' : 'Not quite. It goes:'}</p>${note}
+      box.innerHTML = `<p class="gr-verdict">${ok ? 'Right' : 'Not quite. It goes:'}</p>${x.prac ? pracWhen(x.prac) : ''}${note}
         ${x.full ? `<div class="example">${exampleHtml(x.full, grMarked(p, x.full))}</div>` : ''}
         <p><button type="button" class="btn" id="gr-next">${at + 1 < round.length ? 'Next' : opts.last || 'Finish'} <kbd class="gr-key in-btn" aria-hidden="true">Enter</kbd></button></p>`;
       const nextBtn = document.getElementById('gr-next');
@@ -484,7 +513,27 @@ function grRun(round, crumb, finish, opts = {}) {
       nextBtn.focus({ preventScroll: true });
     };
     // (a typed answer you say was right after all)
-    answered.recount = () => { missed.splice(missed.indexOf(x), 1); right++; };
+    answered.recount = () => {
+      missed.splice(missed.indexOf(x), 1); right++;
+      if (x.prac) pracPut(x.prac, was);        // (as if it had not been missed)
+      log(true);
+      const when = app.querySelector('#gr-result .prac-when');
+      if (when) when.outerHTML = pracWhen(x.prac);
+    };
+
+    /* a listening question: said as it comes up, and again on a press; x.slow says it slowly */
+    const listenRow = then => `<div class="gr-listen-row"><button type="button" class="gr-listen" id="gr-listen" aria-label="Play it again">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.5-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5z"/></svg></button>
+            ${x.slow ? '<button type="button" class="btn quiet" id="gr-slow">Slowly <kbd class="gr-key in-btn" aria-hidden="true">S</kbd></button>' : ''}
+            <span class="small muted">Listen${then}. <span class="ph-keys"><kbd class="gr-key">R</kbd> plays it again</span></span></div>`;
+    const wireListen = () => {
+      const hear = document.getElementById('gr-listen'), slow = document.getElementById('gr-slow');
+      if (!hear) return;
+      const say = how => { hear.classList.remove('playing'); void hear.offsetWidth; hear.classList.add('playing'); how(); };
+      hear.addEventListener('click', () => say(x.play));
+      if (slow) slow.addEventListener('click', () => say(x.slow));
+      setTimeout(() => { if (hear.isConnected) say(x.play); }, 250);
+    };
 
     if (x.kind === 'custom') {
       x.draw(head, answered);
@@ -493,10 +542,7 @@ function grRun(round, crumb, finish, opts = {}) {
       const opts = shuffle(x.options.slice());
       app.innerHTML = `${head}<section class="card gr-ex">
         <p class="gr-en">${esc(x.en)}</p>
-        ${x.play ? `<div class="gr-listen-row"><button type="button" class="gr-listen" id="gr-listen" aria-label="Play it again">
-            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.5-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5z"/></svg></button>
-            <span class="small muted">Listen${x.ask ? '' : ', then choose'}. <span class="ph-keys"><kbd class="gr-key">R</kbd> plays it again</span></span></div>`
-          : x.big ? `<p class="gr-sentence han ph-prompt">${zhOne(x.big)}${x.bigPin ? `<small>${esc(x.bigPin)}</small>` : ''}</p>` : ''}
+        ${x.play ? listenRow(x.ask ? '' : ', then choose') : x.big ? `<p class="gr-sentence han ph-prompt">${zhOne(x.big)}${x.bigPin ? `<small>${esc(x.bigPin)}</small>` : ''}</p>` : ''}
         ${x.ask ? `<p class="muted">${esc(x.ask)}</p>` : ''}
         <div class="gr-spots" id="gr-opts">${opts.map((o, i) => `<button type="button" class="gr-spot${x.han ? ' han' : ' ph-en'}" data-i="${i}">${key(i)}${x.han ? zhOne(o.text) : esc(o.text)}</button>`).join('')}</div>
         <div id="gr-result" hidden aria-live="polite"></div></section>`;
@@ -505,13 +551,7 @@ function grRun(round, crumb, finish, opts = {}) {
         box.querySelectorAll('button').forEach(o => { o.disabled = true; o.classList.add(opts[+o.dataset.i].ok ? 'ok' : 'no'); });
         answered(!!opts[+b.dataset.i].ok);
       }));
-      /* a listening question: said as it comes up, and again on a press */
-      const hear = document.getElementById('gr-listen');
-      if (hear) {
-        const say = () => { hear.classList.remove('playing'); void hear.offsetWidth; hear.classList.add('playing'); x.play(); };
-        hear.addEventListener('click', say);
-        setTimeout(() => { if (hear.isConnected) say(); }, 250);
-      }
+      wireListen();
     } else if (x.kind === 'spot') {
       const opts = shuffle([x.right, x.wrong]);
       app.innerHTML = `${head}<section class="card gr-ex">
@@ -547,13 +587,14 @@ function grRun(round, crumb, finish, opts = {}) {
       const isWord = w => grHan(w).length > 0;
       const noEnd = s => { const w = s.split('|'); return isWord(w[w.length - 1]) ? w : w.slice(0, -1); };
       const end = isWord(parts[parts.length - 1]) ? '' : parts[parts.length - 1];
-      const tiles = noEnd(x.a).map((w, i) => ({ w, pin: pins[i], i }));
+      // (x.extra: words among the tiles that aren't in it, [[word, pinyin]])
+      const tiles = [...noEnd(x.a).map((w, i) => [w, pins[i]]), ...(x.extra || [])].map(([w, pin], i) => ({ w, pin, i }));
       const answers = [x.a, ...x.alt].map(s => noEnd(s).join('|'));
       let pool;
       do { pool = shuffle(tiles.slice()); } while (answers.includes(pool.map(t => t.w).join('|')) && tiles.length > 1);
       const placed = [];
       app.innerHTML = `${head}<section class="card gr-ex">
-        <p class="gr-en">${esc(x.en)}</p>
+        <p class="gr-en">${esc(x.en)}</p>${x.play ? listenRow('') : ''}
         <div class="gr-line han" id="gr-line"></div>
         <div class="gr-tiles" id="gr-pool"></div>
         <p class="gr-actions"><button type="button" class="btn" id="gr-check" disabled>Check <kbd class="gr-key in-btn" aria-hidden="true">Enter</kbd></button></p>
@@ -580,7 +621,7 @@ function grRun(round, crumb, finish, opts = {}) {
         line.innerHTML = placed.length ? placed.map(t => tile(t.w, t.pin, `data-i="${t.i}" aria-label="Take back ${esc(t.w)}"`)).join('')
           : `<span class="muted small gr-hint">Tap the words in order</span>`;
         box.innerHTML = pool.map((t, n) => tile(t.w, t.pin, `data-i="${t.i}"`, key(n))).join('');
-        check.disabled = placed.length !== tiles.length || locked;
+        check.disabled = locked || (x.extra ? !placed.length : placed.length !== tiles.length);
         glide(was);
         if (locked) { app.querySelectorAll('.gr-ex .gr-tile').forEach(b => { b.disabled = true; }); return; }
         line.querySelectorAll('button').forEach(b => {
@@ -649,6 +690,7 @@ function grRun(round, crumb, finish, opts = {}) {
         answered(ok);
       });
       draw(false);
+      wireListen();
     }
     if (opts.drawn) opts.drawn();
     window.scrollTo(0, 0);

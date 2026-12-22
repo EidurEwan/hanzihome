@@ -1,6 +1,6 @@
 /* tones.js — the tone trainer (#/tones). Ear training: hear it, say which tones you heard.
- * Extra study: nothing here is scheduled, or counts towards the day's lessons, reviews, limits
- * or streak. Nor does it wait for what you have learned: it asks about sounds, not characters,
+ * Extra study: nothing here counts towards the day's lessons, reviews, limits or streak. When
+ * each tone comes back in the daily practice is prac.js's. Nor does it wait for what you have learned: it asks about sounds, not characters,
  * so it opens from day one, and the characters only come with the answer.
  *
  *   #/tones            the four tones and the neutral one, and the three kinds of practice
@@ -155,7 +155,8 @@ function tnButtons(neutral) {
     `<button type="button" class="tn-tone" data-t="${t}" aria-label="${t === 5 ? 'Neutral tone' : `Tone ${t}, ${TN_NAMES[t]}`}">${tnShape(t)}<b>${t === 5 ? 'Neutral' : t}</b><small>${TN_HOW[t]}</small></button>`).join('')}</div>`;
 }
 
-function tnRun(kind, round, crumb, finish) {
+/* opts, for the daily practice: head, drawn in place of the round's own, and last, the last button's name */
+function tnRun(kind, round, crumb, finish, opts = {}) {
   let at = 0, right = 0;
   const res = [], title = crumb.replace(/<[^>]+>/g, '').replace(/\s*\/\s*/g, ' · '), quit = (/href="([^"]+)"/.exec(crumb) || [])[1];
   tnWatch();
@@ -164,7 +165,7 @@ function tnRun(kind, round, crumb, finish) {
     if (!q) return finish(right);
     const two = q.lets.length === 2, got = [];
     let over = false;
-    app.innerHTML = `${practiceHead(title, at, round.length, res, quit)}
+    app.innerHTML = `${opts.head || practiceHead(title, at, round.length, res, quit)}
       <section class="tn-q">
         <div class="dk tn-dk"><div class="dk-card"><div class="tn-band">
           <span class="dk-stage">Listen again · R</span>
@@ -221,7 +222,8 @@ function tnRun(kind, round, crumb, finish) {
         ${q.rule ? `<p class="small muted">${esc(TN_RULES[q.rule])}</p>` : ''}
         ${ok ? '' : `<p class="tn-compare"><button type="button" class="btn quiet" id="tn-hear-it">▶ ${esc(said)}</button>
           ${canCompare ? `<button type="button" class="btn quiet" id="tn-hear-you">▶ ${esc(picked)} (yours)</button>` : ''}</p>`}
-        <p><button type="button" class="btn" id="gr-next">${at + 1 < round.length ? 'Next' : 'Finish'}</button></p>`;
+        ${two ? '' : pracWhen('t:' + q.tones[0])}
+        <p><button type="button" class="btn" id="gr-next">${at + 1 < round.length ? 'Next' : opts.last || 'Finish'}</button></p>`;
       const it = document.getElementById('tn-hear-it'), you = document.getElementById('tn-hear-you');
       if (it) it.addEventListener('click', () => tnPlay(tnFiles(q)));
       if (you) you.addEventListener('click', () => tnPlay(tnSylFiles(q.lets, got)));
@@ -260,6 +262,8 @@ document.addEventListener('keydown', e => {
 /* each syllable answered, for how well your ear does with each tone. Changes count as what is
    heard, so the same tone-telling is being measured */
 function tnNote(q, got) {
+  // (when each tone comes back: before the counts below, which it starts from)
+  for (const t of new Set(q.tones)) if (t !== 5) pracLog('t:' + t, q.tones.every((x, i) => x !== t || got[i] === t));
   const d = Store.load().tones;
   q.tones.forEach((t, i) => {
     const e = d['ear:' + t] || [0, 0];
@@ -324,7 +328,7 @@ function tnHome() {
     changes: ['What do you actually hear?', `${TN_ROUND} words that change`] }[pick];
   const shape = t => `<svg viewBox="0 0 40 28" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${TN_SHAPE[t]}</svg>`;
   app.innerHTML = `<h1 class="page-title">Tones</h1>
-    <p class="lede">Train your ear to tell the tones apart. It asks about sounds, not characters, so you can start any time. Never scheduled, never counted.</p>
+    <p class="lede">Train your ear to tell the tones apart. It asks about sounds, not characters, so you can start any time. It never adds to your reviews.</p>
     ${heroCard({ kind: 'sound', eyebrow: `${tried.length ? 'Suggested' : 'Start here'} · ${TN_KINDS[pick].title}`, chips: [1, 2, 3, 4].map(shape),
       title: what[0], sub: `${what[1]} · about 2 minutes${d[pick] && d[pick].runs ? ` · best ${d[pick].best} of ${d[pick].of}` : ''}`,
       go: 'Start', href: pick === 'changes' && !tried.includes('changes') ? '#/tones/changes' : `#/tones/${pick}${pick === 'changes' ? '/go' : ''}` })}

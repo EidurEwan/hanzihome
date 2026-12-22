@@ -6,9 +6,8 @@
  *  - Colour. The page's text is taken a block at a time (a paragraph, a list item, a
  *    cell: an element and the inline elements inside it), split into words by the
  *    reader's engine in background.js, and each word gets a coloured underline: green
- *    known (a word you marked Known, or one with any character you know), red unknown.
- *    The underlines
- *    are CSS Custom Highlights, so the page's own elements are never touched. New and
+ *    known, blue partly known (you know some or all of its characters, but haven't
+ *    marked the word itself), red unknown. The underlines are CSS Custom Highlights, so the page's own elements are never touched. New and
  *    changed text is read again as it appears (a MutationObserver).
  *
  *  - Look-up. Hold the look-up key (Ctrl unless changed; on its own, so Ctrl+C never
@@ -45,7 +44,7 @@
   const AIM = 600;           // ms the safe triangle lasts after the pointer leaves the word
   const SLACK = 6;           // px the triangle's base reaches past the popup's sides
 
-  let settings = { on: true, show: { learned: true, new: true }, key: 'ctrl', paused: [] };
+  let settings = { on: true, show: { learned: true, learning: true, new: true }, key: 'ctrl', paused: [] };
   let store = { status: {}, wstatus: {}, items: {} };
   // turned off for this site: neither colours nor look-ups; colours off: look-ups still work
   const here = () => !(settings.paused || []).includes(location.hostname);
@@ -152,15 +151,15 @@
 
   /* ------------------------------------------------------------ colour */
 
-  /* a word's colour: 'learned' (known) or 'new' (unknown), or null. Only two states:
-     a word marked Known, or with any character you know (what used to be "partly
-     known"), counts as known */
+  /* a word's colour: 'learned' (known: the word itself is), 'learning' (partly known: only
+     some or all of its characters are) or 'new' (unknown), or null. A one-character word is
+     the character */
   function stateOf(w) {
     const cs = [...w[3]];
     if (!cs.length) return null;
-    if (cs.length > 1 && store.wstatus[w[2]]) return 'learned';
-    if (cs.some(c => store.status[c])) return 'learned';
-    return 'new';
+    if (cs.length === 1) return store.status[cs[0]] ? 'learned' : 'new';
+    if (store.wstatus[w[2]]) return 'learned';
+    return cs.some(c => store.status[c]) ? 'learning' : 'new';
   }
 
   let painting = 0;
@@ -170,10 +169,10 @@
 
   function paint() {
     if (!active()) {
-      for (const k of ['learned', 'learning', 'new']) CSS.highlights.delete('hz-' + k);   // 'learning': left by an older version
+      for (const k of ['learned', 'learning', 'new']) CSS.highlights.delete('hz-' + k);
       return;
     }
-    const sets = { learned: [], new: [] };
+    const sets = { learned: [], learning: [], new: [] };
     for (const b of blocks.values()) {
       if (!b.words) b.words = cache.get(b.text) || null;
       if (!b.words) continue;
@@ -448,7 +447,7 @@
   api.runtime.onMessage.addListener((m, sender, reply) => {
     if (m && m.t === 'pageText' && window === window.top) { reply(pageText()); return false; }
     if (m && m.t === 'stats' && window === window.top) {
-      const c = { learned: 0, new: 0 };   // known, unknown
+      const c = { learned: 0, learning: 0, new: 0 };   // known, partly known, unknown
       const seen = new Set();
       for (const b of blocks.values()) for (const w of b.words || []) {
         if (seen.has(w[2])) continue;

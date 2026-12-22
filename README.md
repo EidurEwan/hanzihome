@@ -277,11 +277,33 @@ tones. A round goes from recognising the pattern to making sentences with it, dr
 or limits. **Daily grammar practice** on Today is one button for a short mixed round: at most one new point a
 day, taught first if you haven't read it, then the points you have left longest. The points are in `build/grammar/points.json`; `build/grammar/build.js` makes `site/data/gpoints.js`.
 
-**Phrases** (`#/phrases`, `site/phrases.js`) — common phrases, questions and answers by category: greetings, small
-talk, food, work, shopping, travel, entertainment, humour, feelings and health, with pinyin, English and sound. Learn
-a few at a time, then practise what you have learned: what it means, putting it together from word tiles, and the
-best reply to a question. Extra study, like Grammar. The content is `build/phrases/phrases.json`;
-`build/phrases/build.js` makes `site/data/phrases.js`.
+**Phrases** (`#/phrases`, `site/phrases.js`, `site/pattern.js`) — ten topics: greetings, small talk, food, work,
+shopping, travel, entertainment, humour, feelings and health. Each has six *patterns*, phrases with a gap to fill
+(我本来想…，可是…), and fifteen *set phrases*, questions and answers. A pattern's lesson has three steps: meet it, swap the
+words in its gaps, then type sentences with it. Set phrases are met one at a time, then typed. Either is learned only
+once you have typed it right from the English, and "I know this one" goes straight to that. Answers are taken in
+characters or in pinyin without tones, and in the other usual ways to say them. Practice, on what you have learned,
+asks what is due first. Extra study, like Grammar: it never adds to reviews. The set phrases are in
+`build/phrases/phrases.json` and the patterns in `build/phrases/patterns.js`; `build/phrases/build.js` makes
+`site/data/phrases.js`.
+
+**Listening** (`#/listen`, `site/listen.js`) — whole sentences by ear: the phrases you have learned, and the grammar
+sentences whose characters you all know. First you say what it means; once you've had it right, you put it together
+from its words, with two among them that weren't said. The browser's Chinese voice reads it, or without one the
+recordings of its words.
+
+**Recall** (`#/recall`, `site/recall.js`) — reviews the other way round: the English of a character or word you have
+learned, and you type the Chinese, in characters or pinyin. It keeps going until you stop: what is due first,
+and one you miss comes round again a few questions later. Another word that means the same gets you a second go.
+Tones count. A wrong answer shows the word you did say, and Wrap up ends with what you missed and what you can say.
+
+**Sentences** (`#/sentences`, `site/structure.js`) — for knowing the words but not how they fit together. 16 ways Chinese
+builds a sentence differently from English, from time and place before the verb to 把 and 被. Reading takes a sentence
+apart: tap the main verb, tap who it's about, choose what it means, then see it grow from its bones. Making goes the
+other way: put each new part where it goes, type the whole (or type it at once, if you turn the building off, and choose
+how hard the sentences are), then write your own, which Gemini marks if you have a key.
+Each structure comes back on its own schedule, reading apart from making. A story lists up to four of them to look out
+for. The sentences are written by hand in `site/data/structures.js`; `test/structures.js` checks them.
 
 **Tones** (`#/tones`, `site/tones.js`) — ear training on the people's recordings: hear one syllable and pick its tone,
 hear a two-syllable word and pick both, or hear a word with a tone change (你好, 不是, 一起) and pick what is actually
@@ -463,11 +485,16 @@ site/grammar.js         explains the grammar patterns in a Chinese sentence, off
 site/pinyin.js          turns pinyin into characters, offline, for the translator
 site/tour.js            the first-visit tutorial
 site/lookalike.js       look-alike practice
+site/listen.js          listening to whole sentences
+site/recall.js          English to Chinese
+site/structure.js       long sentences: reading and making them
+site/pattern.js         phrases with a gap to fill: their lesson and questions
 site/motion.js          animations: page entry, count-ups, confetti
 test/pinyin.js          checks pinyin.js
 test/grammar.js         checks grammar.js
 test/gpoints.js         checks the Grammar page's points, exercises and drills, and how a typed answer is checked
 test/phrases.js         checks the phrases
+test/structures.js      checks the Sentences page's structures, and where each part may go
 test/tones.js           checks the tone trainer's words, recordings and rounds, and which tones are weak
 test/charex.js          checks the characters' example sentences
 test/accuracy.js        scores textstory.js against the hand-glossed stories
@@ -640,8 +667,9 @@ part is for: [`desktop/PLAN.md`](desktop/PLAN.md).
 [`extension/`](extension/) is the desktop app's screen reader for Chrome, Edge and Firefox
 (140+). On any web page it:
 
-* puts a coloured underline under every Chinese word: green known, blue partly known (some of
-  its characters), red unknown (the reader's colours and rules), and keeps up as the page changes;
+* puts a coloured underline under every Chinese word: green known, blue partly known (you
+  know some or all of its characters, but haven't marked the word itself), red unknown, and
+  keeps up as the page changes. Marking something Known puts it in your reviews at Novice I;
 * shows the reader's word popup for the word under the pointer while you hold Ctrl (on its
   own, so Ctrl+C never opens it; Alt or Shift in the toolbar menu), glossed in the context of
   its sentence, with its three choices (Add to lessons, with its sentence as the example;

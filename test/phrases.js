@@ -17,7 +17,8 @@ let n = 0;
 const check = (name, fn) => { fn(); n++; console.log('ok  ' + name); };
 const isHan = s => /[一-鿿]/.test(s);
 const units = HZ.phrases.flatMap(c => c.units);
-const sentences = units.flatMap(u => [u.ex, ...(u.answers || [])]);
+const patterns = HZ.phrases.flatMap(c => c.patterns);
+const sentences = [...units.flatMap(u => [u.ex, ...(u.answers || [])]), ...patterns.flatMap(p => p.s.map(x => x.ex))];
 
 check('the categories are all there', () => {
   assert.strictEqual(new Set(HZ.phrases.map(c => c.id)).size, HZ.phrases.length);
@@ -31,7 +32,7 @@ check('the categories are all there', () => {
 });
 
 check('each phrase is one of a kind, as it is what your progress is kept under', () => {
-  const ids = units.map(u => u.id);
+  const ids = [...units, ...patterns].map(u => u.id);
   assert.deepStrictEqual(ids.filter((x, i) => ids.indexOf(x) !== i), []);
   assert(!ids.some(x => x.startsWith('#')));
 });
@@ -51,6 +52,29 @@ check('each sentence has its pinyin and English, and comes back whole', () => {
     zs.forEach((z, i) => { if (isHan(z)) assert(ps[i], `no pinyin for ${z} in ${ex[0]}`); });
     assert(/[a-z]/i.test(ex[2]), ex[0]);
     assert(/[。！？]$/.test(ex[0]), `${ex[0]} doesn't end in punctuation`);
+  }
+});
+
+const bare = s => s.replace(/[|，。？！、\s]/g, '');
+check('a pattern has gaps, five sentences that fill them, and what each of its words means', () => {
+  for (const c of HZ.phrases) assert.strictEqual(c.patterns.length, 6, c.id);
+  for (const p of patterns) {
+    const gaps = p.pat.filter(Array.isArray).length, own = p.pat.filter(t => !Array.isArray(t)).join('');
+    assert(gaps && p.name && p.en && p.use && p.words.length, p.key);
+    assert(!/[\/#?]/.test(p.key), `${p.key} goes in an address`);
+    for (const [w] of p.words) assert(own.includes(w), `${p.key}: ${w} isn't in ${own}`);
+    assert.strictEqual(p.s.length, 5, p.key);
+    assert.strictEqual(new Set(p.s.map(x => x.ex[2])).size, 5, `${p.key}: the English tells them apart`);
+    for (const x of p.s) {
+      assert.strictEqual(x.f.length, gaps, x.ex[0]);
+      assert.strictEqual(x.own.length, x.ex[0].split('|').length, x.ex[0]);
+      let i = 0;
+      assert.strictEqual(bare(x.ex[0]), bare(p.pat.map(t => (Array.isArray(t) ? x.f[i++][0] : t)).join('')));
+      for (const [w, py] of x.ok) assert(isHan(w) && /[a-z]/i.test(py) && bare(w) !== bare(x.ex[0]), w);
+    }
+    assert(!p.s.some(x => /睡\|不\|着/.test(x.ex[0]) && !/zháo/.test(x.ex[1])));
+    // three to choose from for every gap
+    for (let i = 0; i < gaps; i++) assert(new Set(p.s.map(x => bare(x.f[i][0]))).size >= 3, `${p.key}: gap ${i + 1}`);
   }
 });
 

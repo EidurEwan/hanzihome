@@ -1041,34 +1041,6 @@ function sentenceAround(el, w) {
 
 // ---------------------------------------------------------------------- hub
 
-/* Practice: extra study that doesn't change when anything comes back. Today shows the two
-   that change from day to day (brief); the Practice page (#/practice) shows them all. */
-function extraStudy(weak, brief, quiet) {
-  const icon = paths => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
-  const body = (ico, colour, title, note) => `<span class="ico ${colour}">${icon(ico)}</span>
-    <span class="xs-text"><b>${title}</b><small>${note}</small></span>`;
-  const doneToday = (Store.load().grammar._daily || {}).day === today();
-  // (on Today, quiet while lessons or reviews wait: those come first)
-  return `<section class="xs${quiet ? ' quiet' : ''}" aria-labelledby="xs-h">
-    ${brief ? `<h2 class="sec-h xs-head" id="xs-h">Practice <a class="small" href="#/practice">All practice →</a></h2>`
-      : '<h2 class="sr-only" id="xs-h">Practice</h2>'}
-    <div class="xs-grid">
-      <a class="xs-tile daily${doneToday ? ' done' : ''}" href="#/grammar/daily">${body(doneToday ? '<path d="m5 12.5 4.5 4.5L19 7.5"/>' : '<path d="M4 7h7v4H4zM13 7h7v4h-7zM8 15h8v4H8z"/>', 'white',
-        'Daily grammar practice', doneToday ? 'Done for today. Fancy another?' : 'Learn one point, then use it.')}</a>
-      ${brief && !weak ? '' : `<a class="xs-tile wide" href="#/weak">${body('<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r=".6" fill="currentColor"/>', 'pink',
-        'Weak spots', weak ? `${weak} to work on` : 'Nothing yet. What you keep missing will show up here.')}</a>`}
-      ${brief ? '' : `<a class="xs-tile" href="#/grammar">${body('<path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h11M9 8h6"/>', 'mint',
-        'Grammar', 'Explanations and practice')}</a>
-      <a class="xs-tile" href="#/phrases">${body('<path d="M4 5h16v11H9l-5 4zM8 9.5h8M8 12.5h5"/>', 'pink',
-        'Phrases', 'Common phrases, questions and answers')}</a>
-      <a class="xs-tile" href="#/tones">${body('<path d="M3 12h2l2-6 3 13 3-16 3 13 2-4h3"/>', 'yellow',
-        'Tones', 'Train your ear to hear the four tones')}</a>
-      <a class="xs-tile" href="#/lookalikes">${body('<rect x="3.5" y="3.5" width="11" height="11" rx="2"/><path d="M9.5 18.5v.5a1.5 1.5 0 0 0 1.5 1.5h8a1.5 1.5 0 0 0 1.5-1.5v-8A1.5 1.5 0 0 0 19 9.5h-.5"/>', 'sky',
-        'Look-alikes', 'Tell apart 未 and 末')}</a>`}
-    </div>
-  </section>`;
-}
-
 /* Today on a first visit, under the first lesson: how the days go (learn, review, read),
    and the other ways in: mark what you know, the tones, a story */
 function firstSteps() {
@@ -1093,239 +1065,6 @@ function firstSteps() {
         ${way('#/reader', '<path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H11v16H5.5A1.5 1.5 0 0 1 4 18.5zM20 5.5A1.5 1.5 0 0 0 18.5 4H13v16h5.5a1.5 1.5 0 0 0 1.5-1.5z"/>', 'sky', 'Try a story', 'Read with help on every word')}
       </div>
     </section>`;
-}
-
-/* Practice (#/practice): everything that is extra study, in one place. On top, the one thing
-   worth doing now; under it every kind of practice, each with where you are in it. It is drawn
-   at once from what is on this device, and again once the lists (grammar points, phrases,
-   look-alikes) have loaded, for the numbers that need them. */
-function pagePractice() {
-  drawPractice();
-  Promise.all([optional(need.gpoints()), optional(need.phrases()), optional(need.comps()),
-    HZ.lookalike ? null : optional(loadScript('data/lookalike.js'))])
-    .then(() => { if (currentPath() === '/practice') drawPractice(true); });
-}
-
-/* what each tile said last time Practice was open (this device only), so a tile whose
-   numbers moved since (a round just done) can light up once */
-const PR_SEEN = 'hanzihome.practiceSeen';
-function practiceChanged(lines) {
-  let was = null;
-  try { was = JSON.parse(sessionStorage.getItem(PR_SEEN) || 'null'); } catch (e) { /* no storage */ }
-  try { sessionStorage.setItem(PR_SEEN, JSON.stringify(lines)); } catch (e) { /* private mode */ }
-  if (!was) return new Set();
-  return new Set(Object.keys(lines).filter(k => was[k] !== undefined && was[k] !== lines[k]));
-}
-
-/* where you are in each kind of practice: a line to say so, and how far along (0 to 1, or
-   null where there is nothing to measure yet) */
-function practiceState() {
-  const d = Store.load(), now = Date.now(), day = 864e5;
-  const ago = t => !t ? null : now - t < day ? 'today' : now - t < 2 * day ? 'yesterday' : `${Math.floor((now - t) / day)} days ago`;
-  const out = {};
-  // grammar: the points read or practised, of all of them
-  const g = d.grammar || {};
-  const daily = (g._daily || {}).day === today();
-  if (HZ.gpoints) {
-    const seen = HZ.gpoints.filter(p => g[p.id] && (g[p.id].read || g[p.id].runs)).length, all = HZ.gpoints.length;
-    out.grammar = { line: seen ? `${seen} of ${all} points seen` : `${all} points, from the basics up`, p: seen / all };
-  } else out.grammar = { line: 'Explanations and practice', p: null };
-  out.grammar.last = Math.max(0, ...Object.entries(g).filter(([k]) => k[0] !== '_').map(([, v]) => v.last || v.read || 0));
-  out.daily = { done: daily };
-  // phrases: learned, of all of them, and when you last practised
-  const ph = d.phrases || {};
-  const phLast = Math.max(0, ...Object.entries(ph).map(([, v]) => v.last || v.learned || 0));
-  if (HZ.phrases) {
-    const all = HZ.phrases.reduce((n, c) => n + c.units.length, 0);
-    const have = Object.values(ph).filter(v => v.learned).length;
-    out.phrases = { line: have ? `${have} of ${all} learned${phLast ? ` · practised ${ago(phLast)}` : ''}` : `${all} to learn, in ${HZ.phrases.length} topics`, p: have / all };
-  } else out.phrases = { line: 'Common phrases, questions and answers', p: null };
-  out.phrases.last = phLast;
-  // tones: how often your ear is right, or your best round
-  const tn = d.tones || {};
-  let right = 0, heard = 0;
-  for (const t of [1, 2, 3, 4]) { const e = tn['ear:' + t]; if (e) { right += e[0]; heard += e[1]; } }
-  const rounds = Object.keys(TN_KINDS).map(k => tn[k]).filter(r => r && r.runs && r.of);
-  const tnLast = Math.max(0, ...rounds.map(r => r.last || 0));
-  out.tones = heard >= 6 ? { line: `Your ear: ${Math.round(100 * right / heard)}% right${tnLast ? ` · ${ago(tnLast)}` : ''}`, p: right / heard }
-    : rounds.length ? { line: `Best round: ${Math.max(...rounds.map(r => r.best))} of ${rounds[0].of}`, p: Math.max(...rounds.map(r => r.best / r.of)) }
-    : { line: 'Train your ear to hear the four tones', p: null };
-  out.tones.last = tnLast;
-  // look-alikes: the sets among what you've learned, how many you've practised, and the one you mix up most
-  const la = laStats(), known = laKnown();
-  out.looks = { line: 'Opens once you know two that look alike', p: null, open: false, last: Math.max(0, ...Object.values(la).map(x => x[2] || 0)) };
-  if (HZ.lookalike) {
-    const pool = [...known].filter(c => laKnownLike(c, known).length);
-    if (pool.length) {
-      const missed = c => (la[c] || [0, 0])[1];
-      const c = pool.slice().sort((a, b) => missed(b) - missed(a))[0], other = laKnownLike(c, known)[0];
-      const done = pool.filter(x => la[x]).length;
-      out.looks = { ...out.looks, open: true, pair: [c, other], p: done / pool.length,
-        line: `${missed(c) ? 'You mix up' : 'Tell apart'} <span class="han">${zhOne(c)}</span> and <span class="han">${zhOne(other)}</span> · ${pool.length} to practise` };
-    }
-  }
-  // writing: how often the right word is chosen, and the sentences written
-  const ns = typeof nsStats === 'function' ? Object.values(nsStats()) : [], wl = typeof wrLog === 'function' ? wrLog() : [];
-  const nsR = ns.reduce((n, x) => n + x[0], 0), nsN = ns.reduce((n, x) => n + x[0] + x[1], 0);
-  out.writing = { line: nsN || wl.length
-    ? [nsN && `Right word ${Math.round(100 * nsR / nsN)}%`, wl.length && `${wl.length} sentence${wl.length > 1 ? 's' : ''} written`].filter(Boolean).join(' · ')
-    : 'Pick the right word, then write your own', last: Math.max(0, ...ns.map(x => x[2] || 0), ...wl.map(x => x.at || 0)) };
-  // weak spots: what you keep missing, across all of it
-  const items = Math.min(wkItems().length, WK_ITEMS), looks = wkLooks().length, tone = wkTones() ? 1 : 0;   // (one round's worth)
-  out.weak = { n: items + looks + tone, items, looks, tone };
-  return out;
-}
-
-/* the one thing worth doing now: weak spots piling up, then the daily grammar, then a few weak
-   spots, then whatever you've left longest */
-function practiceNext(st) {
-  const mins = n => `about ${Math.max(1, Math.round(n))} minute${Math.round(n) > 1 ? 's' : ''}`;
-  const w = st.weak;
-  const what = [w.items && `${w.items} character${w.items > 1 ? 's' : ''}`, w.looks && `${w.looks} look-alike${w.looks > 1 ? 's' : ''}`, w.tone && 'a tone'].filter(Boolean).join(', ');
-  const weak = { href: '#/weak', colour: 'pink', title: `Clear ${w.n} weak spot${w.n > 1 ? 's' : ''}`,
-    why: `What you keep missing: ${what}. A round takes ${mins(w.n * 0.4)}.` };
-  if (w.n >= 3) return weak;
-  if (!st.daily.done) return { href: '#/grammar/daily', colour: 'mint', title: 'Daily grammar practice',
-    why: `One point: learn it, a few multiple choice questions, then five sentences of your own, ${mins(6)}.` };
-  if (w.n) return weak;
-  const DAY = 864e5, now = Date.now();
-  const left = [
-    st.looks.open && { href: '#/lookalikes', colour: 'sky', title: 'Look-alikes', last: st.looks.last,
-      why: `Twelve quick questions, ${mins(2)}, on characters you've learned that look alike.` },
-    { href: '#/tones', colour: 'yellow', title: 'Tones', last: st.tones.last, why: `Ten sounds to tell apart, ${mins(2)}.` },
-    { href: '#/writing', colour: 'sky', title: 'Writing', last: st.writing.last, why: `Ten sentences, each with a gap and words that all mean the same in English: pick the one that fits, ${mins(3)}.` },
-    { href: '#/phrases', colour: 'pink', title: 'Phrases', last: st.phrases.last, why: `A few phrases to learn whole, or a round on the ones you know, ${mins(3)}.` },
-  ].filter(Boolean).sort((a, b) => a.last - b.last);
-  const pick = left[0], days = Math.floor((now - pick.last) / DAY);
-  const when = !pick.last ? 'You haven\'t tried it yet.' : days < 1 ? 'Last practised earlier today.'
-    : days === 1 ? 'Last practised yesterday.' : `Last practised ${days} days ago.`;
-  return { ...pick, why: `${when} ${pick.why}` };
-}
-
-/* the suggestion, as Practice's lead card: its colour, and a few of what it is about */
-function practiceHero(next, st) {
-  const tone = t => `<svg viewBox="0 0 40 28" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" aria-hidden="true">${TN_SHAPE[t]}</svg>`;
-  const han = c => `<span class="han">${zhOne(c)}</span>`;
-  let kind = 'char', chips = [];
-  if (next.href === '#/weak') {
-    chips = wkItems().slice(0, 4).map(k => `<span class="han">${itemHtml(k)}</span>`);
-    if (!chips.length) chips = wkLooks().slice(0, 4).map(han);
-    if (!chips.length) chips = [1, 2, 3, 4].map(tone);
-  } else if (next.href === '#/grammar/daily') { kind = 'grammar'; chips = ['A', '+', han('是'), '+', 'B']; }
-  else if (next.href === '#/lookalikes') { kind = 'comp'; chips = (st.looks.pair || []).map(han); }
-  else if (next.href === '#/tones') { kind = 'sound'; chips = [1, 2, 3, 4].map(tone); }
-  else if (next.href === '#/writing') { kind = 'phrase'; chips = [han('知道'), '·', han('认识')]; }
-  else if (next.href === '#/phrases') {
-    kind = 'phrase';
-    const n = typeof phNext === 'function' && HZ.phrases ? phNext() : null;
-    chips = n && n.chips ? n.chips.slice(0, 3).map(han) : [han('你好')];
-  }
-  return { kind, eyebrow: 'Suggested now', chips, title: esc(next.title), sub: esc(next.why), go: 'Start', href: next.href };
-}
-
-/* Practice this week: the days you practised anything (from the times each kind keeps: a
-   round's last, a point read, a phrase learned, a look-alike or weak spot asked), the rounds
-   done in all, and how often you're right where that is counted. */
-function practiceWeek() {
-  const d = Store.load(), times = [];
-  for (const [k, v] of Object.entries(d.grammar || {})) if (k[0] !== '_' && v) times.push(v.last, v.read);
-  for (const v of Object.values(d.phrases || {})) if (v) times.push(v.last, v.learned);
-  for (const v of Object.values(d.tones || {})) if (v && v.last) times.push(v.last);
-  for (const v of Object.values(d.weak || {})) times.push(v);
-  const la = laStats();
-  for (const x of Object.values(la)) times.push(x[2]);
-  if (typeof nsStats === 'function') { for (const x of Object.values(nsStats())) times.push(x[2]); for (const x of wrLog()) times.push(x.at); }
-  const now = new Date(), dow = (now.getDay() + 6) % 7, monday = new Date(now.toDateString());
-  monday.setDate(monday.getDate() - dow);
-  const week = Array(7).fill(false);
-  for (const t of times) {
-    if (!t) continue;
-    const i = Math.floor((new Date(new Date(t).toDateString()) - monday) / 864e5);
-    if (i >= 0 && i < 7) week[i] = true;
-  }
-  const dailyDay = ((d.grammar || {})._daily || {}).day;
-  if (dailyDay === today()) week[dow] = true;
-  const runs = [...Object.entries(d.grammar || {}).filter(([k]) => k[0] !== '_').map(([, v]) => v),
-    ...Object.entries(d.phrases || {}).filter(([k]) => k[0] === '#').map(([, v]) => v),
-    ...Object.values(d.tones || {})].reduce((n, v) => n + ((v && v.runs) || 0), 0);
-  let r = 0, w = 0;
-  for (const x of Object.values(la)) { r += x[0]; w += x[1]; }
-  const tn = d.tones || {};
-  let er = 0, eh = 0;
-  for (const t of [1, 2, 3, 4]) { const e = tn['ear:' + t]; if (e) { er += e[0]; eh += e[1]; } }
-  return { week, dow, days: week.filter(Boolean).length, runs, looks: r + w >= 5 ? Math.round(100 * r / (r + w)) : null,
-    ear: eh >= 6 ? Math.round(100 * er / eh) : null, any: times.some(Boolean) || runs > 0 };
-}
-
-function practiceWeekHtml() {
-  const p = practiceWeek(), names = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
-  const stat = (label, value, note) => `<div><dt>${label}</dt><dd>${value}${note ? ` <small>${note}</small>` : ''}</dd></div>`;
-  return `<section class="card pr-week" aria-labelledby="pr-week-h">
-    <div class="pr-week-top"><h2 id="pr-week-h">This week</h2>
-      <span class="small muted">${p.days ? `Practised on ${p.days} day${p.days > 1 ? 's' : ''}` : p.any ? 'Nothing yet this week' : 'Your practice will show up here'}</span></div>
-    <ol class="pr-days">${p.week.map((on, i) => `<li class="${on ? 'on' : ''}${i === p.dow ? ' today' : ''}${i > p.dow ? ' future' : ''}"
-      aria-label="${names[i]}${i === p.dow ? ', today' : ''}: ${i > p.dow ? 'to come' : on ? 'practised' : 'no practice'}">
-      <span aria-hidden="true">${on ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>' : ''}</span>
-      <b aria-hidden="true">${i === p.dow ? 'Today' : 'MTWTFSS'[i]}</b></li>`).join('')}</ol>
-    <dl class="pr-stats">
-      ${stat('Rounds done', num(p.runs), 'in all')}
-      ${stat('Tones', p.ear === null ? '–' : `${p.ear}%`, p.ear === null ? 'not enough yet' : 'heard right')}
-      ${stat('Look-alikes', p.looks === null ? '–' : `${p.looks}%`, p.looks === null ? 'not enough yet' : 'told apart')}
-    </dl>
-  </section>`;
-}
-
-function drawPractice(final) {
-  const st = practiceState(), next = practiceNext(st);
-  // (compared once the lists are in, so the first, quicker drawing doesn't count as a change)
-  // Mixed practice: what goes into a round now, and how the last one went
-  const mixLine = st => {
-    const parts = [st.weak.n && 'weak spots', 'words', st.looks.open && 'look-alikes', 'tones'].filter(Boolean);
-    const what = parts.join(', ').replace(/, ([^,]*)$/, ' and $1').replace(/^./, c => c.toUpperCase());
-    const last = ls.get('hanzihome.mix');
-    return last && last.of ? `Last round ${Math.round(100 * last.right / last.of)}% · ${what}` : `${what} · about ${st.weak.n ? 5 : 4} min`;
-  };
-  const lines = { daily: String(st.daily.done), weak: String(st.weak.n), grammar: st.grammar.line, phrases: st.phrases.line,
-    tones: st.tones.line, looks: st.looks.line, writing: st.writing.line };
-  const moved = final ? practiceChanged(lines) : new Set();
-  const icon = paths => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
-  const ICO = {
-    daily: '<path d="M4 7h7v4H4zM13 7h7v4h-7zM8 15h8v4H8z"/>', check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
-    weak: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r=".6" fill="currentColor"/>',
-    grammar: '<path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h11M9 8h6"/>',
-    writing: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>',
-    mix: '<path d="M4 7h3c3.5 0 5.5 10 9 10h4M4 17h3c1.4 0 2.6-1.6 3.6-3.5M13.4 10.5C14.4 8.6 15.6 7 17 7h3M18 4.5 20.5 7 18 9.5M18 14.5l2.5 2.5-2.5 2.5"/>',
-    phrases: '<path d="M4 5h16v11H9l-5 4zM8 9.5h8M8 12.5h5"/>', tones: '<path d="M3 12h2l2-6 3 13 3-16 3 13 2-4h3"/>',
-    looks: '<rect x="3.5" y="3.5" width="11" height="11" rx="2"/><path d="M9.5 18.5v.5a1.5 1.5 0 0 0 1.5 1.5h8a1.5 1.5 0 0 0 1.5-1.5v-8A1.5 1.5 0 0 0 19 9.5h-.5"/>',
-  };
-  const bar = p => p === null || p === undefined ? '' : `<span class="xs-bar" aria-hidden="true"><i style="--w:${Math.round(100 * Math.min(1, p))}%"></i></span>`;
-  const tile = (href, ico, colour, title, line, p, cls = '', key = '') => `<a class="xs-tile${cls}${moved.has(key) ? ' pr-moved' : ''}" href="${href}"><span class="ico ${colour}">${icon(ico)}</span>
-    <span class="xs-text"><b>${title}</b><small>${line}</small>${bar(p)}</span></a>`;
-  const nextIco = { '#/weak': ICO.weak, '#/grammar/daily': ICO.daily, '#/lookalikes': ICO.looks, '#/tones': ICO.tones, '#/phrases': ICO.phrases, '#/writing': ICO.writing }[next.href];
-  app.innerHTML = '<h1 class="page-title">Practice</h1>' + withRail(`
-    <p class="lede">Extra practice, whenever you like. It never adds to your reviews.</p>
-    ${heroCard(practiceHero(next, st))}
-    <section class="xs pr-all" aria-labelledby="pr-all-h"><h2 class="sec-h" id="pr-all-h">All practice</h2>
-      <div class="pr-group"><h3 class="pr-group-h">Quick rounds <span>a few minutes, any day</span></h3>
-        <div class="xs-grid pr-grid">
-        ${tile('#/grammar/daily', st.daily.done ? ICO.check : ICO.daily, st.daily.done ? 'mint' : 'yellow', 'Daily grammar',
-          st.daily.done ? 'Done for today. Another?' : 'Learn a point, then use it', null, st.daily.done ? ' pr-done' : '', 'daily')}
-        ${tile('#/weak/mix', ICO.mix, 'purple', 'Mixed practice', mixLine(st), null, '', 'mix')}
-        ${tile('#/weak', ICO.weak, 'pink', 'Weak spots', st.weak.n ? `${st.weak.n} to work on` : 'Nothing to work on. Nice.', null, st.weak.n ? ' pr-alert' : ' pr-calm', 'weak')}
-        </div></div>
-      <div class="pr-group"><h3 class="pr-group-h">Grammar and words <span>at your own pace</span></h3>
-        <div class="xs-grid pr-grid">
-        ${tile('#/grammar', ICO.grammar, 'mint', 'Grammar', st.grammar.line, st.grammar.p, '', 'grammar')}
-        ${tile('#/phrases', ICO.phrases, 'pink', 'Phrases', st.phrases.line, st.phrases.p, '', 'phrases')}
-        ${tile('#/writing', ICO.writing, 'sky', 'Writing', st.writing.line, null, '', 'writing')}
-        </div></div>
-      <div class="pr-group"><h3 class="pr-group-h">Ear and eye <span>hearing tones, seeing differences</span></h3>
-        <div class="xs-grid pr-grid">
-        ${tile('#/tones', ICO.tones, 'yellow', 'Tones', st.tones.line, st.tones.p, '', 'tones')}
-        ${tile('#/lookalikes', ICO.looks, 'sky', 'Look-alikes', st.looks.line, st.looks.p, st.looks.open ? '' : ' pr-calm', 'looks')}
-        </div></div>
-    </section>
-    ${practiceWeekHtml()}`, true);
 }
 
 /* Choosing a learning path: on Today and on the Lessons page when nothing is queued and no
@@ -1541,7 +1280,7 @@ function drawStudy() {
     </div>
     ${fresh && !p.vacation ? firstSteps() : ''}
     ${fresh ? '' : streakCard()}
-    ${!p.vacation && !fresh ? extraStudy(wkCount(), true, !!(p.lessons.length || p.reviewsLeft)) : ''}
+    ${!p.vacation && !fresh ? practiceTile(!!(p.lessons.length || p.reviewsLeft)) : ''}
     ${/* the things to do, together (side by side when there is room); then the chart of how far you've come */ ''}
     ${(() => {
       const cards = (unsorted ? `<section class="card td-prompt cb-cta">
@@ -2849,7 +2588,10 @@ function reviewsDone() {
 /* The Items card: these items as coloured tiles, four ways. All (in the orders given in o.views:
    a flat list of keys, or [heading, keys, count] groups), by type, by SRS stage, and by when each
    comes back. o.before (stages before a session) adds Promoted/Demoted and Before/After to the
-   stage chart; o.pick marks the ones a button will go over; o.good splits By type into two rows. */
+   stage chart; o.pick marks the ones a button will go over; o.good splits By type into two rows.
+   Recall's summary shows its own version: o.tabs ([[tab, label]]) is which tabs, o.dueAt(k) when each
+   comes back, o.big tiles large enough to read, o.mark(k) a class for a tile, and o.detail(k) the html
+   of a panel beside the tiles for the one pressed (o.first to begin with), in place of the card on hover. */
 const SS_BIG = 0;                        // (more items than this: each view built as it is first shown, and glided on a canvas; every card, now)
 const ssBuild = new Map();               // a big card's id -> its views' builders
 function itemsCard(keys, o = {}) {
@@ -2859,7 +2601,7 @@ function itemsCard(keys, o = {}) {
   const byKind = k => (d.items[k].kind || 'char');
   const day0 = new Date(now).setHours(0, 0, 0, 0);
   const dayOf = t => Math.max(0, Math.round((new Date(t).setHours(0, 0, 0, 0) - day0) / 864e5));
-  const due = k => d.items[k].due && d.items[k].stage >= 1;
+  const dueAt = o.dueAt || (k => d.items[k].stage >= 1 && d.items[k].due), due = k => !!dueAt(k);
   const moveOf = k => { if (!before) return ''; const b = before[k], a = d.items[k].stage; return a > b ? 'up' : a < b ? 'down' : ''; };
 
   const glyph = k => byKind(k) === 'sound' ? soundGlyph(k) : `<span class="han">${zh(glyphOf(k))}</span>`;
@@ -2867,13 +2609,14 @@ function itemsCard(keys, o = {}) {
   const tile = (k, tiny) => {
     const it = d.items[k], len = byKind(k) === 'word' ? Math.min(4, [...glyphOf(k)].length) : 1;
     const move = before && before[k] !== it.stage ? `${Learn.stageName(before[k])} → ${Learn.stageName(it.stage)}` : '';
-    return `<a class="fc-chip ss-t ${byKind(k)} l${len}${pick.has(k) ? ' pick' : ''}" href="${itemHref(k)}" data-k="${esc(k)}"
+    return `<a class="fc-chip ss-t ${byKind(k)} l${len}${pick.has(k) ? ' pick' : ''}${o.mark ? ` ${o.mark(k)}` : ''}"${o.detail ? ` aria-pressed="${k === o.first}" role="button"` : ''} href="${itemHref(k)}" data-k="${esc(k)}"
       data-move="${esc(move)}" aria-label="${esc(`${itemText(k)} ${it.pin || primary(it) || ''}`)}">${tiny ? '' : glyph(k)}</a>`;
   };
   // the more there are, the smaller the tiles (36px for up to 120, down to 10px); below 16px
   // the glyphs go, and hovering a tile shows its card (fcPopover)
   const fit = n => Math.round(Math.max(10, Math.min(36, 36 * Math.sqrt(120 / Math.max(1, n)))));
   const tiles = (ks, cls = '') => {
+    if (o.big) return `<div class="ss-tiles big">${ks.map(k => tile(k)).join('')}</div>`;
     const t = cls ? 0 : fit(ks.length);
     return `<div class="ss-tiles ${cls}${t ? ` fit${t < 16 ? ' tiny' : ''}" style="--t:${t}px` : ''}">${ks.map(k => tile(k, t && t < 16)).join('')}</div>`;
   };
@@ -2948,32 +2691,50 @@ function itemsCard(keys, o = {}) {
   // Next review: by how far off (due already, for ones waiting in the reviews)
   const BUCKETS = [['Due now', -1, -1], ['Today', 0, 0], ['Tomorrow', 1, 1], ['2–3 days', 2, 3], ['4–7 days', 4, 7],
     ['8–14 days', 8, 14], ['15+ days', 15, Infinity]];
-  const when = k => d.items[k].due <= now ? -1 : dayOf(d.items[k].due);
-  const byDue = keys.filter(due).sort((a, b) => d.items[a].due - d.items[b].due);
+  const when = k => dueAt(k) <= now ? -1 : dayOf(dueAt(k));
+  const byDue = keys.filter(due).sort((a, b) => dueAt(a) - dueAt(b));
   const nextCols = BUCKETS.map(([label, a, b]) => ({ label, title: label,
     ks: byDue.filter(k => { const n = when(k); return n >= a && n <= b; }) })).filter(c => c.ks.length);
-  const nextPane = () => nextCols.length ? cols(nextCols, nextCols.map((c, i) =>
+  const nextPane = () => o.big && nextCols.length ? nextCols.map(c => group(c.label, c.ks.length, tiles(c.ks))).join('') : nextCols.length ? cols(nextCols, nextCols.map((c, i) =>
     `<span class="ss-lab" style="grid-column:${i + 1}">${esc(c.label)}</span>`).join(''))
     : '<p class="small muted">None of these are scheduled.</p>';
 
   // (the stage pane's outer part is small; its charts are what wait)
   const panes = { type: later('pane:type', typePane), stage: lazy ? later('pane:stage', () => stagePane) : stagePane, next: later('pane:next', nextPane) };
   if (lazy) ssBuild.set(id, build); else ssBuild.delete(id);
-  return `<section class="card ss-card ss-items" id="${id}" data-view0="${esc(views[0][0])}"${lazy ? ' data-big' : ''}>
+  const tabs = o.tabs || [['all', 'All'], ['type', 'By type'], ['stage', 'SRS stage'], ['next', 'Next review']];
+  const pane = t => tabs.some(([v]) => v === t);
+  return `<section class="card ss-card ss-items${o.detail ? ' has-detail' : ''}" id="${id}" data-view0="${esc(views[0][0])}"${lazy ? ' data-big' : ''}>
       <div class="ss-items-head"><h2 class="ss-h">${o.title || 'Items'} <span class="ss-count">${o.count || `<b>${keys.length}</b> total`}</span></h2>
-        ${seg('tab', [['all', 'All'], ['type', 'By type'], ['stage', 'SRS stage'], ['next', 'Next review']], 'all')}</div>
+        ${seg('tab', tabs, 'all')}</div>
+      ${o.detail ? `<div class="ss-split"><div class="ss-detail" aria-live="polite">${o.first ? o.detail(o.first) : ''}</div><div class="ss-panes">` : ''}
       <div data-pane="all">${allPane}</div>
-      <div data-pane="type" hidden${lz('pane:type')}>${panes.type}</div>
-      <div data-pane="stage" hidden${lz('pane:stage')}>${panes.stage}</div>
-      <div data-pane="next" hidden${lz('pane:next')}>${panes.next}</div>
+      ${pane('type') ? `<div data-pane="type" hidden${lz('pane:type')}>${panes.type}</div>` : ''}
+      ${pane('stage') ? `<div data-pane="stage" hidden${lz('pane:stage')}>${panes.stage}</div>` : ''}
+      ${pane('next') ? `<div data-pane="next" hidden${lz('pane:next')}>${panes.next}</div>` : ''}
+      ${o.detail ? '</div></div>' : ''}
     </section>`;
 }
 /* the Items card's switches (the tab, All's order, the stage chart's filter and before/after),
    each change glided; and each tile's card on hover. Where every tile stands in every view is
    worked out once, ahead of time (and again when the card's width changes), so a switch only
    has to animate between two known layouts. */
-function wireItemsCard(card) {
+function wireItemsCard(card, detail) {
   if (!card) return;
+  // with a panel (o.detail): a tile shows itself there, and stays the one shown in every view
+  let picked = (card.querySelector('.ss-t[aria-pressed="true"]') || { dataset: {} }).dataset.k;
+  const press = () => card.querySelectorAll('.ss-t').forEach(t => t.setAttribute('aria-pressed', t.dataset.k === picked));
+  if (detail) card.addEventListener('click', e => {
+    const t = e.target.closest('.ss-t');
+    if (!t || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    e.preventDefault();
+    picked = t.dataset.k;
+    press();
+    const box = card.querySelector('.ss-detail');
+    box.innerHTML = detail(picked);
+    // (what is in the panel, not the panel: on a phone there are tiles under it)
+    if (!Motion.reduced()) for (const x of box.firstElementChild.children) x.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 180, easing: 'ease-out' });
+  });
   const state = { tab: 'all', all: card.dataset.view0, move: 'all', when: 'after' };
   const big = card.hasAttribute('data-big'), build = ssBuild.get(card.id) || {};
   // a big card's view, drawn the first time it is about to show
@@ -2982,6 +2743,7 @@ function wireItemsCard(card) {
     el.innerHTML = build[key]();
     el.removeAttribute('data-lazy');
     delete build[key];
+    if (detail) press();
     wireSounds(el);
   };
   const apply = st => {
@@ -3041,7 +2803,7 @@ function wireItemsCard(card) {
     g.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b));
     ssGlide(card, () => apply(state), from, layouts && layouts.get(keyOf(state)));
   });
-  fcPopover(card);
+  if (!detail) fcPopover(card);
   wireSounds(card);
 }
 

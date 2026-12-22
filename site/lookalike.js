@@ -11,8 +11,8 @@
  *
  * #/lookalikes/<characters> practises those characters and their look-alikes, the learned
  * ones again (the character page's "Looks like" links there). Practice doesn't touch the review
- * schedule; how often you mix each character up is kept on this device
- * (localStorage), so the ones you miss come up more. Needs app.js and study.js. */
+ * schedule: when each comes back in the daily practice is prac.js's, and how often you mix it up
+ * is kept on this device (localStorage), so the ones you miss come up more. Needs app.js and study.js. */
 
 'use strict';
 
@@ -26,6 +26,7 @@ const laNeed = () => Promise.all([
 ]);
 const laStats = () => { try { return JSON.parse(localStorage.getItem(LA_STATS) || '{}'); } catch (e) { return {}; } };
 function laLog(c, ok) {
+  pracLog('l:' + c, ok);
   const s = laStats(), x = s[c] || [0, 0, 0];
   x[ok ? 0 : 1]++;
   x[2] = Date.now();
@@ -41,6 +42,13 @@ const laKnown = () => Learn.knownChars(Store.load());
 /* the look-alikes of a character that you have learned */
 const laKnownLike = (c, known) => laLike(c).filter(x => known.has(x));
 
+/* one question: the character among its look-alikes, or its meaning among theirs */
+function laQuestion(t, known) {
+  const opts = shuffle([t, ...laKnownLike(t, known).slice(0, 3)]);   // the most alike first
+  const kind = new Set(opts.map(laMean)).size === opts.length && Math.random() < 0.4 ? 'mean' : 'pick';
+  return { t, opts, kind };
+}
+
 /* a round: which characters to ask, the ones mixed up most (and not seen lately)
    first, then a little at random */
 function laRound(only) {
@@ -55,12 +63,7 @@ function laRound(only) {
   const picks = pool.map(c => [c, weight(c)]).sort((a, b) => b[1] - a[1]).map(x => x[0]);
   const qs = [];
   for (let i = 0; qs.length < LA_ROUND && picks.length; i++) {
-    const t = picks[i % picks.length];
-    const others = laKnownLike(t, known).slice(0, 3);   // the most alike first
-    const opts = shuffle([t, ...others]);
-    const means = new Set(opts.map(laMean));
-    const kind = means.size === opts.length && Math.random() < 0.4 ? 'mean' : 'pick';
-    qs.push({ t, opts, kind });
+    qs.push(laQuestion(picks[i % picks.length], known));
     if (i >= picks.length * 3) break;
   }
   return { qs, i: 0, right: 0, missed: [], answered: null, only };
@@ -98,7 +101,7 @@ function drawLookalike() {
   }
   if (s.i >= s.qs.length) return s.onDone ? s.onDone(s) : laDone();
   const q = s.qs[s.i], a = s.answered;
-  const head = practiceHead(`Look-alikes${s.only ? `: ${zhOne(s.only)}` : ''}`, s.i, s.qs.length, s.res || [], s.onDone ? null : '#/practice');
+  const head = s.head || practiceHead(`Look-alikes${s.only ? `: ${zhOne(s.only)}` : ''}`, s.i, s.qs.length, s.res || [], s.onDone ? null : '#/practice');
   const state = c => !a ? '' : c === q.t ? ' right' : c === a.choice ? ' wrong' : ' dim';
   let ask;
   if (q.kind === 'pick') {
@@ -113,12 +116,12 @@ function drawLookalike() {
   }
   const parts = laParts(q.opts);
   const compare = a ? `<section class="card la-compare">
-      <p class="la-verdict ${a.ok ? 'ok' : 'bad'}">${a.ok ? 'Right!' : `That was ${zhOne(a.choice)}. This one is ${zhOne(q.t)}.`}</p>
+      <p class="la-verdict ${a.ok ? 'ok' : 'bad'}">${a.ok ? 'Right!' : `That was ${zhOne(a.choice)}. This one is ${zhOne(q.t)}.`}</p>${pracWhen('l:' + q.t)}
       <div class="la-set">${q.opts.map((c, n) => `<a class="la-card${c === q.t ? ' target' : ''}" href="#/character/${encodeURIComponent(c)}" target="_blank">
         <span class="han">${zhOne(c)}</span><b>${esc(laPin(c))}</b><span class="m">${esc(laMean(c))}</span>
         ${parts[n].length ? `<span class="la-parts">${parts[n].map(x => `<i class="${x.own ? 'own' : ''}">${esc(x.p)}</i>`).join('+')}</span>` : ''}</a>`).join('')}</div>
       ${parts.some(ps => ps.some(x => x.own)) ? '<p class="small muted">The highlighted parts are what tell them apart.</p>' : ''}
-      <p class="row"><button class="btn" id="la-next">${s.i + 1 < s.qs.length ? 'Next' : 'See how you did'}</button>
+      <p class="row"><button class="btn" id="la-next">${s.head || s.i + 1 < s.qs.length ? 'Next' : 'See how you did'}</button>
         <span class="small muted">or press Enter</span></p></section>` : '';
   app.innerHTML = head + `<section class="la-q">${ask}</section>` + compare;
   if (!a) Motion.play(app.querySelector('.la-q'), 'm-deal');
@@ -183,7 +186,7 @@ function laDone() {
 /* keys: 1 to 4 answer, Enter goes on */
 document.addEventListener('keydown', e => {
   const s = laState;
-  if (!s || !/^\/(lookalikes|weak)/.test(currentPath()) || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (!s || !/^\/(lookalikes|weak|practice\/today)/.test(currentPath()) || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.target.closest('input, textarea, select')) return;
   const q = s.qs[s.i];
   if (!q) return;

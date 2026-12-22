@@ -36,6 +36,7 @@ const lsWrite = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } 
 const nsStats = () => lsRead(NS_STATS, {});
 const wrLog = () => lsRead(WR_LOG, []);
 function nsLog(id, ok) {
+  pracLog('w:' + id, ok);
   const s = nsStats(), x = s[id] || [0, 0, 0];
   x[ok ? 0 : 1]++;
   x[2] = Date.now();
@@ -164,7 +165,7 @@ function drawChoose() {
   const { set, q, opts } = s.qs[s.i], a = s.answered;
   const ok = w => w === q[1] || (q[4] || []).includes(w);
   const state = w => !a ? '' : w === q[1] ? ' right' : w === a.choice ? (ok(w) ? ' right' : ' wrong') : (q[4] || []).includes(w) ? ' also' : ' dim';
-  const head = practiceHead(s.title || `Choose the word${s.only ? `: ${set.w.map(x => zhOne(x[0])).join(' ')}` : ''}`, s.i, s.qs.length, s.res, s.back || '#/writing');
+  const head = s.head || practiceHead(s.title || `Choose the word${s.only ? `: ${set.w.map(x => zhOne(x[0])).join(' ')}` : ''}`, s.i, s.qs.length, s.res, s.back || '#/writing');
   const ask = `<section class="ns-q">
     <p class="ns-sent han">${nsSentence(q, a ? q[1] : '', a ? (a.ok ? 'ok' : 'bad') : '')}</p>
     ${a ? `<p class="ns-py">${esc((HZ.nearsynPin || {})[q[0].replace('_', q[1])] || '')}${Sound.canSay()
@@ -177,13 +178,13 @@ function drawChoose() {
     ? (a.choice === q[1] ? 'Right!' : `Right: ${zhOne(a.choice)} works here too. The usual choice is ${zhOne(q[1])}.`)
     : `Not ${zhOne(a.choice)} here. It's ${zhOne(q[1])}.`;
   const explain = a ? `<section class="card ns-explain">
-      <p class="la-verdict ${a.ok ? 'ok' : 'bad'}">${verdict}</p>
+      <p class="la-verdict ${a.ok ? 'ok' : 'bad'}">${verdict}</p>${pracWhen('w:' + set.id)}
       <p class="ns-why">${esc(q[3])}${a.ok && a.choice === q[1] && also.length ? ` <span class="muted">(${also.map(zhOne).join(', ')} would also do.)</span>` : ''}</p>
       <div class="ns-cmp">${set.w.map(([w, g]) => `<a class="ns-cmp-w${w === q[1] ? ' target' : ''}" href="#/word/${encodeURIComponent(w)}" target="_blank">
         <span class="han">${zhOne(w)}</span><b>${esc(nsPin(w))}</b><span>${esc(g)}</span></a>`).join('')}</div>
       <p class="ns-tipline"><b>Rule of thumb</b> ${esc(set.tip)}</p>
-      <p class="row"><button class="btn" id="ns-next">${s.i + 1 < s.qs.length ? 'Next' : 'See how you did'}</button>
-        <a class="btn quiet" href="#/writing/write/${encodeURIComponent(q[1])}">Write a sentence with ${zhOne(q[1])}</a>
+      <p class="row"><button class="btn" id="ns-next">${s.head || s.i + 1 < s.qs.length ? 'Next' : 'See how you did'}</button>
+        ${s.head ? '' : `<a class="btn quiet" href="#/writing/write/${encodeURIComponent(q[1])}">Write a sentence with ${zhOne(q[1])}</a>`}
         <span class="small muted">or press Enter</span></p></section>` : '';
   app.innerHTML = head + ask + explain;
   if (!a) Motion.play(app.querySelector('.ns-q'), 'm-deal');
@@ -249,7 +250,7 @@ function nsDone() {
 /* keys: 1 to 3 answer, Enter goes on */
 document.addEventListener('keydown', e => {
   const s = nsState;
-  if (!s || !(/^\/writing\/choose/.test(currentPath()) || (s.onDone && /^\/weak/.test(currentPath()))) || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (!s || !(/^\/writing\/choose/.test(currentPath()) || (s.onDone && /^\/practice\/today/.test(currentPath()))) || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.target.closest('input, textarea, select')) return;
   const x = s.qs[s.i];
   if (!x) return;

@@ -78,8 +78,8 @@ const until = async (fn, what, ms = 15000) => {
     // ---- colour
     const page = await ctx.newPage();
     await page.goto(page0);
-    // two colours only: known ('learned') and unknown ('new')
-    const counts = () => page.evaluate(() => Object.fromEntries(['learned', 'new']
+    // known ('learned'), partly known ('learning') and unknown ('new')
+    const counts = () => page.evaluate(() => Object.fromEntries(['learned', 'learning', 'new']
       .map(k => [k, CSS.highlights.has('hz-' + k) ? CSS.highlights.get('hz-' + k).size : 0])));
     await until(async () => (await counts()).new >= 10, 'words underlined');
     const c0 = await counts();
@@ -100,10 +100,16 @@ const until = async (fn, what, ms = 15000) => {
     await until(async () => { const s = (await storage('store')).store; return s && s.status['我'] === 'learned'; },
       'store copied from the site');
     ok('progress comes over from the site');
-    // 今 only partly known from an older version, and 天 not at all: 今天 is known all the same
-    await until(async () => (await counts()).learned >= 2, 'page recoloured');
-    assert(!(await page.evaluate(() => CSS.highlights.has('hz-learning'))), 'no partly known colour');
-    ok('the page recolours: 我们 and 今天 known (a word with any known character is known)');
+    // both characters of 我们, and one of 今天 (今, marked Learning by an older version): but neither word
+    const words = k => page.evaluate(k => CSS.highlights.has('hz-' + k) ? [...CSS.highlights.get('hz-' + k)].map(String) : [], k);
+    await until(async () => (await words('learning')).includes('我们'), 'page recoloured');
+    assert((await words('learning')).includes('今天'), 'some characters known: partly');
+    assert(!(await words('learned')).includes('我们'), 'the characters alone do not make the word known');
+    ok('the page recolours: 我们 and 今天 partly known (their characters are, the words are not)');
+    await hz.evaluate(() => Store.setWStatus('我们', 'learned', { pin: 'wǒ men', mean: 'we' }));
+    await until(async () => (await words('learned')).includes('我们'), '我们 known');
+    assert(!(await words('learning')).includes('我们'));
+    ok('a word marked Known itself is known');
 
     // ---- the look-up popup
     await page.bringToFront();
@@ -142,11 +148,12 @@ const until = async (fn, what, ms = 15000) => {
     await until(() => page.evaluate(() => document.querySelector('hanzihome-popup').style.display === 'block'), 'popup again');
     await page.keyboard.up('Control');
     await page.locator('hanzihome-popup .wp-char button[data-s="learned"]').first().click();
-    await until(async () => (await counts()).learned > before.learned, '银行 recoloured as known');
+    await until(async () => (await words('learning')).includes('银行'), '银行 recoloured as partly known');
+    await until(async () => ((await storage('store')).store.items || {})['银'] === 'Novice I', '银 at Novice I');
     await until(() => page.evaluate(() => !!document.querySelector('hanzihome-popup')
       .shadowRoot.querySelector('.wp-char button.on.learned')), 'popup shows the mark');
     if (shots) await page.screenshot({ path: path.join(shots, 'marked.png') });
-    ok('marking 银 Learned in the popup recolours 银行 at once');
+    ok('marking 银 Known in the popup recolours 银行 at once, and puts 银 at Novice I');
     await until(() => hz.evaluate(() => Store.load().status['银'] === 'learned'), 'site store has 银');
     await until(async () => ((await storage('queue')).queue || []).length === 0, 'queue emptied');
     ok('the open HanziHome tab made the change in its own store');
@@ -160,7 +167,8 @@ const until = async (fn, what, ms = 15000) => {
     await hz2.goto(site + '#/study');
     await until(() => hz2.evaluate(() => Store.load().status['行'] === 'learned'), 'applied on the next visit');
     await until(async () => ((await storage('queue')).queue || []).length === 0, 'queue emptied again');
-    await until(async () => (await counts()).learned > before.learned, '银行 still known');
+    assert.strictEqual(await hz2.evaluate(() => Learn.stageName(Store.load().items['行'].stage)), 'Novice I', 'the site has it at Novice I');
+    assert((await words('learning')).includes('银行'), 'every character known, but not the word: still partly');
     ok('a change made with HanziHome closed is made the next time it opens');
 
     // add the word to the lessons
@@ -171,6 +179,13 @@ const until = async (fn, what, ms = 15000) => {
     assert(ex && ex.text.includes('我们今天去银行了'), 'its sentence is the example: ' + JSON.stringify(ex));
     await until(() => page.evaluate(() => /In lessons|Novice|Apprentice/.test(document.querySelector('hanzihome-popup').shadowRoot.textContent)), 'popup says so');
     ok('Add to lessons puts 银行 in the site\'s lessons, with its sentence');
+
+    // marked Known while it waits for its lesson: Novice I in the popup and on the site
+    await page.locator('hanzihome-popup button[data-ws="learned"]').click();
+    await until(async () => (await words('learned')).includes('银行'), '银行 known');
+    await until(() => page.evaluate(() => /✓ Novice I(?!I)/.test(document.querySelector('hanzihome-popup').shadowRoot.textContent)), 'popup says Novice I');
+    await until(() => hz2.evaluate(() => Learn.stageName(Store.load().items['银行'].stage) === 'Novice I'), 'Novice I on the site');
+    ok('marking 银行 Known puts it at Novice I, there and on the site');
 
     // ---- read in HanziHome
     await sw.evaluate(() => new Promise(res => {

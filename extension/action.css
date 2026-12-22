@@ -1,7 +1,7 @@
 :root {
   --bg: #f6f4ef; --panel: #ffffff; --panel-2: #ebe8e1; --ink: #222222; --ink-2: #6b6b6b;
   --line: #e6e2d9; --accent: #8a6c00; --yellow: #fde24d; --yellow-edge: #d4b21f;
-  --learned: rgb(34, 197, 94); --new: rgb(183, 55, 70);
+  --learned: rgb(34, 197, 94); --learning: rgb(59, 130, 246); --new: rgb(183, 55, 70);
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
@@ -24,6 +24,7 @@ p { margin: 0; }
 .colours.off { opacity: .45; }
 .dot { display: inline-block; width: 14px; height: 3px; border-radius: 2px; }
 .dot.learned { background: var(--learned); }
+.dot.learning { background: var(--learning); }
 .dot.new { background: var(--new); }
 .muted { color: var(--ink-2); font-size: 12px; }
 .counts { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 12.5px; }

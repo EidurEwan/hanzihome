@@ -1,12 +1,16 @@
 /* phrases.js — common phrases, questions and answers, by category (#/phrases). Extra study:
- * nothing here is scheduled, or counts towards the day's lessons, reviews, limits or streak.
- * A phrase is taught first, and practice only uses the ones you have learned, whatever
- * characters are in them: a phrase is learned whole.
+ * nothing here counts towards the day's lessons, reviews, limits or streak. When each phrase
+ * comes back in the daily practice is prac.js's.
+ * A phrase is taught first, and counts as learned once you have typed it from its English.
+ * Practice only uses the ones you have learned, whatever characters are in them. Two kinds:
+ * patterns, with a gap to fill (pattern.js), and set phrases, learned whole.
  * (Store.data.phrases = {phrase: {learned}, '#category': {runs, best, of, last}})
  *
  *   #/phrases              the categories
  *   #/phrases/ID           one category: everything in it
- *   #/phrases/ID/learn     the next few, one at a time
+ *   #/phrases/ID/learn     the next few set phrases: met one at a time, then typed
+ *   #/phrases/ID/check     the ones you say you know: typed, to be marked learned
+ *   #/phrases/ID/KEY       the lesson on a pattern
  *   #/phrases/ID/practice  a round on what you have learned in it
  *   #/phrases/all/practice a round on everything you have learned
  *
@@ -17,11 +21,12 @@ const PH_BATCH = 5, PH_ROUND = 8;
 const PH_POINT = { mark: [''] };             // a round's sentences have nothing to highlight
 const phStore = () => Store.load().phrases;
 const phLearned = u => !!(phStore()[u.id] && phStore()[u.id].learned);
-const phUnits = () => HZ.phrases.flatMap(c => c.units.map(u => ({ ...u, cat: c.id })));
+const phUnits = () => HZ.phrases.flatMap(c => [...c.units, ...c.patterns.map(p => ({ ...p, ex: p.s[0].ex }))].map(u => ({ ...u, cat: c.id })));
+const phAll = c => [...c.units, ...c.patterns];
 const phZh = ex => ex[0].split('|').join('');
 function phMark(u, on) {
   const d = Store.load();
-  if (on) d.phrases[u.id] = { learned: Date.now() }; else delete d.phrases[u.id];
+  if (on) d.phrases[u.id] = { learned: Date.now() }; else { delete d.phrases[u.id]; delete d.prac['p:' + u.id]; }
   Store.save();
 }
 /* the speed phrases are said at here: normal, or slow (this device only) */
@@ -36,8 +41,8 @@ function phSay(text) {
 const phSpeaking = () => !!((window.speechSynthesis && (speechSynthesis.speaking || speechSynthesis.pending))
   || (Sound.el && !Sound.el.paused && !Sound.el.ended));
 const phSayBtn = text => (Sound.canSay() ? `<button type="button" class="btn quiet ph-say" data-say-text="${esc(text)}" aria-label="Hear ${esc(text)}">▶</button>` : '');
-function phWireSay() {
-  app.querySelectorAll('[data-say-text]').forEach(b => b.addEventListener('click', () => { phStopAll(); phSay(b.dataset.sayText); }));
+function phWireSay(at = app) {
+  at.querySelectorAll('[data-say-text]').forEach(b => b.addEventListener('click', () => { phStopAll(); phSay(b.dataset.sayText); }));
 }
 
 /* Play all: every phrase in the category, and each question's replies, one after another,
@@ -63,7 +68,7 @@ async function phPlayAll() {
   if (phPlaying) return phStopAll();
   const run = phPlaying = { stop: false };
   phPaintPlay();
-  const items = [...app.querySelectorAll('.ph-row [data-say-text]')].map(b => ({ text: b.dataset.sayText, el: b.closest('.ph-bub, .ph-row') }));
+  const items = [...app.querySelectorAll(':is(.ph-row, .pn-tile) [data-say-text]')].map(b => ({ text: b.dataset.sayText, el: b.closest('.ph-bub, .ph-row, .pn-tile') }));
   const wait = ms => new Promise(ok => setTimeout(ok, ms));
   const alive = () => !run.stop && items.length && items[0].el.isConnected;
   for (const it of items) {
@@ -133,29 +138,23 @@ function phNext() {
 }
 
 function phList() {
-  const total = phUnits().length, have = phUnits().filter(phLearned).length, next = phNext();
-  const due = phUnits().filter(phLearned).length >= 3;
+  const units = phUnits(), learned = units.filter(phLearned), pattern = pnNext(), next = pattern ? null : phNext(), now = Date.now();
+  const due = learned.filter(u => (pracGet('p:' + u.id) || { due: 0 }).due <= now).length, open = learned.length >= 3, n = open ? Math.min(due || PH_ROUND, PH_ROUND) : 0;
+  const topic = pattern && HZ.phrases.find(c => c.id === pattern.cat);
+  const learn = pattern ? { kind: 'phrase', eyebrow: `New pattern · ${esc(topic.title)}`, chips: pnChips(pattern), title: esc(pattern.name), sub: esc(pattern.en), go: 'Learn it', href: pnHref(pattern) }
+    : { kind: 'phrase', eyebrow: next.eyebrow, chips: (next.chips || [next.glyph]).map(t => `<span class="han">${zhOne(t)}</span>`), title: esc(next.title), sub: next.why.replace(/^\d+ new phrases?, one at a time\. /, ''), go: next.go, href: next.href };
   app.innerHTML = `<h1 class="page-title">Phrases</h1>
-    <p class="lede">Everyday phrases, questions and answers, learned whole.</p>
-    ${heroCard({ kind: 'phrase', eyebrow: `${next.eyebrow}${next.href.endsWith('/learn') ? ` · ${esc(next.title)}` : ''}`,
-      chips: (next.chips || [next.glyph]).map(t => `<span class="han">${zhOne(t)}</span>`),
-      title: next.href.endsWith('/learn') ? `${next.go.replace('Learn ', '')} new phrase${next.go === 'Learn 1' ? '' : 's'}` : esc(next.title),
-      sub: next.why.replace(/^\d+ new phrases?, one at a time\. /, ''), go: next.go, href: next.href })}
-    <div class="pt-grid three">
-      ${ptTile('Learned', `<b class="pt-big">${have} <small>of ${total}</small></b>${ptBar(have / total, 'phrase')}`)}
-      ${ptTile('Practise', due ? `<a class="pt-link" href="#/phrases/all/practice">A round on everything you've learned →</a>`
-        : '<span class="pt-note">Opens once you have learned three phrases.</span>')}
-      ${ptTile('How it works', '<span class="pt-note">Learned whole, a few at a time. Never added to your reviews.</span>')}
-    </div>
-    <div class="pt-label"><h2>${HZ.phrases.length} topics</h2><span>Do them in any order</span></div>
+    <p class="lede">Learn a pattern once, then say hundreds of things with it.</p>
+    <div class="sf-two">${heroCard(learn)}
+      ${heroCard(open ? { kind: 'word', eyebrow: 'Practice', chips: due ? [`<b>${due}</b>`] : [`<b>${learned.length}</b>`, '<span>learned</span>'], title: due ? 'Ready to practise' : 'Nothing due', sub: due ? 'What you learned before, coming back' : `A round on the ${learned.length} you have learned keeps them fresh`, go: due ? `Practise ${n}` : 'Practise anyway', href: '#/phrases/all/practice' }
+        : { kind: 'word', eyebrow: 'Practice', chips: [`<b>${learned.length}</b>`, '<span>of 3</span>'], title: 'Opens soon', sub: 'Learn three phrases or patterns first', go: 'See the first topic', href: `#/phrases/${HZ.phrases[0].id}` })}</div>
+    <div class="pt-label pn-topics"><h2>Topics</h2><span>${learned.length} of ${units.length} learned</span></div>
     <div class="pt-grid ph-cats">${HZ.phrases.map(c => {
-      const n = c.units.filter(phLearned).length, all = n === c.units.length, here = next.href === `#/phrases/${c.id}/learn`;
-      const eg = c.units.find(u => !u.answers) || c.units[0];
-      return `<a class="pt-tile pt-item ph-cat${all ? ' all' : ''}${here ? ' here' : ''}" href="#/phrases/${c.id}"><span class="ico ${c.colour} han" aria-hidden="true">${esc(c.glyph)}</span>
-        <span class="pt-text"><span class="pt-row"><b>${esc(c.title)}</b>${here ? `<span class="pt-tag">${next.eyebrow}</span>` : all ? '<span class="pt-tag done">All learned</span>' : ''}</span>
-          <small>${esc(c.blurb)}</small>
-          <span class="pt-eg han">${zhOne(phZh(eg.ex))}</span>
-          <span class="pt-prog">${ptBar(n / c.units.length, 'phrase')}<small>${n} of ${c.units.length}</small></span></span></a>`;
+      const of = phAll(c), n = of.filter(phLearned).length, all = n === of.length, eg = c.patterns.find(p => !phLearned(p)) || c.patterns[0];
+      return `<a class="pt-tile pt-item ph-cat${all ? ' all' : ''}" href="#/phrases/${c.id}"><span class="ico ${c.colour} han" aria-hidden="true">${esc(c.glyph)}</span>
+        <span class="pt-text"><span class="pt-row"><b>${esc(c.title)}</b>${all ? '<span class="pt-tag done">All learned</span>' : ''}</span>
+          <span class="pt-eg han">${zhOne(pnText(eg))}</span>
+          <span class="pt-prog">${ptBar(n / of.length, 'phrase')}<small>${n} of ${of.length}</small></span></span></a>`;
     }).join('')}</div>`;
 }
 
@@ -168,59 +167,85 @@ function phRow(u) {
       ${u.note ? `<p class="small muted ph-note">${esc(u.note)}</p>` : ''}`}</div>
     <div class="ph-acts">${u.answers ? '' : phSayBtn(phZh(u.ex))}
       <button type="button" class="ph-toggle${on ? ' on' : ''}" data-unit="${esc(u.id)}" aria-pressed="${on}"
-        aria-label="${on ? 'Learned. Unmark it' : 'Mark learned'}" data-tip="${on ? 'Learned · unmark' : 'Mark learned'}">${PH_TICK}</button></div>
+        aria-label="${on ? 'Learned. Unmark it' : 'I know this one: type it'}" data-tip="${on ? 'Learned · unmark' : 'I know this one'}">${PH_TICK}</button></div>
   </div>`;
 }
 
+/* a topic: what to do next, then its patterns, set phrases and questions, one of the three at a time */
+let phTab = { cat: '', tab: 'patterns' };
 function phCat(c) {
   phStopAll();
-  const left = c.units.filter(u => !phLearned(u)), have = c.units.length - left.length;
-  const canPractise = have >= 1 && phUnits().filter(phLearned).length >= 3;
-  const phrases = c.units.filter(u => !u.answers), qa = c.units.filter(u => u.answers);
-  const acts = (cls = '') => `${left.length ? `<a class="btn${cls}" href="#/phrases/${c.id}/learn">Learn ${Math.min(PH_BATCH, left.length)} new</a>` : ''}
-    ${canPractise ? `<a class="btn${left.length ? ' quiet' : ''}${cls}" href="#/phrases/${c.id}/practice">Practise</a>` : ''}`;
-  const n = Math.min(PH_BATCH, left.length);
+  if (phTab.cat !== c.id) phTab = { cat: c.id, tab: 'patterns' };
+  const all = phAll(c), learned = all.filter(phLearned), have = learned.length, of = all.length, left = c.units.filter(u => !phLearned(u)), pattern = pnNext(c.id);
+  const open = phUnits().filter(phLearned).length >= 3, canPractise = have >= 1 && open;
+  const due = learned.filter(u => (pracGet('p:' + u.id) || { due: 0 }).due <= Date.now()).length, n = Math.min(PH_BATCH, left.length);
+  const TABS = [['patterns', 'Patterns', c.patterns], ['phrases', 'Set phrases', c.units.filter(u => !u.answers)], ['questions', 'Questions', c.units.filter(u => u.answers)]];
+  const next = [
+    pattern && { kind: 'phrase', eyebrow: 'Next pattern', chips: pnChips(pattern), title: esc(pattern.name), sub: esc(pattern.en), go: 'Learn it', href: pnHref(pattern) },
+    canPractise && { kind: 'word', eyebrow: 'Practice', chips: due ? [`<b>${due}</b>`] : [`<b>${have}</b>`, '<span>learned</span>'], title: due ? 'Ready to practise' : 'Nothing due',
+      sub: due ? 'What you learned here, coming back' : 'Another round keeps them fresh', go: due ? 'Practise' : 'Practise anyway', href: `#/phrases/${c.id}/practice` },
+    left.length && { kind: 'grammar', eyebrow: 'Set phrases', chips: phChips(left, c.glyph).map(t => `<span class="han">${zhOne(t)}</span>`), title: `${n} new ${n === 1 ? 'phrase' : 'phrases'}`,
+      sub: 'Said whole, just as they are', go: `Learn ${n}`, href: `#/phrases/${c.id}/learn` },
+  ].filter(Boolean).slice(0, 2);
   app.innerHTML = `<p class="crumb"><a href="#/phrases">Phrases</a> / ${esc(c.title)}</p>
-    <div id="ph-head">${heroCard({ kind: 'phrase', eyebrow: `Topic · ${have} of ${c.units.length} learned`,
-      chips: [`<span class="han">${esc(c.glyph)}</span>`], title: esc(c.title), sub: `${esc(c.blurb)}${ptBar(have / c.units.length, 'on-card')}`,
-      ...(left.length ? { go: `Learn ${n} new`, href: `#/phrases/${c.id}/learn` } : { go: 'Practise', href: `#/phrases/${c.id}/practice` }),
-      note: left.length && canPractise ? `<a href="#/phrases/${c.id}/practice">Or practise the ${have} you know</a>`
-        : canPractise ? '' : 'Practice opens once you have learned three phrases.' })}</div>
-    ${Sound.canSay() ? `<section class="pt-tile ph-listen"><button type="button" class="btn ph-play pt-play-all" data-play-all aria-pressed="false">▶ Play all</button>
-      <span class="pt-note">Every phrase and reply, one after another</span>
-      ${phSpeedHtml()}</section>` : ''}
-    ${left.length || canPractise ? `<div class="ph-bar-wrap"><div class="ph-bar" id="ph-bar" aria-hidden="true">
-      <span class="ph-bar-t"><span class="ico ${c.colour} han">${esc(c.glyph)}</span><b>${esc(c.title)}</b><small>${have} / ${c.units.length}</small></span>
-      <span class="ph-bar-acts">${Sound.canSay() ? '<button type="button" class="btn quiet small ph-play" data-play-all aria-pressed="false">▶ Play all</button>' : ''}${acts(' small')}</span></div></div>` : ''}
-    <div class="pt-label"><h2>Phrases · ${phrases.length}</h2><span>${phrases.filter(phLearned).length} learned · tap ✓ to mark one</span></div>
-    <div class="pt-grid ph-tiles">${phrases.map(phRow).join('')}</div>
-    <div class="pt-label"><h2>Questions and answers · ${qa.length}</h2><span>Learn the question, recognise the replies</span></div>
-    <div class="pt-grid one ph-tiles ph-qa">${qa.map(phRow).join('')}</div>`;
-  phWireSay();
+    <div class="pn-head"><span class="ico ${c.colour} han" aria-hidden="true">${esc(c.glyph)}</span>
+      <div><h1>${esc(c.title)}</h1><span class="pt-prog">${ptBar(have / of, 'phrase')}<small>${have} of ${of} learned</small></span></div></div>
+    <div class="sf-two" id="ph-head">${next.map(heroCard).join('')}</div>
+    <div class="ph-bar-wrap"><div class="ph-bar" id="ph-bar" aria-hidden="true">
+      <span class="ph-bar-t"><span class="ico ${c.colour} han">${esc(c.glyph)}</span><b>${esc(c.title)}</b><small>${have} / ${of}</small></span>
+      <span class="ph-bar-acts">${next.map((h, i) => `<a class="btn small${i ? ' quiet' : ''}" href="${h.href}">${h.go}</a>`).join('')}</span></div></div>
+    <div class="pn-tools"><div class="pn-tabs" role="tablist" aria-label="${esc(c.title)}">${TABS.map(([id, name, l]) =>
+      `<button type="button" role="tab" id="pn-tab-${id}" data-tab="${id}" aria-controls="pn-panel">${name} <small>${l.filter(phLearned).length}/${l.length}</small></button>`).join('')}</div>
+      ${Sound.canSay() ? `<span class="pn-listen"><button type="button" class="btn quiet ph-play" data-play-all aria-pressed="false">▶ Play all</button>${phSpeedHtml()}</span>` : ''}</div>
+    <div id="pn-panel" role="tabpanel"></div>`;
+  const panel = document.getElementById('pn-panel'), tabs = [...app.querySelectorAll('[data-tab]')];
+  const show = id => {
+    phStopAll();
+    phTab.tab = id;
+    tabs.forEach(b => { const on = b.dataset.tab === id; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; });
+    panel.setAttribute('aria-labelledby', 'pn-tab-' + id);
+    const list = TABS.find(t => t[0] === id)[2], fresh = list.filter(u => !phLearned(u)).length, k = id[0] === 'q' ? 'q' : 'p';
+    panel.innerHTML = id === 'patterns' ? `<div class="pt-grid pn-tiles">${c.patterns.map(p => pnTile({ ...p, cat: c.id }, pattern && p.id === pattern.id)).join('')}</div>`
+      : `<div class="pn-sub"><p class="muted">${k === 'q' ? 'Learn to ask the question, and to recognise the replies.' : 'Short things people say, learned whole.'}</p>
+          ${fresh ? `<span class="pn-batch"><a class="btn quiet" href="#/phrases/${c.id}/check-${k}">I know some of these</a><a class="btn" href="#/phrases/${c.id}/learn-${k}">Learn ${Math.min(PH_BATCH, fresh)}</a></span>` : ''}</div>
+        <div class="pt-grid ph-tiles${k === 'q' ? ' one ph-qa' : ''}">${list.map(phRow).join('')}</div>`;
+    phWireSay(panel);
+    wireToggles();
+  };
+  tabs.forEach((b, i) => {
+    b.addEventListener('click', () => show(b.dataset.tab));
+    b.addEventListener('keydown', e => {
+      const to = e.key === 'ArrowRight' ? i + 1 : e.key === 'ArrowLeft' ? i - 1 : -9;
+      if (to === -9) return;
+      const t = tabs[(to + tabs.length) % tabs.length];
+      show(t.dataset.tab); t.focus();
+    });
+  });
   phWirePlay();
   /* the buttons stay at hand once the card with them has scrolled away */
   const bar = document.getElementById('ph-bar'), head = document.getElementById('ph-head');
   if (bar) {
-    const acts = head.querySelector('.hero-go');
     const top = parseInt(getComputedStyle(document.documentElement).getPropertyValue('--topbar-h'), 10) || 60;
     let queued = false, shown = null;
     const check = () => {
       queued = false;
       if (!bar.isConnected) return window.removeEventListener('scroll', onScroll);
-      const show = acts.getBoundingClientRect().bottom < top;
-      if (show === shown) return;
-      shown = show;
-      bar.classList.toggle('on', show);
-      bar.setAttribute('aria-hidden', String(!show));
-      bar.querySelectorAll('a, button').forEach(a => { a.tabIndex = show ? 0 : -1; });
+      const away = head.getBoundingClientRect().bottom < top;
+      if (away === shown) return;
+      shown = away;
+      bar.classList.toggle('on', away);
+      bar.setAttribute('aria-hidden', String(!away));
+      bar.querySelectorAll('a, button').forEach(a => { a.tabIndex = away ? 0 : -1; });
     };
     const onScroll = () => { if (!queued) { queued = true; requestAnimationFrame(check); } };
     window.addEventListener('scroll', onScroll, { passive: true });
     check();
   }
-  app.querySelectorAll('.ph-toggle').forEach(b => b.addEventListener('click', () => {
+  const wireToggles = () => panel.querySelectorAll('.ph-toggle').forEach(b => b.addEventListener('click', () => {
     const y = window.scrollY, u = c.units.find(x => x.id === b.dataset.unit);
-    phMark(u, !phLearned(u));
+    // (to mark it learned, say it)
+    if (!phLearned(u)) return phProve(c, [u], { title: 'Do you know it?', done: () => { phCat(c); window.scrollTo(0, y); } });
+    phMark(u, false);
     phCat(c);
     window.scrollTo(0, y);
     const row = app.querySelector(`.ph-row[data-row="${CSS.escape(u.id)}"]`);
@@ -228,31 +253,31 @@ function phCat(c) {
     const again = row && row.querySelector('.ph-toggle');
     if (again) again.focus({ preventScroll: true });
   }));
+  show(phTab.tab);
 }
+/* the ✕ over a phrase asked from its tick: its topic is the address already, so draw it again */
+document.addEventListener('click', e => {
+  const a = e.target.closest && e.target.closest('.pq-head a.rv-icon'), id = (location.hash.match(/^#\/phrases\/([^/]+)$/) || [])[1];
+  const c = a && id && a.getAttribute('href') === location.hash && HZ.phrases && HZ.phrases.find(x => x.id === id);
+  if (c) { e.preventDefault(); phCat(c); window.scrollTo(0, 0); }
+});
 
-/* the next few, one at a time; each is learned when you go on from it */
+/* the next few, one at a time, then each typed from its English: the ones you can say are learned. opts, for the daily
+   practice: the phrases, the head drawn above each, and what comes after them */
 let phKeys = null;          // the Learn page's key handler, while it is open
-function phLearn(c) {
-  const batch = c.units.filter(u => !phLearned(u)).slice(0, PH_BATCH);
+function phLearn(c, opts = {}) {
+  const batch = opts.batch || c.units.filter(u => !phLearned(u)).slice(0, PH_BATCH);
   if (!batch.length) return phCat(c);
   let at = 0;
   const crumb = `<a href="#/phrases">Phrases</a> / <a href="#/phrases/${c.id}">${esc(c.title)}</a>`;
-  const done = () => {
-    const can = phUnits().filter(phLearned).length >= 3;
-    app.innerHTML = `<p class="crumb">${crumb}</p>
-      <section class="card gr-done"><h1>${batch.length} learned</h1>
-        <p class="muted">${can ? 'Try them out now, or come back whenever you like.' : 'Learn a few more and practice opens.'}</p>
-        <p class="gr-actions">${can ? `<a class="btn" href="#/phrases/${c.id}/practice">Practise</a>` : `<a class="btn" href="#/phrases/${c.id}/learn">Learn more</a>`}
-          <a class="btn quiet" href="#/phrases/${c.id}">${esc(c.title)}</a></p></section>`;
-    window.scrollTo(0, 0);
-  };
   let shown = false;
   const show = () => {
     const u = batch[at];
-    if (!u) return done();
+    if (!u) return phProve(c, batch, { ...opts, band: true, each: opts.each,
+      done: opts.done || (got => phProved(c, batch, got, crumb)) });
     shown = false;
     const ask = `What do you think ${u.answers ? 'they' : 'it'}&nbsp;<b>mean${u.answers ? '' : 's'}</b>?`;
-    app.innerHTML = `${practiceHead(`Phrases · ${esc(c.title)}`, at, batch.length, [], `#/phrases/${c.id}`)}
+    app.innerHTML = `${opts.head || practiceHead(`Phrases · ${esc(c.title)}`, at, batch.length, [], `#/phrases/${c.id}`)}
       <section class="ph-learn hide-en${u.answers ? ' ph-learn-qa' : ''}" id="ph-card">
         <p class="ph-recall small muted" id="ph-recall" hidden></p>
         ${u.answers ? `<p class="la-band ph-band">${ask}</p><div class="pt-tile">${phChatHtml(u, true)}</div>`
@@ -272,12 +297,12 @@ function phLearn(c) {
       card.classList.remove('hide-en');
       card.classList.add('shown-en');
       document.getElementById('ph-recall').hidden = true;
-      next.firstChild.textContent = (at + 1 < batch.length ? 'Got it, next' : 'Got it') + ' ';
+      next.firstChild.textContent = (at + 1 < batch.length ? 'Next' : 'Now say them') + ' ';
     };
     card.querySelectorAll('.ex-en, .ph-note, .ph-learn > p.muted').forEach(el => el.addEventListener('click', reveal));
     next.addEventListener('click', () => {
       if (!shown) return reveal();
-      phMark(u, true); at++; show();
+      at++; show();
     });
     next.focus({ preventScroll: true });
     window.scrollTo(0, 0);
@@ -303,6 +328,46 @@ function phLearn(c) {
   show();
 }
 
+/* a set phrase to type from its English. As what it is learned by it moves nothing in the
+   schedule: that starts once it is learned */
+function phTypeItem(u, noted) {
+  const first = u.ex[0].split('|')[0];
+  return { kind: 'custom', stage: 'say', tag: 'Say it', point: PH_POINT, full: u.ex, en: u.ex[2], frame: 'Say it in Chinese.', hint: first, noted,
+    check: v => ({ ok: pnTyped([u.ex], v) }),
+    draw(head, answered) { pnDraw(this, head, answered); } };
+}
+/* type these from their English: the ones you get right are learned, one you miss comes round
+   once more. opts: head(at) above them, each(u) as one is learned, done(the ones learned) */
+function phProve(c, units, opts) {
+  const got = new Set();
+  const item = u => phTypeItem(u, ok => {
+    if (!ok || got.has(u)) return;
+    got.add(u);
+    if (!phLearned(u)) phMark(u, true);
+    if (opts.each) opts.each(u);
+  });
+  const ask = (items, again) => grRun(items, '', (right, missed) => (missed.length && !again ? ask(missed, true) : opts.done(units.filter(u => got.has(u)))), {
+    head: at => opts.head || practiceHead(`${opts.title || 'Say them'} · ${esc(c.title)}`, at, items.length, [], `#/phrases/${c.id}`),
+    ...pnCard(() => `${again ? 'Once more · ' : ''}Say it`, esc(c.title)),
+  });
+  ask(units.map(item), false);
+}
+/* how that went */
+function phProved(c, units, got, crumb) {
+  const not = units.filter(u => !got.includes(u)), can = phUnits().filter(phLearned).length >= 3, more = c.units.some(u => !phLearned(u));
+  app.innerHTML = `<p class="crumb">${crumb}</p>
+    <section class="card gr-done"><h1>${got.length ? `${got.length} learned` : 'Not learned yet'}</h1>
+      <p class="muted">${!not.length ? (can ? 'They come back tomorrow in your daily practice.' : 'Learn a few more and practice opens.') : `${not.length === 1 ? 'This one stays' : 'These stay'} new until you can say ${not.length === 1 ? 'it' : 'them'}:`}</p>
+      ${not.map(u => `<div class="example gr-miss">${exampleHtml(u.ex, '')}</div>`).join('')}
+      <p class="gr-actions"><a class="btn" href="#/phrases/${c.id}">${esc(c.title)}</a>
+        ${more ? '<button type="button" class="btn quiet" id="ph-more">Learn more</button>' : ''}</p></section>`;
+  phWireMissSay();
+  const b = document.getElementById('ph-more');
+  // (a button: the page's address may be the lesson's already)
+  if (b) b.addEventListener('click', () => (location.hash === `#/phrases/${c.id}/learn` ? phLearn(c) : (location.hash = `#/phrases/${c.id}/learn`)));
+  window.scrollTo(0, 0);
+}
+
 /* n different things from the list that aren't the same as the answer, the list's own order
    kept: it is shuffled, with the better sources first */
 function phOthers(list, not, n) {
@@ -312,6 +377,7 @@ function phOthers(list, not, n) {
 }
 /* what can be asked of a phrase, using only what you have learned */
 function phExercises(u, learned) {
+  if (u.pat) return pnExercises(u);
   const out = [], others = shuffle(learned.filter(x => x.id !== u.id));
   const same = others.filter(x => x.cat === u.cat), away = others.filter(x => x.cat !== u.cat);
   // what it means: choosing among the meanings of others you have learned, its own category's first
@@ -343,11 +409,12 @@ function phExercises(u, learned) {
       }
     }
   }
-  return out;
+  // (each answer moves when the phrase comes back)
+  return out.map(x => ({ ...x, prac: 'p:' + u.id }));
 }
 /* a round: a turn for each phrase in a new order, then round again with what it hasn't been asked */
 function phRound(units, learned) {
-  const pools = shuffle(units).map(u => shuffle(phExercises(u, learned))), round = [];
+  const pools = units.map(u => shuffle(phExercises(u, learned))), round = [];
   for (let i = 0; round.length < PH_ROUND && pools.some(q => q.length); i++) {
     const q = pools[i % pools.length];
     if (q.length) round.push(q.pop());
@@ -355,7 +422,9 @@ function phRound(units, learned) {
   return round;
 }
 function phPractice(c) {
-  const learned = phUnits().filter(phLearned), units = c ? learned.filter(u => u.cat === c.id) : learned;
+  // (what is due first, then what is due soonest)
+  const learned = phUnits().filter(phLearned), dueAt = new Map(learned.map(u => [u.id, (pracGet('p:' + u.id) || {}).due || 0]));
+  const units = shuffle(c ? learned.filter(u => u.cat === c.id) : learned).sort((a, b) => dueAt.get(a.id) - dueAt.get(b.id));
   const round = learned.length >= 3 ? phRound(units, learned) : [];
   if (!round.length) return c ? phCat(c) : phList();
   const key = '#' + (c ? c.id : 'all');
@@ -391,6 +460,17 @@ async function pagePhrases(id, sub) {
   if (!c) {
     app.innerHTML = `<div class="card"><h1>Not found</h1><p class="empty">No such category.</p><p><a href="#/phrases">All phrases</a></p></div>`;
     return;
+  }
+  const pattern = sub && phUnits().find(u => u.cat === c.id && u.key === sub);
+  if (pattern) return pnLesson(pattern);
+  /* learn or check: any of its set phrases, or only the phrases (-p) or the questions (-q) */
+  const [, what, kind] = /^(learn|check)(-[pq])?$/.exec(sub || '') || [];
+  const left = what ? c.units.filter(u => !phLearned(u) && (!kind || !!u.answers === (kind === '-q'))) : [];
+  if (what) phTab = { cat: c.id, tab: kind === '-q' ? 'questions' : 'phrases' };
+  if (left.length && what === 'learn') return phLearn(c, { batch: left.slice(0, PH_BATCH) });
+  if (left.length) {
+    const ask = left.slice(0, 10);
+    return phProve(c, ask, { title: 'What you know already', done: got => phProved(c, ask, got, `<a href="#/phrases">Phrases</a> / <a href="#/phrases/${c.id}">${esc(c.title)}</a>`) });
   }
   return sub === 'practice' ? phPractice(c) : sub === 'learn' ? phLearn(c) : phCat(c);
 }

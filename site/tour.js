@@ -373,7 +373,7 @@ const SPOT_STEPS = [
   { at: ['#app .lx-hub'], title: 'Start here, every day',
     text: 'Today has your lessons and your reviews. Reviews first, then lessons if you have time.' },
   { at: ['#sidebar nav a[data-nav="/practice"]'], wide: true, title: 'Practice',
-    text: 'Extra practice whenever you like: grammar, phrases, tones by ear, look-alikes and your weak spots. None of it is scheduled.' },
+    text: 'A few minutes a day on what your reviews don’t cover: grammar, phrases, listening, look-alikes, and saying it from the English. It never adds to your reviews.' },
   { at: ['#sidebar nav a[data-nav="/reader"]'], wide: true, title: 'Reader',
     text: 'Short stories already written for each HSK level. Tap any word for its meaning, then add it to your lessons or mark it Known.' },
   { at: ['#sidebar nav a[data-nav="/words"]', '#sidebar nav a[data-nav="/explore"]', '#sidebar nav a[data-nav="/translate"]'],
