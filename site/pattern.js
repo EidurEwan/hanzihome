@@ -184,7 +184,7 @@ function pnLesson(u, opts = {}) {
   const swap = shuffle(u.s.slice(2)), say = shuffle([pnPick(u, u.s.slice(0, 2)), ...swap.slice(0, 2)]);
   const NAMES = [['Meet it', 1], ['Swap it', swap.length], ['Say it', say.length]], said = new Map();
 
-  const head = (stage, at) => opts.head || `<div class="dp-head"><a class="rv-icon" href="${back}" aria-label="Leave the lesson" title="Leave the lesson"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></a>
+  const head = (stage, at) => opts.head || `<div class="dp-head"><a class="rv-icon" href="${back}" aria-label="Leave the lesson" title="Leave the lesson">${mi('close')}</a>
     <div class="dp-parts" role="img" aria-label="${NAMES[stage][0]}, step ${stage + 1} of 3">${NAMES.map(([name, n], i) => `<div class="dp-part${i === stage ? ' on' : ''}" style="--n:${n === 1 ? 1.8 : n}"><div>${
       Array.from({ length: n }, (_, k) => `<i class="${i < stage || (i === stage && k < at) ? 'done' : i === stage && k === at ? 'now' : ''}"></i>`).join('')}</div><span>${name}</span></div>`).join('')}</div></div>`;
   const foot = stage => (opts.head ? `${NAMES[stage][0]}: step ${stage + 1} of 3` : esc(topic.title));
@@ -221,7 +221,7 @@ function pnLesson(u, opts = {}) {
     const next = pnNext();
     app.innerHTML = `<div class="pn-end"><div class="grl">${deck(`<div class="lx-band ${ok ? 'grammar' : 'phrase'} pn-meet"><h1>${ok ? esc(u.name) : 'Not learned yet'}</h1>${pnBand(u)}
           <p>${ok ? `Comes back ${Prac.when(pracGet('p:' + u.id).due, Date.now())} in your daily practice.` : 'It counts once you have typed a sentence with it right.'}</p></div>`, '', `<span class="dp-foot">${esc(topic.title)}</span>`, `<span class="dk-stage">${ok ? before ? 'Practised' : 'Pattern learned' : 'Nearly'}</span>`)}</div>
-      <section class="card pn-list"><h2>${skipped ? 'You said' : 'What you said'}</h2>${rows.map(([x, yes]) => `<div class="pn-row"><span class="pn-tick ${yes ? 'ok' : 'no'}">${yes ? PH_TICK : '✕'}<span class="sr-only">${yes ? 'Right' : 'Missed'}</span></span>
+      <section class="card pn-list"><h2>${skipped ? 'You said' : 'What you said'}</h2>${rows.map(([x, yes]) => `<div class="pn-row"><span class="pn-tick ${yes ? 'ok' : 'no'}">${yes ? PH_TICK : mi('close')}<span class="sr-only">${yes ? 'Right' : 'Missed'}</span></span>
         <div class="pn-main"><span class="han">${zhOne(phZh(x.ex))}</span><small>${esc(x.ex[2])}</small></div>${phSayBtn(phZh(x.ex))}</div>`).join('')}</section>
       <p class="gr-actions">${ok ? next ? `<a class="btn" href="${pnHref(next)}">Next pattern</a>` : '' : '<button type="button" class="btn" id="pn-again">Try again</button>'}
         <a class="btn quiet" href="${back}">${esc(topic.title)}</a> <a class="btn quiet" href="#/phrases">All phrases</a></p></div>`;

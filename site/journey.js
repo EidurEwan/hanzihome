@@ -202,9 +202,7 @@ const Journey = (() => {
   /* ---------------------------------------------------------------- the full journey */
 
   const ICON = {
-    back: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>',
-    next: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>',
-    close: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>',
+    back: mi('prev'), next: mi('next'), close: mi('close'),
   };
 
   function mapHtml(L) {
@@ -214,7 +212,7 @@ const Journey = (() => {
     const words = !!L[0].words;
     return `<div class="jm-top">
         <div class="jm-title"><h2 id="jm-map-t">Your HSK journey</h2>
-          <p>Each stretch is as long as what it holds. Pick a station, change your pace, and watch the dates move.</p></div>
+          <p>Pick a station or a pace, and watch the dates move.</p></div>
         <div class="jm-seg" role="group" aria-label="Measure the road by">
           <button type="button" data-measure="chars">Characters</button>
           <button type="button" data-measure="words"${words ? '' : ' disabled title="The word lists could not be loaded"'}>Words</button></div>
@@ -311,17 +309,16 @@ const Journey = (() => {
     const days = p > 0 ? Math.ceil(slots / p) : Infinity;
     const n = (x, one) => `${num(x)} ${one}${x === 1 ? '' : 's'}`;
     const extra = m() === 'chars' && L._slots && L._slots.parts
-      ? ` plus about ${num(L._slots.parts)} components and sounds they need first` : '';
+      ? ` plus about ${num(L._slots.parts)} parts and sounds` : '';
     dlg.querySelector('.jm-pace-body').innerHTML = done
       ? `<p>You have learned every ${m() === 'words' ? 'word' : 'character'} on the road.</p>`
-      : `<p class="small muted">${sp.total} new items a day: ${n(sp.words, 'word')}, and ${n(sp.chars, 'slot')} for characters and
-          what they need first. At that, if you keep it up:</p>
+      : `<p class="small muted">${n(sp.words, 'word')} and ${n(sp.chars, 'character slot')} a day. At that pace:</p>
         <dl><div><dt>${cur < L.length - 1 ? `Reach ${L[cur + 1].name}` : `Finish ${L[cur].name}`}</dt><dd>${dateIn(etaDays(L, cur))}</dd></div>
           <div><dt>The whole road</dt><dd>${dateIn(etaDays(L, L.length - 1))}</dd></div></dl>
         <p class="jm-note">${num(left)} ${unit()} left${extra}${isFinite(days) ? ` · ${n(days, 'day')}` : ''}.
           ${st.pace
-            ? `A what-if: your lessons stay at ${ownTotal() || 'their'} a day until you change them in <a href="#/settings">Settings</a>.`
-            : `Change your daily lessons in <a href="#/settings">Settings</a>.`}</p>`;
+            ? `Just a what-if: your lessons stay ${ownTotal() ? `at ${ownTotal()} a day` : 'as they are'}. <a href="#/settings">Change them</a>`
+            : `<a href="#/settings">Change your daily lessons</a>`}</p>`;
   }
 
   /* The dialog keeps one size: switching between characters and words, or the pace, changes

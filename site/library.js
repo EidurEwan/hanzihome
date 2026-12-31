@@ -42,7 +42,7 @@ const endingText = v => itemText('f:' + v).replace(/^-i$/, v === 'ih' ? '-i (buz
 const beginningText = v => v || HZ.sounds.initials[v][2] ? itemText('i:' + v) : 'none';
 const sylText = s => s.replace(/v/g, 'ü');
 
-const playBtn = (attrs, label) => `<button type="button" class="snd-play" ${attrs} aria-label="${esc(label)}">▶</button>`;
+const playBtn = (attrs, label) => `<button type="button" class="snd-play" ${attrs} aria-label="${esc(label)}">${mi('play', 'at')}</button>`;
 
 /* a card in a list: its sound, its picture, how much it is used, a play button */
 function libCard(k, key, name, why, count, href) {
@@ -58,16 +58,18 @@ function libCard(k, key, name, why, count, href) {
 
 function libHead(tab) {
   return `<h1 class="page-title">Sound library</h1>
-    <p class="lede">Every Mandarin syllable is a beginning, an ending and a tone. In a mnemonic the beginning is
-      a person, the ending is a building, and the tone is where at that building it happens.</p>
-    <div class="tabs">${LIB_TABS.map(([id, label]) => `<a class="${id === tab ? 'on' : ''}" href="#/sounds/${id}">${label}</a>`).join('')}</div>`;
+    ${miNotes([['person', `Beginning: a person`], ['house', `Ending: a building`], ['door', `Tone: a room in it`]])}
+    ${listBar(SOUND_LISTS, '/sounds/' + tab, 'on-page')}`;
 }
+
+/* "First tone: the scene happens in front of the building." is just "In front of the building." under its name */
+const tonePlace = s => s.replace(/^.*?the scene happens /, '').replace(/^./, x => x.toUpperCase());
 
 function libList(tab) {
   const S = HZ.sounds;
   if (tab === 'tones') {
     const n = countBy('tone');
-    return `<div class="snd-grid">${[1, 2, 3, 4, 5].map(t => libCard('t:' + t, `Tone ${t}`, S.tones[t][0], S.tones[t][1], n[t] || 0, `#/sounds/tone/${t}`)).join('')}</div>`;
+    return `<div class="snd-grid">${[1, 2, 3, 4, 5].map(t => libCard('t:' + t, `Tone ${t}`, S.tones[t][0], tonePlace(S.tones[t][1]), n[t] || 0, `#/sounds/tone/${t}`)).join('')}</div>`;
   }
   if (tab === 'beginnings') {
     const n = countBy('initial');
@@ -111,7 +113,7 @@ function libDetail(type, v, page) {
 
   if (type === 'tone' && S.tones[v]) {
     const rows = all.filter(r => String(r.tone) === v);
-    return back('tones') + head(`Tone ${v}`, S.tones[v][0], `${S.tones[v][1]} It sounds ${TONE_WORDS[v]}.`, playBtn(`data-part="t:${v}"`, 'Play tone ' + v))
+    return back('tones') + head(`Tone ${v}`, S.tones[v][0], `It sounds ${TONE_WORDS[v]}. The scene is ${tonePlace(S.tones[v][1]).replace(/^./, x => x.toLowerCase())}`, playBtn(`data-part="t:${v}"`, 'Play tone ' + v))
       + `<h2 class="sec-h">Hear the five tones</h2><div class="snd-tones">${[1, 2, 3, 4, 5].map(t => `<button type="button"
           class="snd-tone ${String(t) === v ? 'on' : ''}" data-part="t:${t}"><span class="han">${TONE_MA[t][1]}</span>${TONE_MA[t][0]}<small>${t} ${esc(S.tones[t][0])}</small></button>`).join('')}</div>`
       + used(rows, `/sounds/tone/${v}`);
@@ -161,6 +163,7 @@ async function pageSounds(type, v, page) {
   const html = tab ? libHead(tab) + libList(tab) : libDetail(type, decodeURIComponent(v || ''), page);
   app.innerHTML = html || `<div class="card"><h1>Not found</h1><p class="empty">No such sound.</p>
     <p><a href="#/sounds">Go to the sound library</a></p></div>`;
+  showOn(app.querySelector('.wd-src'));
   app.querySelectorAll('[data-part]').forEach(b => b.addEventListener('click', () => Sound.part(b.dataset.part)));
   app.querySelectorAll('[data-syl]').forEach(b => b.addEventListener('click', () => {
     // the character's own recording, for a neutral tone most of all, with the syllable behind it

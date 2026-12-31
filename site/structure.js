@@ -119,7 +119,7 @@ function stVerdict(kind, text) {
   const box = document.getElementById('gr-result'), v = box.querySelector('.gr-verdict'), when = box.querySelector('.prac-when'), top = document.createElement('div');
   box.className = `gr-result sf-res ${kind === 'no' ? 'no' : 'ok'}`;
   top.className = `sf-ver ${kind}`;
-  top.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${kind === 'no' ? 'M7 7l10 10M17 7L7 17' : 'm5 12.5 4.5 4.5L19 7.500'}"/></svg>`;
+  top.innerHTML = mi(kind === 'no' ? 'close' : 'tick');
   v.textContent = text;
   v.before(top);
   top.append(v);
@@ -386,14 +386,14 @@ function stHome() {
   const due = k => ready.filter(f => prac[k + f.id] && prac[k + f.id].due <= now).length, line = (k, what) => (due(k) ? `${due(k)} due` : what);
   const none = !ready.length;
   app.innerHTML = `<h1 class="page-title">Sentences</h1>
-    <p class="lede">For when you know the words but not how they fit together: take long sentences apart, then build your own.</p>
+    ${miNotes([['sentence', `Take long sentences apart`], ['build', `Then build your own`]])}
     <div class="sf-two">
       ${heroCard(none ? { kind: 'grammar', eyebrow: 'Opens soon', title: 'Learn a few more characters', sub: 'The sentences use common HSK 1 to 4 words.', go: 'Go to Today', href: '#/study' }
         : { kind: 'grammar', eyebrow: 'Read', chips: ['…', '→', '<span class="han">的</span>'], title: 'Take one apart', sub: `Find the bones, then the meaning · ${line('b:', `${ST_READ} sentences`)}`, go: 'Read', href: '#/sentences/read' })}
       ${none ? '' : heroCard({ kind: 'word', eyebrow: 'Make', chips: ['<span class="han">我</span>', '+', '…'], title: 'Make your own', sub: `From the English to the whole sentence · ${line('m:', `${ST_MAKE} sentences`)}`, go: 'Make', href: '#/sentences/make' })}
     </div>
     ${none ? '' : stChoose()}
-    <h2 class="pr-h">The structures</h2><p class="muted pr-sub">${all.length} ways Chinese builds a sentence differently from English. The dots show how your reading and making are going.</p>
+    <h2 class="pr-h">The structures</h2><p class="muted pr-sub">${all.length} ways Chinese differs from English. Dots show your reading and making.</p>
     <div class="sf-list">${all.map(f => `<a class="card sf-card" href="#/sentences/${f.id}"><span class="sf-lv">HSK ${f.level}</span><b>${esc(f.title)}</b>
       <span class="han">${zhOne(stZh(f.s[0]))}</span>${stStatus(f)}</a>`).join('')}</div>`;
 }
@@ -405,7 +405,7 @@ function stPage(f) {
       <p class="gr-actions"><a class="btn" href="#/sentences/${f.id}/read">Read some</a><a class="btn" href="#/sentences/${f.id}/make">Make some</a><a class="btn quiet" href="#/sentences/${f.id}/own">Write your own</a></p></section>
     <section class="card"><h2>See one grow</h2>${stGrowth(x)}
       <div class="sf-parts jobs">${x.parts.map(p => `<span class="sf-job"><em>${ST_ROLE[p.r][0]}</em>${stChunk(p, known, { tag: 'span', open: true })}</span>`).join('')}</div>
-      ${Sound.canSay() ? '<p class="gr-actions"><button type="button" class="btn quiet" id="sf-say">▶ Hear it</button></p>' : ''}</section>
+      ${Sound.canSay() ? `<p class="gr-actions"><button type="button" class="btn quiet" id="sf-say">${mi('play', 'at lead')}Hear it</button></p>` : ''}</section>
     <section class="card sf-mist"><h2>Watch out</h2><p class="han sf-no">${zhOne(f.mistake[0])}</p><p class="han sf-yes">${zhOne(f.mistake[1])}</p></section>
     ${mine.length ? `<section class="card"><h2>Yours</h2><ul class="sf-mine">${mine.map(o => `<li class="han">${esc(o.better || o.text)}</li>`).join('')}</ul></section>` : ''}
     ${next ? `<p class="gr-actions"><a class="btn quiet" href="#/sentences/${next.id}">Next: ${esc(next.short)}</a></p>` : ''}`;
@@ -444,12 +444,12 @@ function stOwn(f) {
   const check = async () => {
     const text = ta.value.trim();
     if (!text) return ta.focus();
-    if (!grHan(text).length) { out.innerHTML = '<p class="wr-msg bad">Write it in characters: switch your keyboard to Chinese (pinyin input) and type.</p>'; return; }
+    if (!grHan(text).length) { out.innerHTML = '<p class="wr-msg bad">Write it in characters, with a Chinese (pinyin) keyboard.</p>'; return; }
     if (!key) {
       // nobody to mark it: what to look for, and the one to compare with
       keep(text);
-      out.innerHTML = `<div class="wr-result"><p><b>Check it yourself, part by part.</b> Does yours go in this order?</p><ol class="sf-check">${jobs.map(p => `<li><b>${ST_ROLE[p.r][0]}</b> <span class="han">${zhOne(grJoin(p.zh))}</span></li>`).join('')}</ol>
-        <p class="small muted">To have your sentences marked, add a Google AI Studio key in <a href="#/settings">Settings → Translator</a>.</p>${acts}</div>`;
+      out.innerHTML = `<div class="wr-result"><p><b>Does yours go in this order?</b></p><ol class="sf-check">${jobs.map(p => `<li><b>${ST_ROLE[p.r][0]}</b> <span class="han">${zhOne(grJoin(p.zh))}</span></li>`).join('')}</ol>
+        <p class="small muted"><a href="#/settings">Add a Google AI key</a> to have them marked.</p>${acts}</div>`;
       return wire();
     }
     btn.disabled = true;

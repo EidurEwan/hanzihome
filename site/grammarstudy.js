@@ -26,8 +26,7 @@ const grZh = x => x.full[0].split('|').join('');
 const grJoin = s => s.split('|').join('');
 /* the exercises you can do: every character in them learned. A gap keeps the wrong options
    you know, and needs one at least. */
-function grReady(p) {
-  const known = Learn.knownChars(Store.load());
+function grReady(p, known = Learn.knownChars(Store.load())) {
   const can = s => grHan(s).every(c => known.has(c));
   return [
     ...p.gap.filter(x => can(grZh(x))).map(x => ({ kind: 'gap', stage: 'gap', point: p, ...x, wrong: x.wrong.filter(can) })).filter(x => x.wrong.length),
@@ -109,67 +108,140 @@ function grDrawTyped(x, head, answered, { recount } = answered) {
 const grMarked = (p, ex) => p.mark.find(m => ex[0].includes(m)) || p.mark[0];
 
 
-/* a point in the list: only what is its own (read, practised, ready), not what every
-   point would say */
-function grPointCard(p, can) {
-  const i = HZ.gpoints.indexOf(p);
-  const did = Store.load().grammar[p.id] || {};
-  const times = n => `${n} ${n === 1 ? 'time' : 'times'}`;
-  const note = did.runs ? `Practised ${times(did.runs)}${did.of ? ` · best ${did.best} of ${did.of}` : ''}`
-    : can ? `${can} ${can === 1 ? 'sentence' : 'sentences'} ready to practise` : '';
-  const tag = did.runs ? '' : did.read ? '<span class="gr-tag read">Read</span>' : can ? '<span class="gr-tag new">New</span>' : '';
-  return `<a class="card gr-card${did.read || did.runs ? ' seen' : ''}" href="#/grammar/${p.id}">
-    <span class="gr-num">${did.read || did.runs ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><span class="sr-only">Read. </span>' : i + 1}</span>
-    <span class="gr-card-text"><b class="han">${esc(p.title)}</b>
-      <span class="gr-pattern han">${esc(p.pattern)}</span>
-      ${note ? `<span class="gr-note">${note}</span>` : ''}
-    </span>${tag}</a>`;
+/* ---- the page: the next lesson, then the points of one level at a time ---- */
+
+const grSeen = p => { const did = Store.load().grammar[p.id]; return !!(did && (did.read || did.runs)); };
+
+/* a sentence or a pattern with the point's own words picked out */
+function grLit(p, text) {
+  const words = p.mark.filter(m => m && !m.includes('|')).sort((a, b) => b.length - a.length);
+  if (!words.length) return zhOne(text);
+  const split = new RegExp(`(${words.map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})`);
+  return text.split(split).filter(Boolean).map(t => words.includes(t) ? `<b class="gpl-key">${zhOne(t)}</b>` : zhOne(t)).join('');
 }
 
-/* where to carry on: a point you can practise and haven't read, then the first you haven't
-   read, then the one you have left longest */
-function grNextPoint(ready) {
-  const g = Store.load().grammar, seen = p => g[p.id] && (g[p.id].read || g[p.id].runs);
-  const unread = HZ.gpoints.filter(p => !seen(p));
-  const fresh = unread.find(p => ready.get(p)) || unread[0];
-  if (fresh) return { p: fresh, eyebrow: HZ.gpoints.some(seen) ? 'Up next' : 'Start here', go: 'Read' };
-  const practisable = HZ.gpoints.filter(p => ready.get(p));
-  if (!practisable.length) return null;
-  const last = p => (g[p.id] && g[p.id].last) || 0;
-  const p = practisable.slice().sort((a, b) => last(a) - last(b))[0];
-  return { p, eyebrow: 'Left longest', go: 'Practise', href: `#/grammar/${p.id}/practice` };
+/* the pattern, large: each way of saying it, and under it what it means where the pattern
+   says so ("不 + verb (isn't, won't)"). A bracket that is a part of the pattern stays in it. */
+function grPatternBig(p) {
+  return p.pattern.split(/\s+·\s+/).map(way => {
+    const m = way.match(/^(.*[^+\s])\s*\(([^+)][^)]*)\)$/);
+    return `<div class="gpl-way">${grFormula(m ? m[1] : way)}${m ? `<p>${esc(m[2])}</p>` : ''}</div>`;
+  }).join('');
 }
 
-/* a point's pattern, as a few chips for its card: the short parts of its first way of saying it
-   (A + 是 + B), or just its number when the parts are long */
-function grChips(p, n) {
-  const parts = p.pattern.split('·')[0].split('+').map(x => x.trim().replace(/[？?。]$/, '')).filter(Boolean);
-  if (parts.length < 2 || parts.length > 4 || parts.some(x => [...x].length > 4)) return [String(n)];
-  return parts.flatMap((x, i) => [...(i ? ['+'] : []), /[㐀-鿿]/.test(x) ? `<span class="han">${esc(x)}</span>` : esc(x)]);
+/* what the card at the top leads to. With enough characters for questions it is the daily
+   lesson, on the point the daily lesson will pick; until then, the next point to read, and
+   the characters its questions wait for.
+   {p, eyebrow, go, href, more: [href, label], note, lock: [characters]} */
+function grUpNext(known) {
+  const unread = HZ.gpoints.find(p => !grSeen(p)), pick = grDailyPick();
+  if (pick) {
+    const { p } = pick, day = Store.load().grammar._daily || {}, on = day.curDay === today() && day.cur === p.id;
+    return { p, eyebrow: on ? 'Carry on' : pick.fresh ? 'Up next' : 'Left longest', go: on ? 'Carry on' : 'Start lesson', href: '#/grammar/daily',
+      more: !grSeen(p) ? [`#/grammar/${p.id}`, 'Just read it'] : unread ? [`#/grammar/${unread.id}`, 'Read the next point'] : null,
+      note: 'A short read, then questions and sentences to make.' };
+  }
+  const p = unread || HZ.gpoints[0], lock = grLocked(p, known);
+  return { p, eyebrow: !unread ? 'Read again' : HZ.gpoints.some(grSeen) ? 'Up next' : 'Start here', go: 'Read', href: `#/grammar/${p.id}`, lock: lock ? lock.chars : [] };
+}
+
+function grNextCard(n) {
+  const { p } = n, ex = p.ex[0], pin = ex[1].split('|').filter(x => x.trim())
+    .map(x => x.trim().replace(/ (?=[aāáǎàoōóǒòeēéěè])/g, '’').replace(/ /g, '')).join(' ');   // (a word's syllables together)
+  return `<section class="gpl-next" aria-labelledby="gpl-next-h">
+    <div class="gpl-field">${grPatternBig(p)}</div>
+    <div class="gpl-say">
+      <div><p class="gpl-eyebrow">${n.eyebrow} · HSK ${p.level}, point ${HZ.gpoints.indexOf(p) + 1}</p>
+        <h2 id="gpl-next-h" class="han">${esc(p.title)}</h2></div>
+      <p class="gpl-why">${esc(p.why)}</p>
+      <div class="gpl-eg"><p class="han" lang="zh">${grLit(p, grJoin(ex[0]))}</p>
+        <p><span>${esc(pin)}</span> · ${esc(ex[2])}</p></div>
+      <div class="gpl-go">${grGo(n.go, n)}
+        ${n.more ? `<a class="gpl-more" href="${n.more[0]}">${n.more[1]}</a>` : ''}
+        ${n.lock && n.lock.length ? grLockTiles(n.lock, 'To practise it too, learn') : ''}</div>
+      ${n.note ? `<p class="gpl-note">${n.note}</p>` : ''}
+    </div></section>`;
+}
+
+/* a point in the list: its name and pattern, an example, and how you stand with it */
+function grRow(p, { ready, next, known, level }) {
+  const did = Store.load().grammar[p.id] || {}, seen = grSeen(p), n = ready.get(p), lock = n ? null : grLocked(p, known);
+  const note = did.runs && did.of ? `Best ${did.best} of ${did.of}` : n ? `${n} ${n === 1 ? 'sentence' : 'sentences'}${seen ? '' : ' ready'}` : '';
+  return `<li class="gpl-row${seen ? ' seen' : ''}">
+    <span class="gpl-num">${seen ? `${mi('tick')}<span class="sr-only">Read.</span>` : HZ.gpoints.indexOf(p) + 1}</span>
+    <div class="gpl-name"><a class="han" href="#/grammar/${p.id}">${esc(p.title)}</a>${p === next ? ' <span class="gpl-tag">Up next</span>' : ''}
+      <p class="han">${level ? `HSK ${p.level} · ` : ''}${esc(p.pattern.replace(/ \([^+)][^)]*\)(?= ·|$)/g, ''))}</p></div>
+    <div class="gpl-ex"><p class="han" lang="zh">${grLit(p, grJoin(p.ex[0][0]))}</p><p>${esc(p.ex[0][2])}</p></div>
+    <div class="gpl-end">${note ? `<span>${note}</span>` : ''}${
+      lock ? `<span>To practise, learn <span class="gpl-need han" lang="zh">${zhOne(lock.chars.slice(0, 4).join(''))}${lock.chars.length > 4 ? '…' : ''}</span></span>` : ''}${
+      seen && n ? `<a class="gpl-do" href="#/grammar/${p.id}/practice">Practise<span class="sr-only han"> ${esc(p.title)}</span></a>` : ''}</div></li>`;
+}
+
+/* which points the list shows. Kept while the app is open, so coming back from a point finds
+   the list as you left it; level null is the next point's */
+const grView = { level: null, show: 'all', q: '' };
+const GR_SHOW = [['all', 'All'], ['unread', 'To read'], ['ready', 'Ready', ' to practise'], ['read', 'Read']];
+
+/* a point's text to search: its name, pattern and examples, their pinyin without tones or spaces */
+const grPlain = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const grFindIn = p => grPlain([p.title, p.pattern, ...p.ex.flatMap(ex => [grJoin(ex[0]), toTrad(grJoin(ex[0])), ex[2]])].join('\n'))
+  + '\n' + p.ex.map(ex => grPlain(ex[1]).replace(/[^a-z]/g, '')).join('\n');
+function grFound(q) {
+  const plain = grPlain(q.trim()), pin = plain.replace(/[\s'’]/g, '');
+  return HZ.gpoints.filter(p => { const t = grFindIn(p); return t.includes(plain) || t.includes(pin); });
 }
 
 function grList() {
-  const g = Store.load().grammar, pts = HZ.gpoints;
-  const ready = new Map(pts.map(p => [p, grReady(p).length]));
-  const seen = p => !!(g[p.id] && (g[p.id].read || g[p.id].runs));
-  const nRead = pts.filter(seen).length, nReady = pts.filter(p => ready.get(p)).length;
-  const next = grNextPoint(ready);
-  const levels = [...new Set(pts.map(p => p.level))];
-  app.innerHTML = `<h1 class="page-title">Grammar</h1>
-    <p class="lede">Short explanations, and practice at building sentences. It never adds to your reviews.</p>
-    ${next ? heroCard({ kind: 'grammar', eyebrow: `${next.eyebrow} · point ${pts.indexOf(next.p) + 1}`, chips: grChips(next.p, pts.indexOf(next.p) + 1),
-      title: `<span class="han">${esc(next.p.title)}</span>`, sub: `<span class="han">${esc(next.p.pattern)}</span> · ${next.go === 'Read' ? 'a short read, then practice' : 'multiple choice, then five sentences'}`,
-      go: next.go, href: next.href || `#/grammar/${next.p.id}` }) : ''}
-    <div class="pt-grid three">
-      ${ptTile('Read', `<b class="pt-big">${nRead} <small>of ${pts.length}</small></b>${ptBar(nRead / pts.length, 'grammar')}`)}
-      ${ptTile('Ready to practise', `<b class="pt-big">${nReady}</b><span class="pt-note">Each opens once you know the characters in its sentences</span>`)}
-      ${ptTile('Daily lesson', `<a class="pt-link" href="#/grammar/daily">Learn one point →</a><span class="pt-note">then make five sentences with it</span>`)}
-    </div>
-    ${levels.map(l => {
-      const here = pts.filter(p => p.level === l), done = here.filter(seen).length;
-      return `<div class="pt-label"><h2>Around HSK ${l}</h2><span>${done} / ${here.length} read</span></div>
-      <div class="gr-list">${here.map(p => grPointCard(p, ready.get(p))).join('')}</div>`;
-    }).join('')}`;
+  const pts = HZ.gpoints, known = Learn.knownChars(Store.load());
+  const ready = new Map(pts.map(p => [p, grReady(p, known).length]));
+  const up = grUpNext(known), levels = [...new Set(pts.map(p => p.level))];
+  const tests = { all: () => true, unread: p => !grSeen(p), ready: p => ready.get(p) > 0, read: grSeen };
+  app.innerHTML = `<div class="gpl-top"><h1 class="page-title">Grammar</h1><span>${pts.filter(grSeen).length} of ${pts.length} points read</span>
+      ${miNotes([['book', `Short explanations`], ['build', `Sentences to build`], ['lock', `Separate from your reviews`]])}</div>
+    ${grNextCard(up)}
+    <div class="gpl-levels" role="group" aria-label="Level">${levels.map(l => {
+      const here = pts.filter(p => p.level === l);
+      return `<button type="button" data-level="${l}"><b>HSK ${l}</b> <span>${here.filter(grSeen).length} / ${here.length}<span class="sr-only"> read</span></span></button>`;
+    }).join('')}</div>
+    <div class="gpl-bar"><div class="gpl-show" role="group" aria-label="Show">${GR_SHOW.map(([k, name, more]) =>
+      `<button type="button" data-show="${k}">${name}${more ? `<span class="gpl-long">${more}</span>` : ''} <span data-n></span></button>`).join('')}</div>
+      <label class="wd-q">${mi('search')}
+        <input type="search" id="gpl-q" placeholder="Find a pattern, all levels" aria-label="Find a pattern in all levels" value="${esc(grView.q)}" autocomplete="off"></label></div>
+    <div class="gpl-list" id="gpl-list"></div>`;
+
+  const list = document.getElementById('gpl-list'), q = document.getElementById('gpl-q');
+  const draw = () => {
+    const level = grView.level || up.p.level, finding = !!grView.q.trim();
+    const here = finding ? grFound(grView.q) : pts.filter(p => p.level === level), rows = here.filter(tests[grView.show]);
+    app.querySelectorAll('[data-level]').forEach(b => b.setAttribute('aria-pressed', !finding && +b.dataset.level === level));
+    app.querySelectorAll('[data-show]').forEach(b => {
+      b.setAttribute('aria-pressed', b.dataset.show === grView.show);
+      b.querySelector('[data-n]').textContent = here.filter(tests[b.dataset.show]).length;
+    });
+    const after = finding ? null : levels[levels.indexOf(level) + 1];
+    const none = finding && !here.length ? 'Nothing matches that. Try a character, or a word from its meaning.'
+      : grView.show === 'ready' ? 'Nothing here is ready yet. Each point opens once you know the characters in one of its sentences.'
+        : grView.show === 'unread' ? 'You have read every point here.' : 'You haven’t read any of these yet.';
+    list.innerHTML = `${rows.length ? `<ul>${rows.map(p => grRow(p, { ready, next: up.p, known, level: finding })).join('')}</ul>` : `<p class="empty">${none}</p>`}
+      ${after ? `<button type="button" class="gpl-after" data-after="${after}">Go to HSK ${after}</button>` : ''}`;
+    return rows.length;
+  };
+  const tell = n => announce(`${n} ${n === 1 ? 'point' : 'points'}`);
+  const toLevel = l => { grView.level = l; grView.q = q.value = ''; return draw(); };
+  app.querySelectorAll('[data-level]').forEach(b => b.addEventListener('click', () => tell(toLevel(+b.dataset.level))));
+  app.querySelectorAll('[data-show]').forEach(b => b.addEventListener('click', () => { grView.show = b.dataset.show; tell(draw()); }));
+  q.addEventListener('input', () => { grView.q = q.value; draw(); });
+  q.addEventListener('change', () => tell(draw()));
+  list.addEventListener('click', e => {
+    const b = e.target.closest('[data-after]');
+    if (!b) return;
+    grView.show = 'all';
+    tell(toLevel(+b.dataset.after));
+    const on = app.querySelector('.gpl-levels [aria-pressed="true"]');
+    on.focus({ preventScroll: true });
+    on.scrollIntoView({ block: 'start' });
+  });
+  draw();
 }
 
 /* you have read a point's explanation */
@@ -185,7 +257,7 @@ function grMarkRead(p) {
    ways of saying it, one under the other. */
 function grFormula(pattern) {
   const hanRun = /([㐀-鿿]+(?:\/[㐀-鿿]+)*)/g;
-  const pureHan = s => /^[㐀-鿿？/]+$/.test(s);
+  const pureHan = s => /[㐀-鿿]/.test(s) && /^[㐀-鿿？/…\s]+$/.test(s);
   const part = s => {
     s = s.trim();
     if (!s) return '';
@@ -197,8 +269,10 @@ function grFormula(pattern) {
     const bits = w.split(/(\s*\+\s*|，)/);
     // (one without a + is a sentence about where things go, not a formula)
     if (bits.length === 1 && !/[㐀-鿿]/.test(w)) return `<span class="gr-say">${esc(w)}</span>`;
-    return bits.map(b => /^\s*\+\s*$/.test(b) ? '<span class="gr-plus" aria-hidden="true">+</span>'
-      : b === '，' ? '<span class="gr-comma">，</span>' : part(b)).join('');
+    // (a + goes with the part after it, so a line never ends on one)
+    const plus = i => i > 0 && /^\s*\+\s*$/.test(bits[i]);
+    return bits.map((b, i) => plus(i) ? '' : b === '，' ? '<span class="gr-comma">，</span>'
+      : plus(i - 1) ? `<span class="gr-join"><span class="gr-plus" aria-hidden="true">+</span>${part(b)}</span>` : part(b)).join('');
   };
   return `<div class="gr-formula han" aria-label="${esc(pattern)}">${pattern.split(/\s+·\s+/)
     .map(w => `<div class="gr-way">${way(w)}</div>`).join('')}</div>`;
@@ -206,7 +280,7 @@ function grFormula(pattern) {
 
 /* an example's sentence, said: on the recordings, syllable by syllable, or the browser's voice */
 const grSayBtn = ex => Sound.canSay()
-  ? `<button type="button" class="btn quiet gr-say" data-gr-say="${esc(ex[0].split('|').join(''))}" data-pin="${esc(ex[1].split('|').join(' ').trim())}" aria-label="Hear it">▶</button>` : '';
+  ? `<button type="button" class="btn quiet gr-say" data-gr-say="${esc(ex[0].split('|').join(''))}" data-pin="${esc(ex[1].split('|').join(' ').trim())}" aria-label="Hear it">${mi('play', 'at')}</button>` : '';
 function grWireSay(root = app) {
   root.querySelectorAll('[data-gr-say]').forEach(b => b.addEventListener('click', () => {
     const text = b.dataset.grSay, han = [...text].filter(isHan).join('');
@@ -217,8 +291,7 @@ function grWireSay(root = app) {
 
 /* what practice on a point is waiting for: the fewest characters that would open a
    sentence, and how many sentences there are. {chars: [...], opens: n} or null */
-function grLocked(p) {
-  const known = Learn.knownChars(Store.load());
+function grLocked(p, known = Learn.knownChars(Store.load())) {
   const missing = s => [...new Set(grHan(s).filter(c => !known.has(c)))];
   const needs = [
     ...p.gap.map(x => missing(grZh(x))), ...p.order.map(x => missing(grZh(x))),
@@ -237,17 +310,10 @@ function grPoint(p, start) {
   grMarkRead(p);
   grLesson(p, { start });
 }
-/* under its explanation: what the questions are waiting for, if you can't read any yet, and
-   the points either side */
-function grPointFoot(p, ready) {
-  const i = HZ.gpoints.indexOf(p), prev = HZ.gpoints[i - 1], next = HZ.gpoints[i + 1], lock = ready ? null : grLocked(p);
-  const it = lock && lock.chars.length === 1 ? 'it' : 'them';
-  return `${lock ? `<div class="gr-need"><span class="gr-need-lock" aria-hidden="true">🔒</span>
-        <p><b>The questions are waiting on ${it === 'it' ? 'one character' : `${lock.chars.length} characters`}</b>
-        <span class="small muted">Learn ${it} in lessons, or mark ${it} Known, to open ${lock.opens === 1 ? 'the first practice sentence' : `${lock.opens} practice sentences`}.</span></p>
-        <div class="gr-need-cs">${lock.chars.map(c => `<a class="gr-need-c han" href="#/character/${encodeURIComponent(c)}">${esc(c)}</a>`).join('')}</div></div>`
-      : ready ? '' : '<p class="muted small">The questions open once you have learned the characters in its sentences.</p>'}
-    <nav class="gr-pager" aria-label="Grammar points">
+/* under its explanation: the points either side */
+function grPager(p) {
+  const i = HZ.gpoints.indexOf(p), prev = HZ.gpoints[i - 1], next = HZ.gpoints[i + 1];
+  return `<nav class="gr-pager" aria-label="Grammar points">
       ${prev ? `<a class="gr-page prev" href="#/grammar/${prev.id}"><small>← Previous</small><b class="han">${esc(prev.title)}</b></a>` : '<span></span>'}
       ${next ? `<a class="gr-page next" href="#/grammar/${next.id}"><small>Next →</small><b class="han">${esc(next.title)}</b></a>` : ''}
     </nav>`;
@@ -323,7 +389,7 @@ function grDaily() {
   if (!pick) {
     app.innerHTML = `<p class="crumb"><a href="#/practice">Practice</a> / Daily grammar</p>
       <section class="card"><h1>Daily grammar</h1>
-        <p class="empty">Nothing to practise yet. It opens once you have learned the characters in a grammar point's sentences, in lessons or marked Known.</p>
+        <p class="empty">Nothing to practise yet. Learn the characters in a grammar point's sentences first.</p>
         <p class="gr-actions"><a class="btn" href="#/study">Back to Today</a>
           <a class="btn quiet" href="#/grammar">Read the grammar</a></p></section>`;
     return;
@@ -331,14 +397,32 @@ function grDaily() {
   grLesson(pick.p, { daily: true, fresh: pick.fresh });
 }
 
-/* a point's explanation, as a lesson's tiles; and its name and pattern, for the card above them */
-const grTiles = p => `${lxTile('How it works', `<p>${esc(p.why)}</p>`, 'wide')}
-  ${lxTile('Examples', p.ex.map(ex => `<div class="example gr-example"><div>${exampleHtml(ex, grMarked(p, ex))}</div>${grSayBtn(ex)}</div>`).join(''), 'span2')}
-  ${lxTile('The common mistake', `<div class="gr-mistake">
-    <p class="gr-wrong han"><span aria-hidden="true">✗</span> <span class="sr-only">Wrong:</span> ${zh(p.mistake[0])}</p>
-    <p class="gr-right han"><span aria-hidden="true">✓</span> <span class="sr-only">Right:</span> ${zh(p.mistake[1])}</p>
-    <p class="muted">${esc(p.mistake[2])}</p></div>`)}`;
-const grTitle = p => `<div class="grl-title han" role="heading" aria-level="1">${esc(p.title)}</div>${grFormula(p.pattern)}`;
+/* a point's explanation, here and in the daily practice (practice.js): the pattern and why
+   across the top, as on the Grammar page, with what to do next (act, note); then its examples,
+   and the common mistake, wrong and right side by side */
+function grExplain(p, { eyebrow, act = '', note = '' }) {
+  return `<section class="gpl-next" aria-labelledby="gpx-h">
+      <div class="gpl-field">${grPatternBig(p)}</div>
+      <div class="gpl-say">
+        <div><p class="gpl-eyebrow">${eyebrow}</p><h1 id="gpx-h" class="han">${esc(p.title)}</h1></div>
+        <p class="gpl-why gpx-why">${esc(p.why)}</p>
+        ${act ? `<div class="gpl-go">${act}</div>` : ''}${note ? `<p class="gpl-note">${note}</p>` : ''}
+      </div></section>
+    <section class="gpx-part" aria-labelledby="gpx-eg"><h2 id="gpx-eg">Examples</h2>
+      <ul class="gpl-list">${p.ex.map(ex => `<li class="gpx-eg">${grSayBtn(ex)}<div>${exampleHtml(ex, p.mark)}</div></li>`).join('')}</ul></section>
+    <section class="gpx-part" aria-labelledby="gpx-no"><h2 id="gpx-no">The common mistake</h2>
+      <div class="gpl-list gpx-pair">
+        <div class="no"><b>${mi('close', 'at lead')}Not this</b><p class="han" lang="zh">${zhOne(p.mistake[0])}</p></div>
+        <div class="ok"><b>${mi('tick', 'at lead')}Say this</b><p class="han" lang="zh">${zhOne(p.mistake[1])}</p></div>
+        <p>${esc(p.mistake[2])}</p></div></section>`;
+}
+const grPlace = p => `Point ${HZ.gpoints.indexOf(p) + 1} of ${HZ.gpoints.length}`;
+const grGo = (label, at) => at.href ? `<a class="hero-go" href="${at.href}">${label}<span class="hero-key" aria-hidden="true">· Enter</span></a>`
+  : `<button type="button" class="hero-go" id="${at.id}">${label}<span class="hero-key" aria-hidden="true">· Enter</span></button>`;
+/* the characters to learn first, as tiles to their own pages (the first few, when a point needs many) */
+const GR_TILES = 6;
+const grLockTiles = (chars, says) => `<div class="gpl-lock"><span>${says}</span>${chars.slice(0, chars.length > GR_TILES + 1 ? GR_TILES : chars.length).map(c =>
+  `<a class="han" lang="zh" href="#/character/${encodeURIComponent(c)}" aria-label="Learn ${esc(c)}">${zhOne(c)}</a>`).join('')}${chars.length > GR_TILES + 1 ? `<span>and ${chars.length - GR_TILES} more</span>` : ''}</div>`;
 
 /* daily: as today's lesson (fresh: a point not read before); else from the point's own page.
    start: the step to open at, 1 for straight to the questions */
@@ -350,12 +434,12 @@ function grLesson(p, { daily = false, fresh = false, start = 0 } = {}) {
     .filter(s => !s.round || s.round.length);
   const missedAll = new Set();
 
-  /* the card at the top of every step, the steps in its foot, as a lesson has */
+  const stepNav = (at, cls) => `<nav class="${cls}" aria-label="Lesson steps">${steps.map((s, i) => `<button type="button" data-step="${i}" class="${i === at ? 'on' : ''}"${
+      i === at ? ' aria-current="step"' : ''}>${s.done ? mi('tick', 'at lead') + '<span class="sr-only">Done: </span>' : ''}${s.name}</button>`).join('')}</nav>`;
+  /* the card a step's questions are asked on, the steps in its foot, as a lesson has */
   const card = (at, band, tag) => `<div class="grl">${deck(`<div class="lx-band grammar">${band}<span class="lx-kind">Grammar</span></div>`, '',
-    `<nav class="lx-tabs" aria-label="Lesson steps">${steps.map((s, i) => `<button type="button" data-step="${i}" class="${i === at ? 'on' : ''}"${
-      i === at ? ' aria-current="step"' : ''}>${s.done ? '<span aria-hidden="true">✓ </span><span class="sr-only">Done: </span>' : ''}${s.name}</button>`).join('')}</nav>`,
-    `<span class="dk-stage">${tag}</span>`)}</div>`;
-  const wireSteps = at => app.querySelectorAll('.grl [data-step]').forEach(b => b.addEventListener('click', () => { if (+b.dataset.step !== at) go(+b.dataset.step); }));
+    stepNav(at, 'lx-tabs'), `<span class="dk-stage">${tag}</span>`)}</div>`;
+  const wireSteps = at => app.querySelectorAll('[data-step]').forEach(b => b.addEventListener('click', () => { if (+b.dataset.step !== at) go(+b.dataset.step); }));
 
   /* past the explanation: it is read, and this is today's point until it is finished */
   const begun = () => {
@@ -367,14 +451,15 @@ function grLesson(p, { daily = false, fresh = false, start = 0 } = {}) {
   };
 
   const learn = () => {
-    const next = steps[1];
-    app.innerHTML = `<p class="crumb">${crumb}</p>
-      ${card(0, grTitle(p), !daily ? `Point ${HZ.gpoints.indexOf(p) + 1} of ${HZ.gpoints.length}` : fresh ? 'New today' : 'Again')}
-      <div class="lx-body"><div class="lx-main lt-tiles">
-        ${grTiles(p)}
-        ${next ? `<p class="gr-actions lt-after"><button type="button" class="btn" id="gr-start">${next.name} ›</button></p>` : ''}
-      </div></div>
-      ${daily ? '' : grPointFoot(p, ready)}`;
+    const after = HZ.gpoints[HZ.gpoints.indexOf(p) + 1], lock = ready ? null : grLocked(p);
+    const n = (k, one, many) => `${k} ${k === 1 ? one : many}`, them = lock && lock.chars.length === 1 ? 'it' : 'them';
+    const what = { 'Multiple choice': k => `${k} multiple choice`, Sentences: k => n(k, 'sentence to write', 'sentences to write') };
+    const act = steps[1] ? { act: grGo('Start the questions', { id: 'gr-start' }), note: `${steps.slice(1).map(s => what[s.name](s.round.length)).join(', then ')}.` }
+      : { act: `${after && !daily ? grGo('Next point', { href: `#/grammar/${after.id}` }) : ''}${lock ? grLockTiles(lock.chars, 'To practise this, learn') : ''}`,
+        note: lock ? `Learn ${them} in lessons, or mark ${them} Known, to open ${n(lock.opens, 'practice sentence', 'practice sentences')}.` : '' };
+    app.innerHTML = `<div class="gpx-top"><p class="crumb">${crumb}</p>${steps[1] ? stepNav(0, 'gpx-steps') : ''}</div>
+      ${grExplain(p, { eyebrow: `${daily ? (fresh ? 'New today · ' : 'Again · ') : ''}HSK ${p.level} · ${grPlace(p)}`, ...act })}
+      ${daily ? '' : grPager(p)}`;
     grWireSay();
     wireSteps(0);
     window.scrollTo(0, 0);
@@ -523,7 +608,7 @@ function grRun(round, crumb, finish, opts = {}) {
 
     /* a listening question: said as it comes up, and again on a press; x.slow says it slowly */
     const listenRow = then => `<div class="gr-listen-row"><button type="button" class="gr-listen" id="gr-listen" aria-label="Play it again">
-            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.5-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5z"/></svg></button>
+            ${mi('play')}</button>
             ${x.slow ? '<button type="button" class="btn quiet" id="gr-slow">Slowly <kbd class="gr-key in-btn" aria-hidden="true">S</kbd></button>' : ''}
             <span class="small muted">Listen${then}. <span class="ph-keys"><kbd class="gr-key">R</kbd> plays it again</span></span></div>`;
     const wireListen = () => {
@@ -548,7 +633,8 @@ function grRun(round, crumb, finish, opts = {}) {
         <div id="gr-result" hidden aria-live="polite"></div></section>`;
       const box = document.getElementById('gr-opts');
       box.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
-        box.querySelectorAll('button').forEach(o => { o.disabled = true; o.classList.add(opts[+o.dataset.i].ok ? 'ok' : 'no'); });
+        // (the right one, and the one you chose if it isn't: the rest only step back)
+        box.querySelectorAll('button').forEach(o => { o.disabled = true; if (opts[+o.dataset.i].ok) o.classList.add('ok'); else if (o === b) o.classList.add('no'); });
         answered(!!opts[+b.dataset.i].ok);
       }));
       wireListen();
@@ -561,7 +647,7 @@ function grRun(round, crumb, finish, opts = {}) {
         <div id="gr-result" hidden aria-live="polite"></div></section>`;
       const box = document.getElementById('gr-opts');
       box.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
-        box.querySelectorAll('button').forEach(o => { o.disabled = true; o.classList.add(o.dataset.s === x.right ? 'ok' : 'no'); });
+        box.querySelectorAll('button').forEach(o => { o.disabled = true; if (o.dataset.s === x.right) o.classList.add('ok'); else if (o === b) o.classList.add('no'); });
         answered(b.dataset.s === x.right);
       }));
     } else if (x.kind === 'gap') {

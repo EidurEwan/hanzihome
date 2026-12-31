@@ -42,7 +42,7 @@ function wkOverview() {
   const parts = (items.length ? 1 : 0) + (looks.length ? 1 : 0) + (tones ? 1 : 0), n = items.length + looks.length + (tones ? 1 : 0);
   app.innerHTML = '<h1 class="page-title">Weak spots</h1>' + withRail(!parts ? `<section class="card">
       <p class="empty">Nothing to work on yet.</p>
-      <p class="small muted">What you keep missing in reviews, look-alikes and tones will show up here.</p>
+      <p class="small muted">What you keep missing shows up here.</p>
       <p><a class="btn quiet" href="#/practice">Back to Practice</a></p></section>` : `
     ${heroCard({ kind: 'char', eyebrow: `${n} you keep missing`,
       chips: [...items.slice(0, 4).map(k => `<span class="han">${itemHtml(k)}</span>`), ...looks.slice(0, Math.max(0, 4 - items.length)).map(c => `<span class="han">${zhOne(c)}</span>`),

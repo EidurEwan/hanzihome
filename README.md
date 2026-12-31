@@ -119,28 +119,32 @@ Translate (and, in the desktop app, On screen now). **Look up**: Words, and Char
 Weak spots as tabs, with Look-alikes on its first page (`#/practice`); **Characters & lists** holds
 HSK, Most Common, Radicals, Top Components, Word Builders, Phonetic Sets and Sounds; and **Lists &
 Notes** holds Lists, Notes and History (`HUBS` in `site/app.js`); each page keeps its own address.
-As in Boxes, the menu is a drawer behind the menu button at the top left, at every screen size: a
-card with your week streak and the characters and words you have learned, the groups (Learn and
+Beside a wide page the menu is a rail. On phones and tablets (900px and under) it is a drawer behind the
+menu button at the top left: a card with your day streak and the characters and words you have learned, the groups (Learn and
 Read as cards, the rest as rows), and where your data is kept. The search box at the top finds
 characters and words, by character, pinyin or English.
 
-**Today** (`#/study`, the home page; the old `#/dashboard` opens it too) — what to do now, first.
-For a newcomer that is the choice of a learning path. Then the Lessons and Reviews tiles, with what
-the lessons ready now are made of (sounds are lessons too, but short ones the daily limit doesn't
-count, so the tile can say more than the limit) and what has been done today. Once both are done
-for the day, **something to read**: the hardest story you can mostly read (four of its characters
-in five learned) among those you haven't opened, or else the one you know most of, and the card
-says which (`storyForYou` in `site/app.js`); the review summary and the end of the day's lessons
-offer the same. Then the week streak, Practice (the daily grammar round and Weak spots; the rest is
-on the Practice page), the chart of items learned, upcoming reviews, the lesson queue, the progress
-cards two by two, and the stages. The progress cards:
+**Today** (`#/study`, the home page; the old `#/dashboard` opens it too) — what to do now, first, as a
+grid of cards (`drawStudy` in `site/study.js`; its pictures are `site/todayart.js`). For a newcomer it
+starts with the choice of a learning path, with nothing else to start until it is made.
 
-* **Character progress** — searched, components known, waiting for lessons, known.
-* **Reading coverage** — a donut showing what share of ordinary running text your known
-  characters account for, using real corpus frequencies, and how far you are towards your
-  character goal (Settings), with a link to Most Common to mark the ones you already know.
-* **Study next** — suggestions picked because *you already know both parts* of a character,
-  or because it buys the most reading coverage.
+* **Lessons** and **Reviews** — two equal tiles: how many, and about how long. The characters and words
+  are counted, and the components and short sounds that come with them said beside (*16 new + 51 parts*).
+  Each turns green once it is done for the day. When both are, **something to read** follows: the
+  hardest story you can mostly read (four of its characters in five learned) among those you haven't
+  opened, or else the one you know most of (`storyForYou` in `site/app.js`); the review summary and the
+  end of the day's lessons offer the same.
+* **Next up** and **Upcoming reviews** — the coming lessons, and how many reviews fall due on each of the
+  next seven days.
+* **Practice** (today's session) and **Sort characters** (those you marked Known but haven't been tested on).
+* **Reading coverage** — what share of ordinary running text your known characters account for, using
+  real corpus frequencies, and how far you are towards your character goal (Settings).
+* An **HSK level** close to complete — the characters left, and a button to learn them next.
+* **Add extras** (or *Study next*) — suggestions picked because *you already know both parts* of a
+  character, or because it buys the most reading coverage.
+
+How it has gone so far is on **Statistics**: the days ahead, the calendar (its *Your year* has all 53
+weeks) and the items learned.
 
 The most common characters as a tile grid, filtered by All / Unknown / Known, are
 Characters & lists → Most Common.
@@ -274,7 +278,9 @@ order classroom pattern practice runs: *swap a word* in a model sentence for the
 *change it* (negative, a question, turned round), then *say it* from the English. A drill is answered with word tiles,
 a few of them words that don't belong (很 among a 比 sentence's), or typed in characters or pinyin, checked without
 tones. A round goes from recognising the pattern to making sentences with it, drills taking half of it. It is extra study for whenever you like: nothing is scheduled, and it doesn't count towards lessons, reviews
-or limits. **Daily grammar practice** on Today is one button for a short mixed round: at most one new point a
+or limits. The page opens on one card, the point the daily lesson will teach (or, until you know enough characters for its
+questions, the next to read, with the characters to learn first), then the points of one HSK level at a time, filtered by
+what is to read, ready to practise or read, with a search across every level. **Daily grammar practice** on Today is one button for a short mixed round: at most one new point a
 day, taught first if you haven't read it, then the points you have left longest. The points are in `build/grammar/points.json`; `build/grammar/build.js` makes `site/data/gpoints.js`.
 
 **Phrases** (`#/phrases`, `site/phrases.js`, `site/pattern.js`) — ten topics: greetings, small talk, food, work,
@@ -439,7 +445,7 @@ English gets the likeliest Chinese words for each word from the dictionary, whic
 translation, and the page says so.
 
 **Lists** — HSK 3.0, levels 1–6 and 7–9 (characters *and* vocabulary), the 214 Kangxi radicals, phonetic sets,
-productive components, productive characters, the full frequency list, plus your own
+top components, word builders, every character by frequency, plus your own
 custom lists, notes and search history.
 
 **Search** — a character, pinyin (`hao3` or `hao`), or an English word, with type-ahead.
@@ -489,6 +495,7 @@ site/listen.js          listening to whole sentences
 site/recall.js          English to Chinese
 site/structure.js       long sentences: reading and making them
 site/pattern.js         phrases with a gap to fill: their lesson and questions
+site/icons.js           every icon the pages draw (the menu's are in index.html)
 site/motion.js          animations: page entry, count-ups, confetti
 test/pinyin.js          checks pinyin.js
 test/grammar.js         checks grammar.js
@@ -768,7 +775,7 @@ pyftsubset Poppins-Regular+pinyin.ttf --unicodes="U+0000-024F,U+02BB-02BC,U+02C6
 ```
 
 Chinese uses a sans CJK stack (`Noto Sans SC`, `PingFang SC`, `Microsoft YaHei`). Character
-tiles are capped at 15 per row, in one centred column.
+tiles are capped at 19 per row, in one centred column.
 
 ## Screen sizes
 
@@ -779,7 +786,7 @@ Every page is one centred column, and the menu is a drawer at every size.
 
 | Window | Layout | Cards per row |
 | --- | --- | --- |
-| 901 px and up | the column at its widest; home's progress cards two by two | up to 15 |
+| 901 px and up | the column at its widest; home's progress cards two by two | up to 19 |
 | 601–900 px | tighter gutters | as many as fit (14 on an iPad mini, 15 on an 11-inch iPad) |
 | 600 px and under | phone spacing, home's cards one under another, the logo without its name | as many as fit (5 on an iPhone SE, 6 on an iPhone 15, 7 on a Pro Max) |
 
