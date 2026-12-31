@@ -149,7 +149,7 @@ weeks) and the items learned.
 The most common characters as a tile grid, filtered by All / Unknown / Known, are
 Characters & lists → Most Common.
 
-**Feel** (`site/motion.js`, the end of `site/style.css`) — one page dissolves into the next (View Transitions): the old page stays until the new one is drawn, for 180 ms at most, under a top bar that doesn't move. What you press goes down at once and comes back softly. Back returns you to where you were on the page. Everything stands still with the system's reduce-motion setting.
+**Feel** (`site/motion.js`, the end of `site/style.css`) — one page dissolves into the next (View Transitions): the old page stays until the new one is drawn, for 180 ms at most, under a top bar that doesn't move. What you press goes down at once and comes back softly. The picture cards on Practice lean towards the mouse, their picture moving further than the card, a glint sliding over it and their outline catching the light (`lean` in `motion.js`, `.m-tilt`). Back returns you to where you were on the page. Everything stands still with the system's reduce-motion setting.
 
 **Weak spots** (`#/weak`, `site/weak.js`) — one short round on what you keep missing: the characters, words, components and sounds that keep slipping (`Learn.weakItems`), the look-alikes you mix up, and the tone your ear is worst at with the one it hears it as. Extra study: it doesn't change when reviews come back. It replaces Today's Recent mistakes, which are part of it.
 
@@ -169,7 +169,9 @@ character or word in a queue, with the sentence you found it in. A lesson, five 
 through its parts (a character's components, by their picture names, and sound component, a
 word's characters), a mnemonic (HanziHome's own, or one you write on a scaffold of those parts),
 its meanings and pronunciation, and examples, then asks you to type its pinyin (tone numbers:
-`ren4shi`), then its meaning. **Add** under Study next does the same for a suggested character.
+`ren4shi`), then its meaning. It has the screen to itself (`lnScreen` in `site/study.js`): your progress and the way out
+along the top, the card on the left, and its steps on the right (Parts, Story, In use, Check), one under the other on a phone.
+**Add** under Study next does the same for a suggested character.
 
 **A learning path** (the tutorial's last slide, Today when nothing is queued, or Settings) keeps the lesson queue
 full with the next characters of the most common or of HSK 1 to 9, or **balanced**, each with its new
@@ -248,9 +250,9 @@ them to your lessons; the reader colours a word by its own status once it has on
 of its breakdown: 伴 is 亻 standing person + 半 half) and its sound, an initial, a final and a tone,
 which HanziHome pictures as a person, a building, and where at that building (`site/data/sounds.js`:
 b- Batman, -an the Mansion; tone 1 in Front of it, 2 Inside it, 3 its Basement, 4 its Bathroom,
-5 on its Roof). A character's lesson opens on a Prerequisites page that shows them,
+5 on its Roof). A character's lesson opens on its Parts step, which lists them,
 known and new, with Learn or Skip; each new part then gets a short lesson of its own (asked its
-name), and the character's Composition tab shows its component and sound composition. Components
+name), and then the character's own lesson goes on from its Story. Components
 count towards the daily limit and sounds don't; Settings → Lessons and reviews can turn this off.
 
 **Mnemonics** — 1,066 components have picture names (氵 water drops, 勺 ladle, 丷 horns), 897 of them

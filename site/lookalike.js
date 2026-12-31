@@ -103,14 +103,14 @@ function drawLookalike() {
   const q = s.qs[s.i], a = s.answered;
   const head = s.head || practiceHead(`Look-alikes${s.only ? `: ${zhOne(s.only)}` : ''}`, s.i, s.qs.length, s.res || [], s.onDone ? null : '#/practice');
   const state = c => !a ? '' : c === q.t ? ' right' : c === a.choice ? ' wrong' : ' dim';
+  const card = (face, foot) => deck(`<div class="lx-band char">${face}<span class="lx-kind">Look-alikes</span></div>`, '', foot, '', 'rk');
   let ask;
   if (q.kind === 'pick') {
-    ask = `<p class="la-ask la-band">Which one is <b>${esc(laPin(q.t))}</b>, <i>${esc(laMean(q.t))}</i>?</p>
+    ask = `${card(`<div class="la-cue"><b>${esc(laPin(q.t))}</b><span>${esc(laMean(q.t))}</span></div>`, miAsk('apart', 'Character'))}
       <div class="la-opts">${q.opts.map((c, n) => `<button class="la-opt${state(c)}" data-c="${esc(c)}" ${a ? 'disabled' : ''}
         aria-label="Option ${n + 1}"><span class="han">${zhOne(c)}</span><small>${n + 1}</small></button>`).join('')}</div>`;
   } else {
-    ask = `<div class="dk la-dk"><div class="dk-card"><div class="la-glyph han">${zhOne(q.t)}</div></div>
-      <div class="dk-foot">${miAsk('book', 'Meaning')}</div></div>
+    ask = `${card(`<div class="lx-glyph han">${zhOne(q.t)}</div>`, miAsk('book', 'Meaning'))}
       <div class="la-means">${q.opts.map((c, n) => `<button class="la-mean${state(c)}" data-c="${esc(c)}" ${a ? 'disabled' : ''}>
         <small>${n + 1}</small><b>${esc(laPin(c))}</b> ${esc(laMean(c))}</button>`).join('')}</div>`;
   }

@@ -438,7 +438,7 @@ function grLesson(p, { daily = false, fresh = false, start = 0 } = {}) {
       i === at ? ' aria-current="step"' : ''}>${s.done ? mi('tick', 'at lead') + '<span class="sr-only">Done: </span>' : ''}${s.name}</button>`).join('')}</nav>`;
   /* the card a step's questions are asked on, the steps in its foot, as a lesson has */
   const card = (at, band, tag) => `<div class="grl">${deck(`<div class="lx-band grammar">${band}<span class="lx-kind">Grammar</span></div>`, '',
-    stepNav(at, 'lx-tabs'), `<span class="dk-stage">${tag}</span>`)}</div>`;
+    stepNav(at, 'lx-tabs'), `<span class="dk-stage">${tag}</span>`, 'rk')}</div>`;
   const wireSteps = at => app.querySelectorAll('[data-step]').forEach(b => b.addEventListener('click', () => { if (+b.dataset.step !== at) go(+b.dataset.step); }));
 
   /* past the explanation: it is read, and this is today's point until it is finished */

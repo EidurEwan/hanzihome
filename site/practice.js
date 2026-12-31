@@ -233,13 +233,16 @@ function dpAsk(q, stage, done) {
   } else {
     const x = q.x, tag = x.tag ? x.tag : x.play ? 'Listen' : x.kind === 'choose' ? ( x.han ? 'Choose the reply' : 'Choose the meaning')
       : { gap: 'Fill the gap', spot: 'Which is right?', order: 'Put it in order', custom: 'Say it in Chinese' }[x.kind];
-    const foot = q.key[0] === 'k' ? 'You keep missing this in reviews' : dpDay().learned.includes(q.key) ? 'From today’s lesson'
+    // (something from the reviews: on the card the reviews ask it on)
+    const item = q.key[0] === 'k' ? Store.load().items[q.key.slice(2)] : null;
+    const foot = dpDay().learned.includes(q.key) ? 'From today’s lesson'
       : days === null ? 'New to your practice' : days < 1 ? 'Seen earlier today' : days === 1 ? 'Last seen yesterday' : `Last seen ${days} days ago`;
     grRun([x], '', right => end(right > 0), {
       head, last: 'Next',
-      top: () => `<div class="grl dp-card">${deck(`<div class="lx-band ${K.band}"><div class="grl-q"></div><span class="lx-kind">${K.name}</span></div>`, '',
-        `<span class="dp-foot">${foot}</span>`, `<span class="dk-stage">${tag}</span>`)}</div>`,
-      drawn: () => app.querySelector('.grl-q').append(...app.querySelectorAll('.gr-ex :is(.gr-en, .gr-sentence, .grd-what, .grd-frame)')),
+      top: () => `<div class="grl dp-card">${item ? deck(band(q.key.slice(2), item, false), '', miAsk('book', 'Meaning'), `<span class="dk-stage">${K.name}</span>`, 'rk')
+        : deck(`<div class="lx-band ${K.band}"><div class="grl-q"></div><span class="lx-kind">${K.name}</span></div>`, '',
+          `<span class="dp-foot">${foot}</span>`, `<span class="dk-stage">${tag}</span>`, 'rk')}</div>`,
+      drawn: () => item ? app.querySelectorAll('.gr-ex :is(.gr-en, .gr-sentence)').forEach(el => el.remove()) : app.querySelector('.grl-q').append(...app.querySelectorAll('.gr-ex :is(.gr-en, .gr-sentence, .grd-what, .grd-frame)')),
     });
   }
   window.scrollTo(0, 0);

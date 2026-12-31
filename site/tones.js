@@ -167,11 +167,10 @@ function tnRun(kind, round, crumb, finish, opts = {}) {
     let over = false;
     app.innerHTML = `${opts.head || practiceHead(title, at, round.length, res, quit)}
       <section class="tn-q">
-        <div class="dk tn-dk"><div class="dk-card"><div class="tn-band">
-          <span class="dk-stage">Listen again · R</span>
+        ${deck(`<div class="lx-band sound tn-band"><span class="lx-kind">Tones</span>
           <div class="tn-slots" id="tn-slots"></div>
           <button type="button" class="tn-play" id="tn-play" aria-label="Listen again">${mi('play')}</button>
-        </div></div><div class="dk-foot">${miAsk(two ? 'curves' : 'curve', two ? 'Two tones' : 'Tone')}</div></div>
+        </div>`, '', miAsk(two ? 'curves' : 'curve', two ? 'Two tones' : 'Tone'), '<span class="dk-stage">Listen again · R</span>', 'rk')}
         <p class="small tn-fail" id="tn-fail" hidden>That recording didn't load. If you run HanziHome from your computer, check start-hanzihome.bat is still open; otherwise check your connection.</p>
         <div id="tn-buttons">${tnButtons(two)}</div>
         <div id="gr-result" hidden aria-live="polite"></div>

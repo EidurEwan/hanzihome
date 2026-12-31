@@ -128,6 +128,18 @@ function soundStrip(pin, link) {
   }).filter(Boolean);
   return syls.length ? `<p class="snd-strip">${syls.join('')}</p>` : '';
 }
+/* The same in a lesson, as a small table: a row a syllable, and what each of its sounds is in
+   the picture. quán: who, qu- Chupacabra; where, -an Mansion; which room, 2 Inside */
+function soundTable(pin) {
+  if (!HZ.sounds || !pin) return '';
+  const rows = String(pin).trim().split(/\s+/).map(syl => {
+    const parts = soundParts(syl);
+    return parts.length ? `<tr><th scope="row">${esc(syl)}</th>${parts.map(p =>
+      `<td><span class="snd-key">${esc(itemText(p))}</span> <span>${esc(partName(p))}</span></td>`).join('')}</tr>` : '';
+  }).filter(Boolean);
+  return rows.length ? `<table class="ln-snd"><thead><tr><td></td><th scope="col">Who</th><th scope="col">Where</th><th scope="col">Which room</th></tr></thead>
+    <tbody>${rows.join('')}</tbody></table>` : '';
+}
 /* a sound part's picture: [name, why] */
 function soundInfo(k) {
   const S = HZ.sounds || {}, v = k.slice(2);
@@ -722,58 +734,30 @@ function band(k, it, show) {
 }
 
 /* The card, as the lessons and reviews draw it: the item's band in a deck, with cards
-   peeking out behind it, and a dark foot joined under it (the question, or the lesson's
+   peeking out behind it, and a foot joined under it (the question, or the lesson's
    steps). What peeks out says what the card stands among: in a review, the colours of the
-   next items to come; in a lesson, a character's parts (or, for a part, the character it
-   is for), so its prerequisites show. */
-function deck(bandHtml, behind, foot, extra) {
-  return `<div class="dk${behind ? ' dk-has-behind' : ''}">${behind || ''}
+   next items to come. cls: rk for a review's card, drawn like a lesson's (lnCard). */
+function deck(bandHtml, behind, foot, extra, cls = '') {
+  return `<div class="dk${behind ? ' dk-has-behind' : ''}${cls ? ' ' + cls : ''}">${behind || ''}
     <div class="dk-front"><div class="dk-card">${bandHtml}${extra || ''}</div>
     <div class="dk-foot">${foot}</div></div></div>`;
 }
-/* A prerequisite's lesson opening, as the deck changing places (s.fly, kept by Learn): the
-   part grows out of where it sat in the row into the front card, the character it is for
-   steps back into the card behind ("part of"), and the other parts sink away behind them.
-   Instead of a card dealt in; once only. */
 /* where an element is on the page (not the window, which may scroll in between) */
 const pageRect = el => { const r = el.getBoundingClientRect(), z = uiZoom(); return { left: (r.left + scrollX) / z, top: (r.top + scrollY) / z, width: r.width / z, height: r.height / z }; };
+/* A part's lesson opening: its card grows out of where it sat in the list of parts (s.fly,
+   kept by Learn), instead of being dealt in; once only. */
 function flyFromPart(s, k) {
-  const fly = s.fly, from = fly && fly.parts[k];
+  const from = s.fly && s.fly[k], card = app.querySelector('.ln-card');
   s.fly = null;
-  const dk = app.querySelector('.dk'), front = app.querySelector('.dk-front');
-  if (!from || !dk || !front || Motion.reduced()) return false;
-  toLessonTop();
-  const to = pageRect(front);
+  if (!from || !card || Motion.reduced()) return false;
+  const to = pageRect(card);
   if (!to.width || !to.height) return false;
-  const ease = 'cubic-bezier(.2, .8, .2, 1)';
-  // r1 drawn where r0 is: the transform that puts it there
-  const at = (r0, r1) => `translate(${r0.left + r0.width / 2 - (r1.left + r1.width / 2)}px, ${r0.top + r0.height / 2 - (r1.top + r1.height / 2)}px) scale(${r0.width / r1.width}, ${r0.height / r1.height})`;
-  front.animate([{ transform: at(from.rect, to), opacity: .5 }, { opacity: 1, offset: .3 }, { transform: 'none', opacity: 1 }],
-    { duration: 600, easing: ease });
-  // the character, from the front to the card behind
-  const owner = app.querySelector('.dk-o');
-  if (owner && fly.card) {
-    owner.animate([{ transform: at(fly.card, pageRect(owner)), opacity: .9 }, { transform: 'none', opacity: 1 }],
-      { duration: 600, easing: ease });
-  }
-  // the other parts, where they were, sinking behind the cards
-  const base = pageRect(dk);
-  for (const [p, { rect, html }] of Object.entries(fly.parts)) {
-    if (p === k) continue;
-    const box = document.createElement('div');
-    box.innerHTML = html;
-    const g = box.firstElementChild;
-    g.removeAttribute('data-k');
-    g.classList.add('dk-ghost');
-    Object.assign(g.style, { left: `${rect.left - base.left}px`, top: `${rect.top - base.top}px` });
-    dk.prepend(g);
-    g.animate([{ transform: 'none', opacity: 1 }, { transform: 'translateY(46px) scale(.75)', opacity: 0 }],
-      { duration: 380, easing: 'ease-in', fill: 'forwards' }).onfinish = () => g.remove();
-  }
+  card.animate([{ transform: `translate(${from.left + from.width / 2 - (to.left + to.width / 2)}px, ${from.top + from.height / 2 - (to.top + to.height / 2)}px) scale(${from.width / to.width}, ${from.height / to.height})`, opacity: .5 },
+    { opacity: 1, offset: .3 }, { transform: 'none', opacity: 1 }], { duration: 600, easing: 'cubic-bezier(.2, .8, .2, 1)' });
   return true;
 }
 /* a new card dealt onto the deck: its band and foot together, as one card */
-const dealCard = () => Motion.play(app.querySelector('.dk-front') || app.querySelector('.lx-band'), 'm-deal');
+const dealCard = () => Motion.play(app.querySelector('.dk-front, .ln-card'), 'm-deal');
 /* The next cards, in the order they will come (n of them): the queue from here, with each
    question put off as deferQuestion will put it off, the one being asked taken as answered.
    One card an item: an item's other question is not another card, so one review left shows
@@ -834,22 +818,6 @@ function stackForward(st) {
   else if (b1) b1.animate([{ transform: 'translateY(-14px) scale(.94)', opacity: 0 }, { transform: 'none' }], { duration: 280, easing: ease });
   if (b2) b2.animate([{ transform: 'translateY(-14px) scale(.94)', opacity: 0 }, { opacity: 0, offset: .3 }, { transform: 'none' }], { duration: 320, easing: ease });
 }
-/* behind a lesson's card: what it is made of ([[glyph, gloss, kind]]), as small cards */
-function deckParts(parts) {
-  if (!parts.length) return '';
-  return `<div class="dk-behind dk-parts" aria-label="Made of: ${esc(parts.map(p => p[1] || p[0]).join(', '))}">${parts.slice(0, 6).map(([c, , kd, k], i) =>
-    `<span class="dk-p ${kd}" style="--i:${i}"${k ? ` data-k="${esc(k)}"` : ''}>${kd === 'sound' ? `<span class="snd-key">${esc(c)}</span>` : `<span class="han">${esc(c)}</span>`}</span>`).join('')}</div>`;
-}
-/* behind a part's card: the character (or word) it is learned for */
-function deckOwner(owner) {
-  if (!owner) return '';
-  const it = Store.item(owner);
-  return `<div class="dk-behind dk-owner"><span class="dk-o ${it ? it.kind : 'char'}"><small>part of</small>
-    <span class="han">${zh(glyphOf(owner))}</span>${it ? `<span>${esc(primary(it))}</span>` : ''}</span></div>`;
-}
-/* a lesson's parts, as deckParts takes them */
-const lessonParts = (it, f) => it.kind === 'word' ? (f.parts || []).map(([c, g]) => [c, g, 'char'])
-  : it.kind === 'char' ? (f.comps || []).map(([c, g]) => [c, g, 'comp']).concat((f.sounds || []).map(([c, g]) => [c, g, 'sound'])) : [];
 /* a section of a lesson, or of the info panel, as a tile */
 /* Practice, redrawn (2026-11): each page leads with one card in its own colour (what to do
    next, with a few glyphs or shapes) and a dark button under it, which Enter presses too.
@@ -1406,17 +1374,19 @@ async function pageLessons() {
   }
   const k = s.batch[s.i], it = Store.item(k);
   if (!it) { s.i++; return pageLessons(); }
-  // a part (component or sound) has no composition: its lesson opens on the mnemonic
+  // a part (component or sound) has no parts step: its lesson opens on the mnemonic
   const part = it.kind === 'comp' || it.kind === 'sound', first = part ? 1 : 0;
-  if (s.tab < first) s.tab = first;
-  // before anything else, the character (or word) coming up: its Prerequisites page
-  if (s.tab === first) {
+  // before anything else, the character (or word) coming up, on its Parts step; once its parts
+  // are learned, its own lesson goes on from there, to the mnemonic
+  if (s.opened !== k) {
     const goal = introFor(k, s);
     if (goal) return lessonIntro(goal, k, s);
+    s.opened = k;
+    if (s.tab < 1) s.tab = 1;
   }
+  if (s.tab < first) s.tab = first;
   const f = await itemFacts(k, it);
   if (!_live()) return;
-  const tabs = [it.kind === 'word' ? 'Characters' : 'Composition', 'Mnemonic', 'Examples', 'Confirmation'];
   const quiz = s.tab === 3;
   const rightHtml = `<p class="lx-right">Right: <b>${esc(primary(it))}</b>${others(it).length ? `<span class="muted"> · also ${esc(others(it).slice(0, 4).join(', '))}</span>` : ''}</p>`;
   const ctx = mnCtx(k, it, f);
@@ -1425,37 +1395,33 @@ async function pageLessons() {
 
   let body = '';
   if (s.tab === 0) {
-    body = it.kind === 'word'
-      ? lxTile('Characters', `<p class="muted">Can you see how they make its meaning and sound?</p>${chips(f.parts)}`, 'wide')
-      : lxTile('Made of', `${f.comps.length ? chips(f.comps, 'comp') : '<p class="muted small">No parts with a name of their own.</p>'}
-           <p class="muted small">Can you see where they are?</p>`, f.sounds.length ? '' : 'wide')
-        + (f.sounds.length ? lxTile('Sounds like', `${chips(f.sounds, 'snd')}${miNotes([['person', `Beginning: who`], ['house', `Ending: where`], ['door', `Tone: which room`]])}
-           <p class="muted small">Can you hear them in <b>${esc(it.pin)}</b>?</p>
-           ${f.sound ? `<p class="muted small"><span class="han">${esc(f.sound[0])}</span> ${esc(f.sound[1])} also hints at the sound.</p>` : ''}`, 'span2') : '');
+    body = lnParts(k, it, f, s).html;
   } else if (s.tab === 1) {
     const scaffold = it.kind === 'word' ? f.parts.map(([c, g]) => `<b class="han">${esc(c)}</b> ${esc(g)}`).join(' + ')
       : it.kind === 'char' ? f.comps.map(([c, g]) => `<b class="han">${esc(c)}</b> ${esc(g || '?')}`).join(' + ')
       : it.kind === 'comp' ? f.subs.map(([c, g]) => `<b class="han">${esc(c)}</b> ${esc(g)}`).join(' + ') : '';
+    // (what it is made of is spelled out only when there is no story yet, to write one from)
     // (your own story is optional when there is one already: it waits behind a link until
     // you write one)
     const ownShut = !!f.mn && !it.mnemonic;
+    // (its sounds: under the story and the way to write your own, or above an empty box, to write from)
+    const sounds = (it.kind === 'char' || it.kind === 'word') && !/\{[^}]+\}/.test(f.mn || '') ? soundTable(it.pin) : '';
     body = lxTile('Mnemonic', `
-      ${scaffold || it.kind === 'char' ? `<p class="muted">${scaffold ? scaffold + ' → ' : ''}<b class="han">${esc(itemText(k))}</b> ${esc(primary(it))}
+      ${!f.mn && (scaffold || it.kind === 'char') ? `<p class="muted">${scaffold ? scaffold + ' → ' : ''}<b class="han">${esc(itemText(k))}</b> ${esc(primary(it))}
         ${it.pin ? `· sounds <b>${esc(it.pin)}</b>` : ''}</p>` : ''}
       ${f.mn ? `<div class="mn lx-mn-builtin">${mnHtml(f.mn, ctx)}</div>` : ''}
-      ${(it.kind === 'char' || it.kind === 'word') && !/\{[^}]+\}/.test(f.mn || '') ? soundStrip(it.pin) : ''}
+      ${f.mn ? '' : sounds}
       ${f.mn ? `<p class="small muted lx-mn-note">Picture it for a moment.${ownShut
         ? ` <button type="button" class="lx-mn-open" id="lx-mn-open" aria-expanded="false" aria-controls="lx-own">${mi('pencil', 'at lead')}Write your own</button>`
         : ' Or write a story of your own, which is shown instead:'}</p>` : ''}
       <div class="lx-own" id="lx-own"${ownShut ? ' hidden' : ''}>
         <textarea id="lx-mn" rows="${f.mn ? 2 : 4}" placeholder="${f.mn ? 'Your own story, shown instead of the one above…' : 'Make up a little story that joins the parts, the meaning and the sound…'}">${esc(it.mnemonic || '')}</textarea>
         <p class="small muted" id="lx-mn-state">Saved as you type.</p>
-      </div>`, 'wide')
+      </div>
+      ${f.mn ? sounds : ''}`, 'wide')
       + lxTile(part ? 'Name' : 'Meaning', `<dl class="lx-dl"><dt>Primary</dt><dd><b>${esc(primary(it))}</b></dd>
-        <dt>Alternatives</dt><dd>${others(it).length ? esc(others(it).join(', ')) : '<span class="muted">none</span>'}</dd></dl>
-      ${it.kind === 'sound' ? `<p><button type="button" class="btn quiet lx-say" id="lx-say">${mi('play', 'at lead')}Hear it</button></p>` : ''}`, part ? 'wide' : 'span2')
-      + (part ? '' : lxTile('Pronunciation', `<dl class="lx-dl"><dt>Primary</dt><dd><b>${esc(numbered(it.pin))}</b> · ${esc(it.pin)}
-        ${Sound.canSay() ? `<button type="button" class="btn quiet lx-say" id="lx-say">${mi('play', 'at lead')}Hear it</button>` : ''}</dd></dl>`));
+        <dt>Alternatives</dt><dd>${others(it).length ? esc(others(it).join(', ')) : '<span class="muted">none</span>'}</dd></dl>`, part ? 'wide' : 'span2')
+      + (part ? '' : lxTile('Pronunciation', `<dl class="lx-dl"><dt>Primary</dt><dd><b>${esc(numbered(it.pin))}</b> · ${esc(it.pin)}</dd></dl>`));
   } else if (s.tab === 2) {
     body = it.kind === 'comp' ? lxTile('Examples', `<p class="muted">Can you see it in each of these?</p>${chips(f.words)}`, 'wide')
       : it.kind === 'sound' ? lxTile('Examples', `<p class="muted">Common characters with this sound:</p>${chips(f.words)}`, 'wide')
@@ -1472,42 +1438,31 @@ async function pageLessons() {
     const pinDone = s.pinOk === k;
     // answered right: it stays, with the answer, until you go on (Next, or Enter)
     var passed = s.passed === k;
-    body = lxTile('Confirmation', `
+    body = lxTile('', `
       <p class="muted">${part ? `Its <b>name</b>?` : 'Its <b>pronunciation</b>, with tone numbers (like pin1yin1), and its <b>meaning</b>.'}</p>
       <form id="lx-quiz" autocomplete="off">
         ${part ? '' : `<input id="lx-pin" class="lx-input${pinDone ? ' ok' : ''}" placeholder="Pronunciation…" spellcheck="false"
           autocapitalize="off" autocorrect="off" autocomplete="off" lang="en" enterkeyhint="go" aria-label="Pronunciation, with tone numbers"${pinDone ? ` value="${esc(s.pinAnswer)}" readonly` : ''}>`}
         ${pinDone || !part ? `<input id="lx-mean" class="lx-input${passed ? ' ok' : ''}" placeholder="${part ? 'Name…' : 'Meaning…'}" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" lang="en" enterkeyhint="go" aria-label="${part ? 'Name' : 'Meaning'}"${passed ? ` value="${esc(s.meanAnswer || '')}" readonly` : ''}>` : ''}
         <div id="lx-verdict" aria-live="assertive">${passed ? rightHtml : ''}</div>
-        <button class="btn" type="submit">${passed ? `Next ${mi('next', 'at')}` : 'Check'}</button>
       </form>`, 'wide');
   }
 
-  // what peeks out behind the card: a character's parts; for a part, the character it is for
-  const owner = part ? s.batch.slice(s.i + 1).find(x => { const xi = Store.item(x); return xi && Learn.partsOf(x, xi).includes(k); }) : null;
-  app.innerHTML = lxTop(s) + deck(band(k, it, !quiz), part ? deckOwner(owner) : deckParts(lessonParts(it, f)),
-    `<nav class="lx-tabs" role="tablist" aria-label="Lesson steps">${tabs.map((t, i) => i < first ? '' : `<button type="button" role="tab"
-      data-t="${i}" class="${i === s.tab ? 'on' : ''}" aria-selected="${i === s.tab}" aria-controls="lx-panel" aria-label="${t}"
-      >${SHORT_TAB[t] ? `<span class="lx-tab-long">${t}</span><span class="lx-tab-short">${SHORT_TAB[t]}</span>` : t}</button>`).join('')}</nav>`,
-    `<span class="dk-stage">New · ${esc(kindName(it))}</span>`) + `
-    <div class="lx-body">
-      <button type="button" class="lx-arrow prev" ${s.tab === first ? 'disabled' : ''} aria-label="Previous step">${mi('prev', 'at')}</button>
-      <div class="lx-main lt-tiles" id="lx-panel" role="tabpanel" aria-label="${tabs[s.tab]}">${body}</div>
-      <button type="button" class="lx-arrow next" ${quiz ? 'disabled' : ''} aria-label="Next step">${mi('next', 'at')}</button>
-    </div>
-    <div class="lx-step">
-      <button type="button" class="btn quiet lx-back" ${s.tab === first ? 'disabled' : ''}>${mi('prev', 'at')}Back</button>
-      ${quiz ? '' : `<button type="button" class="btn lx-fwd">${s.tab === 2 ? 'Quiz me' : 'Next'} ${mi('next', 'at')}</button>`}
-    </div>
-    <p class="lx-keys small muted"><span class="kb">${quiz ? (s.passed === k ? 'Enter for the next one' : 'Enter checks your answer') : 'Enter or → for the next step · ← back'}</span>
-      <span class="touch">${quiz ? '' : 'Swipe sideways to move between steps'}</span></p>`;
-
-  wireQuizNow(s);
+  // a part's lesson says what it is for, and how many more come before it
+  const { from, to, owner } = lnGroup(s);
+  const partOf = part && owner ? `<p class="ln-of-part">${lnTile(owner)}<span>Part of <b>${esc(primary(Store.item(owner)))}</b></span>${
+    to - from > 1 ? `<span class="ln-n">${s.i - from + 1} of ${to - from}</span>` : ''}</p>` : '';
+  app.innerHTML = lnScreen(s, k, it, { step: (s.passed === k ? 4 : s.tab) / 4, quiz, top: lnTabs(s.tab, first) + partOf,
+    body: s.tab ? `<div class="lt-tiles">${body}</div>` : body, tab: LN_STEPS[s.tab], back: s.tab > first ? lnBack : '',
+    next: quiz ? `<button class="btn ln-check" type="submit" form="lx-quiz">${s.passed === k ? `Next ${mi('next', 'at')}` : 'Check'}</button>`
+      : lnNext(s.tab === 2 ? 'Quiz me' : 'Next') });
+  wireLessonHead(s);
+  wireHear(k);
   // a new item is dealt in; another tab slides in from the side it is on
   if (!s.drawn || s.drawn.k !== k) { if (!flyFromPart(s, k)) dealCard(); }
-  else if (s.drawn.tab !== s.tab) Motion.play(app.querySelector('.lx-main'), s.tab > s.drawn.tab ? 'm-next' : 'm-prev');
+  else if (s.drawn.tab !== s.tab) Motion.play(app.querySelector('.ln-body'), s.tab > s.drawn.tab ? 'm-next' : 'm-prev');
   // (a phone scrolled down to the last step's end would open the next one half-way down)
-  if (!s.drawn || s.drawn.k !== k || s.drawn.tab !== s.tab) toLessonTop();
+  if (!s.drawn || s.drawn.k !== k || s.drawn.tab !== s.tab) scrollTo(0, 0);
   s.drawn = { k, tab: s.tab };
   const go2 = t => {
     t = Math.max(first, Math.min(3, t));
@@ -1515,36 +1470,26 @@ async function pageLessons() {
     s.tab = t;
     pageLessons().then(() => {
       // keyboard and screen reader users stay where they were: on the step's tab
-      const on = app.querySelector('.lx-tabs button.on');
+      const on = app.querySelector('.ln-tabs button.on');
       if (on && document.activeElement === document.body && !document.getElementById('lx-quiz')) on.focus({ preventScroll: true });
     });
   };
-  app.querySelectorAll('.lx-tabs button').forEach(b => b.addEventListener('click', () => go2(+b.dataset.t)));
+  app.querySelectorAll('.ln-tabs button').forEach(b => b.addEventListener('click', () => go2(+b.dataset.t)));
   // arrow keys along the tabs, as a tablist has them
-  const tabBar = app.querySelector('.lx-tabs');
-  // (on a phone the tabs scroll sideways: the open one in the middle)
-  const onTab = tabBar.querySelector('.on');
-  if (onTab && tabBar.scrollWidth > tabBar.clientWidth) {
-    const r = localRect(onTab), box = localRect(tabBar);
-    tabBar.scrollLeft += r.left - box.left - (box.width - r.width) / 2;
-  }
+  const tabBar = app.querySelector('.ln-tabs');
   tabBar.addEventListener('keydown', e => {
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight' && e.key !== 'Home' && e.key !== 'End') return;
     e.preventDefault();
     e.stopPropagation();
     go2(e.key === 'Home' ? first : e.key === 'End' ? 3 : s.tab + (e.key === 'ArrowRight' ? 1 : -1));
   });
-  app.querySelector('.lx-arrow.prev').addEventListener('click', () => go2(s.tab - 1));
-  app.querySelector('.lx-arrow.next').addEventListener('click', () => go2(s.tab + 1));
-  app.querySelector('.lx-back').addEventListener('click', () => go2(s.tab - 1));
-  const fwd = app.querySelector('.lx-fwd');
+  const fwd = app.querySelector('.ln-next'), back = app.querySelector('.ln-back');
   if (fwd) fwd.addEventListener('click', () => go2(s.tab + 1));
-  onSwipe(app.querySelector('.lx-body'), dir => { if (dir > 0 ? !quiz : s.tab > first) go2(s.tab + dir); });
+  if (back) back.addEventListener('click', () => go2(s.tab - 1));
+  onSwipe(app.querySelector('.ln-panel'), dir => { if (dir > 0 ? !quiz : s.tab > first) go2(s.tab + dir); });
 
   // read the item aloud once, when its lesson opens
   if (s.said !== k) { s.said = k; Sound.say(k); }
-  const say = document.getElementById('lx-say');
-  if (say) say.addEventListener('click', () => Sound.say(k, true));
   // a sentence's pinyin shows only once you ask for it: a click (or Enter) on the sentence
   app.querySelectorAll('.lx-pinless').forEach(ex => {
     const flip = e => {
@@ -1582,7 +1527,8 @@ async function pageLessons() {
     // checks it and goes on to the meaning; with both filled in, one Check does both)
     const pinBox = document.getElementById('lx-pin'), meanBox = document.getElementById('lx-mean');
     (s.pinOk === k || !pinBox ? meanBox : pinBox).focus();
-    if (s.passed === k) form.querySelector('button[type=submit]').focus();
+    const go = app.querySelector('.ln-check');
+    if (s.passed === k) go.focus();
     form.addEventListener('submit', e => {
       e.preventDefault();
       const verdict = document.getElementById('lx-verdict');
@@ -1626,11 +1572,8 @@ async function pageLessons() {
         meanBox.readOnly = true;
         meanBox.classList.add('ok');
         verdict.innerHTML = rightHtml;
-        const go = form.querySelector('button[type=submit]');
         go.innerHTML = `Next ${mi('next', 'at')}`;
         go.focus();
-        const kb = app.querySelector('.lx-keys .kb');
-        if (kb) kb.textContent = 'Enter for the next one';
         markNav(currentPath());
         return;
       }
@@ -1657,102 +1600,6 @@ function nextBatch(done) {
   return out;
 }
 
-/* the batch and the way out to its quiz, at the top of a lesson: where you are in it, seen
-   first, without scrolling past the lesson to find it */
-const lxTop = (s, goal) => `<div class="lx-batchbar">${batchStrip(s, goal)}${quizNow(s)}</div>`;
-
-/* stop early: the quiz over the lessons done so far (the rest wait for another time) */
-const quizNow = s => s.done.length ? `<button type="button" class="rv-link lx-quiznow" id="lx-quiznow"
-  title="Wrap up: stop here and take the quiz on the ${s.done.length} done. The lessons not done yet stay in the queue."
-  >Wrap up</button>` : '';
-function wireQuizNow(s) {
-  const b = document.getElementById('lx-quiznow');
-  if (b) b.addEventListener('click', () => lessonQuiz(s));
-  fitBatch();
-}
-
-/* the batch on one row: its chips shrink to fit the width (down to about half their size;
-   past that, it wraps). Again once a finished character's parts have folded away, and when
-   the window is resized. */
-function fitBatch() {
-  const strip = app.querySelector('.lx-batchbar .lx-batch');
-  if (!strip) return;
-  const fit = () => {
-    if (!strip.isConnected) return;
-    const bar = strip.parentElement, wrap = bar.querySelector('.lx-quiznow');
-    const room = bar.clientWidth - (wrap ? wrap.offsetWidth + parseFloat(getComputedStyle(bar).columnGap || 0) : 0);
-    strip.style.zoom = '';
-    strip.style.flexWrap = 'nowrap'; strip.style.flex = 'none';
-    const need = strip.offsetWidth;
-    strip.style.flexWrap = ''; strip.style.flex = '';
-    const z = Math.min(1, room / need);
-    if (z < 1) strip.style.zoom = Math.max(.55, Math.floor(z * 1000) / 1000);
-  };
-  fit();
-  strip.addEventListener('animationend', e => { if (e.target.classList.contains('lx-subs')) fit(); });
-  if (!fitBatch.wired) { fitBatch.wired = true; addEventListener('resize', () => fitBatch()); }
-}
-
-/* the batch, under the lesson: its characters and words, the one open, the ones done. The
-   components and sounds that come before each are shown only for the one being learned
-   now: they are its prerequisites, there while you work through them and it. */
-function batchStrip(s, goal) {
-  const whole = b => { const it = Store.item(b); return !!it && (it.kind === 'char' || it.kind === 'word'); };
-  // the group the open item is in: from after the character before it, to its character
-  let from = s.i, to = s.i;
-  while (from > 0 && !whole(s.batch[from - 1])) from--;
-  while (to < s.batch.length - 1 && !whole(s.batch[to])) to++;
-  // its parts open out to the right of its character, once you've chosen to learn it
-  const owner = whole(s.batch[to]) ? to : -1;
-  const open = owner >= 0 && s.intro.includes(s.batch[owner]) && !s.done.includes(s.batch[owner]);
-  const opening = open && s.justOpened === s.batch[owner];
-  if (opening) s.justOpened = null;
-  // what changed since the strip was last drawn, to animate: the item you've moved on to,
-  // what you've just finished, and the parts of a character just finished, folding away
-  const last = s.strip && s.strip.batch === s.batch ? s.strip : null;
-  const moved = last && last.i !== s.i;
-  const justDone = new Set(last ? s.done.filter(b => !last.done.includes(b)) : []);
-  const folding = last && last.open && last.open.owner !== (open ? owner : -1) && s.done.includes(s.batch[last.open.owner])
-    ? last.open : null;
-  s.strip = { batch: s.batch, i: s.i, done: [...s.done], open: open && from < owner ? { owner, from } : null };
-  const tile = i => {
-    const b = s.batch[i];
-    return `<span role="listitem" class="${Store.item(b) ? Store.item(b).kind : ''}
-    ${i === s.i ? 'on' : ''} ${b === goal ? 'goal' : ''} ${s.done.includes(b) ? 'done' : ''} ${whole(b) ? '' : 'pre'}${
-      moved && (i === s.i || b === goal) ? ' arrive' : ''}${justDone.has(b) ? ' just-done' : ''}"${i === s.i ? ' aria-current="step"' : ''}>${esc(itemText(b))}</span>`;
-  };
-  const range = (a, z) => Array.from({ length: z - a }, (_, n) => a + n);
-  // (a character can bring dozens: the ones round where you are, and how many more each way)
-  const PARTS = 8, more = (n, way) => n > 0 ? `<i class="lx-more" role="listitem" aria-label="${n} more ${way}">+${n}</i>` : '';
-  const parts = (a, z) => {
-    const at = z - a <= PARTS ? a : Math.max(a, Math.min(s.i - 2, z - PARTS)), to = Math.min(z, at + PARTS);
-    return more(at - a, 'before') + range(at, to).map(tile).join('') + more(z - to, 'after');
-  };
-  let html = '';
-  s.batch.forEach((b, i) => {
-    if (whole(b)) {
-      if (i === owner && open && from < owner) {
-        html += `<div class="lx-grp${opening ? ' opening' : ''}">${tile(i)}<div class="lx-subs" role="list" aria-label="Its parts">${
-          parts(from, owner)}</div></div>`;
-      } else if (folding && i === folding.owner) {
-        html += `<div class="lx-grp folding">${tile(i)}<div class="lx-subs" aria-hidden="true">${
-          parts(folding.from, folding.owner)}</div></div>`;
-      } else html += tile(i);
-    } else if (!s.batch.slice(i + 1).some(whole)) html += tile(i);   // (parts with no character after them: always)
-  });
-  const chars = s.batch.filter(whole);
-  return `<div class="lx-batch" role="list" aria-label="This batch: ${chars.filter(b => s.done.includes(b)).length} of ${chars.length} done">${html}</div>`;
-}
-
-/* the lesson tabs' names on the narrowest phones, where four long ones don't fit */
-const SHORT_TAB = { Composition: 'Parts', Characters: 'Parts', Confirmation: 'Check' };
-
-/* back up to the lesson's band, if the page is scrolled past it */
-function toLessonTop() {
-  const band = app.querySelector('.lx-batchbar') || app.querySelector('.lx-band');
-  if (band && band.getBoundingClientRect().top < 0) window.scrollTo(0, Math.max(0, window.scrollY + band.getBoundingClientRect().top - 70));
-}
-
 /* A sideways swipe on el: fn(+1) for right-to-left (next), fn(-1) for back. Not from a
    box being typed in, nor a mostly-vertical scroll, nor a text selection. */
 function onSwipe(el, fn) {
@@ -1774,7 +1621,7 @@ function onSwipe(el, fn) {
   }, { passive: true });
 }
 
-/* The Prerequisites page to show before lesson k, if any: for a character or word,
+/* The character or word whose Parts step comes before lesson k, if any: for a character or word,
    before the lessons of its parts (outermost first: before 亻, 你好's and then 你's),
    or before its own lesson when every part is known. */
 function introFor(k, s) {
@@ -1792,48 +1639,115 @@ function introFor(k, s) {
   return chain.find(g => !s.intro.includes(g)) || null;
 }
 
-/* Prerequisites: the character (or word) coming up, its components and sounds (its
-   characters, for a word), which you know and which you learn first. Learn goes on;
-   Skip leaves it, and the parts only it needed, for another day. */
+/* ---- the lesson's screen (2026-12): nothing but the lesson. How far you are along the top;
+   the card on the left and its step on the right (a phone: one under the other), with Next
+   always at the same place. */
+
+const lnWhole = k => { const it = Store.item(k); return !!it && (it.kind === 'char' || it.kind === 'word'); };
+/* a small card for an item: its glyph on its kind's colour */
+const lnTile = (k, kind, cls = '') => `<span class="ln-tile ${kind || partKind(k) || (Store.item(k) || {}).kind || 'char'} ${cls}">${
+  partKind(k) === 'sound' ? `<span class="snd-key">${esc(itemText(k))}</span>` : `<span class="han">${zh(glyphOf(k))}</span>`}</span>`;
+/* the top of the screen. segs: one per character or word, each '' (to come), 'ok',
+   or a number, how far through the one you're on (0 to 1). at: "15 of 16" */
+function lnHead(segs, at, end = '') {
+  const done = segs.filter(x => x === 'ok').length;
+  return `<header class="ln-head">
+    <a class="ln-x" href="#/study" aria-label="Leave, back to Today" title="Back to Today">${mi('close')}</a>
+    <div class="ln-segs${segs.length > 40 ? ' many' : ''}" role="progressbar" aria-label="Finished" aria-valuemin="0" aria-valuemax="${segs.length}" aria-valuenow="${done}">${
+      segs.map(x => typeof x === 'number' ? `<i class="now" style="--upto:${Math.round(100 * x)}%"></i>` : `<i class="${x}"></i>`).join('')}</div>
+    <span class="ln-of">${at}</span>${end}</header>`;
+}
+/* the group the open item is in: the parts learned for a character or word, then itself */
+function lnGroup(s) {
+  let from = s.i, to = s.i;
+  while (from > 0 && !lnWhole(s.batch[from - 1])) from--;
+  while (to < s.batch.length - 1 && !lnWhole(s.batch[to])) to++;
+  return { from, to, owner: lnWhole(s.batch[to]) ? s.batch[to] : null };
+}
+/* a lesson's top: step is how far through the open item's own steps (0 to 1) */
+function lnLessonHead(s, step) {
+  const { from, to, owner } = lnGroup(s), wholes = s.batch.filter(lnWhole);
+  const at = owner ? wholes.indexOf(owner) : wholes.length - 1;
+  const part = (s.i - from + step) / (to - from + 1);
+  return lnHead(wholes.map((k, i) => s.done.includes(k) ? 'ok' : i === at ? part : ''),
+    `${at + 1} of ${wholes.length}`,
+    s.done.length ? `<button type="button" class="ln-wrap" id="ln-wrap"
+      title="Stop here and take the quiz on the ${s.done.length} done. The rest stay in the queue.">Wrap up</button>` : '');
+}
+function wireLessonHead(s) {
+  const b = document.getElementById('ln-wrap');
+  if (b) b.addEventListener('click', () => { lessonQuiz(s); });
+}
+
+/* the card. o.show: with its reading and meaning; o.foot: what is under them (Hear it).
+   The check's card has neither */
+function lnCard(k, it, o = {}) {
+  const n = it.kind === 'word' ? Math.min(6, [...glyphOf(k)].length) : 1;
+  return `<section class="ln-card ${it.kind} n${n}" aria-label="${esc(itemText(k))}"><div class="ln-face lx-band ${it.kind}">
+      <span class="ln-kind">New ${kindName(it).toLowerCase()}</span>
+      ${o.show && it.pin && it.kind !== 'comp' && it.kind !== 'sound' ? `<span class="ln-pin">${esc(it.pin)}</span>` : ''}
+      <span class="ln-glyph han">${itemHtml(k)}</span>
+      ${o.show ? `<span class="ln-mean">${esc(primary(it))}</span>` : ''}</div>
+    ${o.foot || ''}</section>`;
+}
+const lnHear = it => Sound.canSay() && it.kind !== 'comp' ? `<button type="button" class="ln-hear" id="ln-hear">${mi('sound')}Hear it</button>` : '';
+/* a learning screen: the card, and beside it the step (o.top, o.body, o.back, o.next) */
+function lnScreen(s, k, it, o) {
+  return `<div class="ln-page">${lnLessonHead(s, o.step)}
+    <div class="ln-main">${lnCard(k, it, { show: !o.quiz, foot: o.quiz ? '' : lnHear(it) })}
+      <div class="ln-panel">${o.top}<div class="ln-body" id="lx-panel"${o.tab ? ` role="tabpanel" aria-label="${o.tab}"` : ''}>${o.body}</div>
+        <div class="ln-acts">${o.back || ''}<span class="ln-gap"></span>${o.next}</div></div></div></div>`;
+}
+const LN_STEPS = ['Parts', 'Story', 'In use', 'Check'];
+/* (a part has no Parts step: first is 1) */
+const lnTabs = (tab, first = 0) => `<nav class="ln-tabs" role="tablist" aria-label="Lesson steps">${LN_STEPS.map((t, i) => i < first ? '' : `<button type="button" role="tab"
+  data-t="${i}" class="${i === tab ? 'on' : i < tab ? 'was' : ''}" aria-selected="${i === tab}" aria-controls="lx-panel">${i < tab ? mi('tick') : ''}${t}</button>`).join('')}</nav>`;
+const lnBack = `<button type="button" class="btn quiet ln-back">${mi('prev', 'at')}Back</button>`;
+const lnNext = (label, id = '') => `<button type="button" class="btn ln-next"${id ? ` id="${id}"` : ''}>${label} ${mi('next', 'at')}</button>`;
+
+/* Parts: what the character (or word) is made of, which you know and which come first. */
+function lnParts(goal, g, f, s) {
+  const d = Store.load(), parts = [...new Set(Learn.partsOf(goal, g))], word = g.kind === 'word';
+  const state = p => partKnown(p) || s.done.includes(p) ? 'known' : s.batch.includes(p) || d.items[p] ? 'new' : 'other';
+  const list = parts.filter(p => partKind(p) !== 'sound').concat(parts.filter(p => partKind(p) === 'sound'));
+  const fresh = parts.filter(p => state(p) === 'new');
+  const what = p => word ? (HZ.index[p] || [])[2] || '' : { i: 'Who', f: 'Where', t: 'Which room' }[partKind(p) === 'sound' ? p[0] : ''] || 'The shape';
+  const noun = word ? 'character' : 'part';
+  const html = `<h1>${fresh.length ? `First, ${fresh.length} new ${noun}${fresh.length === 1 ? '' : 's'}` : list.length ? `Its ${noun}s` : 'No parts of its own'}</h1>
+    ${list.length ? `<ul class="ln-rows">${list.map(p => `<li data-k="${esc(p)}">${lnTile(p, word ? 'char' : '')}<span class="ln-row-t"><b>${esc(word ? partGloss(p) : partName(p))}</b>
+      <small>${esc(what(p))}</small></span>${{ known: `<span class="ln-known">${mi('tick')}Known</span>`, new: '<span class="ln-new">New</span>', other: '' }[state(p)]}</li>`).join('')}</ul>` : ''}
+    ${f.sound ? `<p class="ln-note"><span class="han">${esc(f.sound[0])}</span> ${esc(f.sound[1])} also hints at the sound.</p>` : ''}`;
+  return { html, fresh };
+}
+
+/* Before its parts' lessons, the character (or word) coming up, on its Parts step. Learn goes
+   on; Skip leaves it, and the parts only it needed, for another day. */
 async function lessonIntro(goal, k, s) {
+  const _live = stillHere();
   const d = Store.load(), g = d.items[goal];
   await Promise.all([optional(need.cnames()), optional(need.sounds()), optional(need.cmnem())]);
   if (g.kind === 'char' && !g.parts) await rememberParts(goal);
-  const parts = [...new Set(Learn.partsOf(goal, g))];
-  const name = p => g.kind === 'word' ? partGloss(p) : partName(p);
-  const state = p => partKnown(p) ? 'known' : s.batch.includes(p) || d.items[p] ? 'new' : 'other';
-  const fresh = parts.filter(p => state(p) === 'new');
-  const label = { known: mi('tick', 'at lead') + 'known', new: 'new', other: 'no lesson' };
-  const chip = p => `<span class="lx-chip intro-part ${state(p)} ${partKind(p) || ''}">
-    ${partKind(p) === 'sound' ? `<span class="snd-key">${esc(itemText(p))}</span>` : `<span class="han">${zh(glyphOf(p))}</span>`}
-    <span>${esc(name(p))}</span><small>${label[state(p)]}</small></span>`;
-  const comps = parts.filter(p => partKind(p) !== 'sound'), sounds = parts.filter(p => partKind(p) === 'sound');
-  const behind = comps.concat(sounds).map(p => [partKind(p) === 'sound' ? itemText(p) : glyphOf(p), name(p),
-    g.kind === 'word' ? 'char' : partKind(p) || 'comp', p]);
-  app.innerHTML = lxTop(s, goal) + deck(band(goal, g, true), deckParts(behind),
-    miAsk('learn', 'Learn'), `<span class="dk-stage">New · ${esc(kindName(g))}</span>`) + `
-    <div class="lx-body"><div class="lx-main lx-intro lt-tiles">
-      ${lxTile(fresh.length ? `First, its ${fresh.length} new part${fresh.length === 1 ? '' : 's'}` : 'Its parts', `
-      ${parts.length ? `<div class="lx-chips intro-parts">${comps.concat(sounds).map(chip).join('')}</div>` : ''}
-      <p class="muted small">${g.kind === 'word' ? 'These are the characters this word is made of.'
-        : 'These are the components and sounds this character is made of.'}
-        ${fresh.length ? `The ones you haven't learned yet come first, each with a short lesson, then ${zh(goal)} itself.`
-          : `You know them all: straight on to ${zh(goal)}.`}</p>`, 'wide')}
-      <p class="row intro-go"><button class="btn quiet" id="lx-intro-skip">${mi('skip', 'at lead')}Skip</button>
-        <button class="btn" id="lx-intro-go">Learn</button></p>
-    </div></div>`;
-  wireQuizNow(s);
+  const f = await itemFacts(goal, g);
+  if (!_live()) return;
+  const { html, fresh } = lnParts(goal, g, f, s);
+  app.innerHTML = lnScreen(s, goal, g, { step: .04, top: lnTabs(0), body: html, tab: LN_STEPS[0],
+    back: `<button type="button" class="btn quiet" id="lx-intro-skip">${mi('skip', 'at lead')}Skip</button>`, next: lnNext('Learn', 'lx-intro-go') });
+  wireLessonHead(s);
+  wireHear(goal);
   // the character comes in, once: Learn going straight on to its own lesson doesn't bring it in again
-  if (!s.drawn || s.drawn.k !== goal) { dealCard(); Motion.play(app.querySelector('.dk-parts'), 'm-parts-in'); }
-  s.drawn = { k: goal, tab: s.tab };
-  toLessonTop();
+  if (!s.drawn || s.drawn.k !== goal) dealCard();
+  s.drawn = { k: goal, tab: 0 };
+  scrollTo(0, 0);
   const go = document.getElementById('lx-intro-go');
   go.focus({ preventScroll: true });
   go.addEventListener('click', () => {
-    s.fly = { parts: {}, card: pageRect(app.querySelector('.dk-front')) };
-    app.querySelectorAll('.dk-p[data-k]').forEach(p => { s.fly.parts[p.dataset.k] = { rect: pageRect(p), html: p.outerHTML }; });
-    s.intro.push(goal); s.justOpened = goal; pageLessons();
+    s.fly = {};
+    app.querySelectorAll('.ln-rows li').forEach(li => { s.fly[li.dataset.k] = pageRect(li.querySelector('.ln-tile')); });
+    s.intro.push(goal); pageLessons();
   });
+  // (the later steps are there once its parts are learned)
+  app.querySelectorAll('.ln-tabs button').forEach(b => { if (+b.dataset.t && k !== goal) b.disabled = true;
+    else b.addEventListener('click', () => { if (!+b.dataset.t) return; s.intro.push(goal); s.opened = goal; s.tab = +b.dataset.t; pageLessons(); }); });
   document.getElementById('lx-intro-skip').addEventListener('click', () => {
     // to the back of the queue, with the parts nothing else waiting needs
     const now = Date.now(), others = Object.keys(d.items).filter(x => x !== goal && d.items[x].stage === 0);
@@ -1848,7 +1762,10 @@ async function lessonIntro(goal, k, s) {
     lessonState = null;
     pageLessons();
   });
-  paintRail();
+}
+function wireHear(k) {
+  const b = document.getElementById('ln-hear');
+  if (b) b.addEventListener('click', () => Sound.say(k, true));
 }
 
 /* After the lessons, a quiz over all of them, mixed, in the reviews' page:
@@ -2018,7 +1935,7 @@ async function pageReviews() {
     ${segs}
     ${s.practice ? '<p class="rv-note">Practice: the schedule stays as it is</p>' : ''}
     ${deck(q === 'listen' && !shown ? listenBand(it) : q === 'write' ? writeBand(it, shown)
-      : cfg.sentences && s.sent[k] ? sentenceBand(it, s.sent[k]) : band(k, it, false), deckNext(s), ask, stage)}
+      : cfg.sentences && s.sent[k] ? sentenceBand(it, s.sent[k]) : band(k, it, false), deckNext(s), ask, stage, 'rk')}
     <form id="rv-form" autocomplete="off"${q === 'write' ? ' class="rv-writing"' : ''}>
       ${q === 'write' ? `<p class="rv-write-msg" id="rv-write-msg">${shown ? '' : 'Draw each stroke in order. After three misses on a stroke, its outline shows.'}</p>
         <button class="rv-enter" ${shown ? '' : 'hidden'}>Next</button>` : `
@@ -2379,8 +2296,8 @@ function wireReviewPanel(k) {
   }));
 }
 
-/* Lessons by keyboard: Enter (or →) goes to the next step, Prerequisites → Composition
-   → Mnemonic → Examples → Confirmation, where Enter checks the answer and, once it's
+/* Lessons by keyboard: Enter (or →) goes to the next step, Parts → Story
+   → In use → Check, where Enter checks the answer and, once it's
    right, goes on to the next one; ← goes back.
    Typing in a box (your mnemonic, the answers) keeps Enter for the box. */
 document.addEventListener('keydown', e => {
@@ -2393,15 +2310,15 @@ document.addEventListener('keydown', e => {
     if (e.key === 'Enter' || e.key === 'ArrowRight') { e.preventDefault(); intro.click(); }
     return;
   }
-  const next = app.querySelector('.lx-arrow.next'), prev = app.querySelector('.lx-arrow.prev');
-  if ((e.key === 'Enter' || e.key === 'ArrowRight') && next && !next.disabled) { e.preventDefault(); next.click(); }
+  const next = app.querySelector('.ln-next'), prev = app.querySelector('.ln-back');
+  if ((e.key === 'Enter' || e.key === 'ArrowRight') && next) { e.preventDefault(); next.click(); }
   else if ((e.key === 'Enter' || e.key === 'ArrowRight') && document.getElementById('lx-quiz') && s.passed === s.batch[s.i]) {
     e.preventDefault();                            // (answered right: on to the next one)
     document.getElementById('lx-quiz').requestSubmit();
   } else if (e.key === 'Enter' && document.getElementById('lx-quiz')) {
     e.preventDefault();
     (document.getElementById('lx-mean') || document.getElementById('lx-pin')).focus();
-  } else if (e.key === 'ArrowLeft' && prev && !prev.disabled) { e.preventDefault(); prev.click(); }
+  } else if (e.key === 'ArrowLeft' && prev) { e.preventDefault(); prev.click(); }
 });
 
 /* HanziHero's review keys: I, P, Q, O, W and + once the question is answered;

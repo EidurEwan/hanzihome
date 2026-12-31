@@ -92,7 +92,9 @@ function mnHtml(m, ctx) {
     .replace(/\{([^}]+)\}/g, (all, said) => {
       const hit = find(ctx.sounds, said), key = hit ? hit[0] : soundKeyOf(said);
       return `<span class="mn-chip snd">${key ? `<span class="snd-key">${esc(key)}</span>` : ''}${said}</span>`;
-    });
+    })
+    // the comma or full stop after a chip stays on its line
+    .replace(/(<span class="mn-chip [^>]*>(?:<span[^>]*>[^<]*<\/span>)?(?:<b[^>]*>[^<]*<\/b>|[^<]*)<\/span>)((?:[,.;:!?)]|(?:'|&#39;)s?)+)/g, '<span class="mn-nb">$1$2</span>');
 }
 /* A **meaning** in the mnemonic of `self` (a character or a word), as a chip with
    the glyph it is the meaning of: a character's meaning in red with the character,

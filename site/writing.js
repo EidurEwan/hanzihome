@@ -179,10 +179,10 @@ function drawChoose() {
   const state = w => !a ? '' : w === q[1] ? ' right' : w === a.choice ? (ok(w) ? ' right' : ' wrong') : (q[4] || []).includes(w) ? ' also' : ' dim';
   const head = s.head || practiceHead(s.title || `Choose the word${s.only ? `: ${set.w.map(x => zhOne(x[0])).join(' ')}` : ''}`, s.i, s.qs.length, s.res, s.back || '#/writing');
   const ask = `<section class="ns-q">
-    <p class="ns-sent han">${nsSentence(q, a ? q[1] : '', a ? (a.ok ? 'ok' : 'bad') : '')}</p>
+    ${deck(`<div class="lx-band word"><p class="ns-sent han">${nsSentence(q, a ? q[1] : '', a ? (a.ok ? 'ok' : 'bad') : '')}</p>
     ${a ? `<p class="ns-py">${esc((HZ.nearsynPin || {})[q[0].replace('_', q[1])] || '')}${Sound.canSay()
       ? ` <button type="button" class="btn quiet lx-say" id="ns-say" aria-label="Hear the sentence" title="Hear the sentence (P)">${mi('play', 'at')}</button>` : ''}</p>` : ''}
-    <p class="ns-en">${esc(q[2])}</p>
+    <p class="ns-en">${esc(q[2])}</p><span class="lx-kind">Choose the word</span></div>`, '', miAsk('words', 'Word'), '', 'rk')}
     <div class="ns-opts">${opts.map((w, n) => `<button class="ns-opt${state(w)}" data-w="${esc(w)}" ${a ? 'disabled' : ''}>
       <small>${n + 1}</small><span class="han">${zhOne(w)}</span><em>${esc(nsPin(w))}</em></button>`).join('')}</div></section>`;
   const also = (q[4] || []).filter(w => w !== a?.choice);
