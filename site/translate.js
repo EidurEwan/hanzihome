@@ -385,9 +385,8 @@ async function pageTranslate() {
         <span class="small muted" id="tr-count"></span>
         <button class="btn" id="tr-go">Translate</button>
       </div>
-      <p class="small muted tr-mode">${key
-        ? 'Translated by Google\u2019s Gemini with your AI Studio key; the text is sent to Google. Once the free limit is reached, it reads offline until the limit resets.'
-        : 'Offline: Chinese, or pinyin turned into characters, is read word by word with its grammar; English gets dictionary words. <a href="#/settings">Add a free Google AI Studio key</a> for whole translations.'}</p>
+      ${miNotes(key ? [['talk', 'Translated by Gemini: the text is sent to Google'], ['book', 'Offline once the free limit is reached']]
+        : [['book', 'Offline, word by word'], ['talk', '<a href="#/settings">Add a free Google AI key</a> for whole sentences']], 'tr-mode')}
     </section>
     <div id="tr-out"></div>`;
 
@@ -521,7 +520,7 @@ function drawTranslation(r) {
             ${[{ w: x.w, pin: x.pin }].concat(x.alts).map(a => `<option value="${esc(a.w)}">${esc(a.w)}  ${esc(a.pin)}</option>`).join('')}
           </select>`).join('')}</p>
       <p class="small muted">Guessed from your pinyin${/[1-5]|[\u0300-\u036f]/.test(trState.text.normalize('NFD')) ? '' : ' without tones'}:
-        a word with a ▾ could be another; choose it and the rest follows. ${(r.unknown || []).length
+        change any word with a ${mi('down', 'at')}. ${(r.unknown || []).length
           ? `Not pinyin: <b>${esc(r.unknown.join(', '))}</b>.` : ''}</p>
     </section>` : '';
 
@@ -531,7 +530,7 @@ function drawTranslation(r) {
     ${r.canOffline ? `<p class="row"><button class="btn quiet" id="tr-offline">Read it offline instead</button></p>` : ''}
     ${top ? `<section class="card tr-top"><div class="tr-head"><h2 class="caps">${r.dir === 'en-zh' ? 'In Chinese' : r.dir === 'py-en' && r.source === 'api' ? 'In characters and English' : 'In English'}</h2>
       ${zhText || r.dir === 'en-zh' ? `<span class="tr-tools">
-        <button type="button" class="btn quiet lx-say" id="tr-say" aria-label="Hear it" title="Hear it">▶</button>
+        <button type="button" class="btn quiet lx-say" id="tr-say" aria-label="Hear it" title="Hear it">${mi('play', 'at')}</button>
         <button type="button" class="btn quiet" id="tr-copy">Copy</button></span>` : ''}</div>${top}
       ${r.notes ? `<div class="tr-notes"><b>Note</b><p>${esc(r.notes)}</p></div>` : ''}
       ${r.source === 'api' ? `<p class="small muted tr-by">Translated by Gemini (${esc(r.model)}).</p>` : ''}</section>` : ''}
@@ -545,8 +544,7 @@ function drawTranslation(r) {
     </section>` : ''}
     ${(r.lookup || []).length ? `<section class="card">
       <h2 class="caps">Chinese words for each English word</h2>
-      <p class="small muted">From the dictionary, commonest first. Offline there is no translation of the whole sentence:
-        word order and grammar differ. ${trKey() ? '' : '<a href="#/settings">Add a free Google AI Studio key</a> (<button class="linkish" data-guide="api">show me how</button>) for a whole translation.'}</p>
+      <p class="small muted">Dictionary words, commonest first, not a translation. ${trKey() ? '' : '<a href="#/settings">Add a free Google AI key</a> (<button class="linkish" data-guide="api">show me how</button>) for whole sentences.'}</p>
       ${r.lookup.map(l => `<div class="tr-lookup"><b>${esc(l.term)}</b>
         <div class="tr-cards">${l.hits.length ? l.hits.map(trCard).join('') : '<span class="muted small">nothing found</span>'}</div></div>`).join('')}
     </section>` : ''}
@@ -555,7 +553,7 @@ function drawTranslation(r) {
       ${r.grammar.map((g, i) => `<div class="tr-gram"><h3><span class="tr-gram-n">${i + 1}</span>${esc(g.title)}</h3>
         ${(g.words || []).length ? marked(g.words) || `<div class="tr-chips">${chips(g.words)}</div>` : ''}
         <p>${esc(g.explanation)}</p></div>`).join('')}
-      ${r.source === 'offline' ? '<p class="small muted">Found by pattern, offline: the common patterns only, and a word with two jobs gets both explained.</p>' : ''}
+      ${r.source === 'offline' ? '<p class="small muted">Found offline: common patterns only.</p>' : ''}
     </section>` : r.dir !== 'en-zh' && r.words && r.words.length ? `<section class="card"><h2 class="caps">The grammar</h2>
       <p class="muted">No common patterns found in this one.</p></section>` : ''}`;
 
@@ -609,22 +607,17 @@ function paintTranslateSettings() {
   const key = trKey();
   const spent = Object.entries(ls.get(TR_SPENT) || {}).filter(([, d]) => d === pacificDay()).map(([m]) => m);
   box.innerHTML = `<h2>Translator</h2>
-    <p class="muted small">With a Google AI Studio key, <a href="#/translate">Translate</a> uses Google’s Gemini to
-      translate whole sentences either way, turn pinyin into characters, and explain the grammar; without one it reads
-      Chinese word by word, offline. Get a free key at
-      <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener">aistudio.google.com</a>
-      (<button class="linkish" data-guide="api">show me how</button>).
-      The free tier allows a number of requests per minute and per day for each model; when every model has reached
-      its limit, the translator reads offline until the limit resets (midnight Pacific time for the daily one).</p>
+    ${miNotes([['talk', `With a key: whole sentences, both ways, and the grammar`], ['book', `Without: word by word, offline`]], 'list')}
+    <p class="muted small">Get a free key at <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener">aistudio.google.com</a>
+      (<button class="linkish" data-guide="api">show me how</button>).</p>
+    ${miMore('The free tier has a limit a minute and a day for each model. Once they are all used up, the translator reads offline until the limit resets (the daily one at midnight, Pacific time).')}
     ${key ? `<p>A key is saved on this device, ending <b>…${esc(key.slice(-4))}</b>.${spent.length
         ? ` Today’s free requests are used up on: ${spent.map(esc).join(', ')}.` : ''}</p>
       <p class="row"><button class="btn quiet" id="tr-key-rm">Remove the key</button></p>`
     : `<div class="row tr-key-row"><input id="tr-key" type="password" placeholder="AQ.… or AIza…" autocomplete="off"
         autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="Google AI Studio API key">
       <button class="btn" id="tr-key-save">Save</button></div>`}
-    <p class="small muted">The key stays in this browser only: it is not synced, not in exports, and not sent anywhere but
-      Google’s Gemini API, along with the text you translate. On the free tier Google may use what you send to improve
-      its products, so don’t translate anything private. Anyone using this browser can use the key.</p>`;
+    ${miNotes([['device', `The key stays in this browser, never synced or exported, and goes only to Google with the text you translate`], ['warn', `On the free tier Google may use that text, so don’t translate anything private`], ['person', `Anyone using this browser can use the key`]], 'list')}`;
   const save = document.getElementById('tr-key-save');
   if (save) save.addEventListener('click', () => {
     const v = document.getElementById('tr-key').value.trim();

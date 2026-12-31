@@ -982,33 +982,6 @@ function coverage(chars) {
 }
 const topCoverage = n => coverage(byRank().slice(0, n)).pct;
 
-function streak() {
-  const days = Store.load().days;
-  const now = new Date(), dow = (now.getDay() + 6) % 7;
-  const monday = new Date(now); monday.setDate(now.getDate() - dow);
-  const key = dayKey;
-  const week = [];
-  for (let i = 0; i < 7; i++) {
-    const x = new Date(monday); x.setDate(monday.getDate() + i);
-    week.push({ on: !!days[key(x)], today: i === dow });
-  }
-  const active = w => {
-    const start = new Date(monday); start.setDate(monday.getDate() - 7 * w);
-    for (let i = 0; i < 7; i++) {
-      const x = new Date(start); x.setDate(start.getDate() + i);
-      if (days[key(x)]) return true;
-    }
-    return false;
-  };
-  let weeks = 0;
-  while (weeks < 260 && active(weeks)) weeks++;
-  let best = 0, run = 0;
-  for (let w = 0; w < 260; w++) {
-    if (active(w)) { run++; best = Math.max(best, run); } else run = 0;
-  }
-  return { week, weeks, best };
-}
-
 /* ============================ routing ============================ */
 
 const go = p => { location.hash = '#' + p; };
@@ -1075,13 +1048,15 @@ shownPath = currentPath();
    its own address, so links to them go on working. */
 const HUBS = [
   { nav: '/explore', label: 'Characters and lists', tabs: [
-    ['HSK', '/hsk-1', /^\/hsk-/], ['Most common', '/frequency'], ['Radicals', '/radicals'],
-    ['Top components', '/productive-components'], ['Word builders', '/productive-characters'],
-    ['Phonetic sets', '/phonetic-sets'], ['Sounds', '/sounds'],
+    // (each is a few lists, chosen by a bar on the page: charSrcBar, PART_LISTS, SOUND_LISTS)
+    ['Characters', '/frequency', /^\/(hsk-|(frequency|productive-characters)(\/|$))/],
+    ['Components', '/productive-components', /^\/(productive-components|radicals)(\/|$)/],
+    ['Sounds', '/sounds', /^\/(sounds|phonetic-sets)(\/|$)/],
   ] },
   // (a round of practice has the page to itself: the tabs are for the pages you choose from)
-  // (its own page already has a tile for each, so the tabs are only for moving between them)
-  { nav: '/practice', label: 'Practice', bare: /^\/practice$/, tabs: [
+  // (its own page already has a tile for each, so the tabs are only for moving between them;
+  // look-alikes and the mixed phrases go straight into a round)
+  { nav: '/practice', label: 'Practice', bare: /^\/(practice|lookalikes|phrases\/all)$/, tabs: [
     ['All', '/practice', /^\/practice$/],
     ['Recall', '/recall', /^\/recall$/], ['Sentences', '/sentences', /^\/sentences(\/(?!read$|make$)[^/]+)?$/], ['Grammar', '/grammar', /^\/grammar(\/(?!daily$)[^/]+)?$/], ['Phrases', '/phrases', /^\/phrases(\/[^/]+)?$/],
     ['Writing', '/writing', /^\/writing$/], ['Tones', '/tones', /^\/tones$/], ['Listening', '/listen', /^\/listen$/], ['Look-alikes', '/lookalikes', /^\/lookalikes$/], ['Weak spots', '/weak', /^\/weak$/],
@@ -1109,7 +1084,7 @@ function paintHub(path) {
 function markNav(path) {
   const hub = hubOf(path);
   if (hub) path = hub.nav;
-  path = path.replace(/^\/(grammar|phrases|writing|tones|lookalikes|weak)(\/|$)/, '/practice/')
+  path = path.replace(/^\/(recall|listen|sentences|grammar|phrases|writing|tones|lookalikes|weak)(\/|$)/, '/practice/')
     .replace(/^\/(lessons|learned|reviews|calibrate|queue)(\/|$)/, '/study/')
     .replace(/^\/(character|search)(\/|$)/, '/explore/')
     .replace(/^\/word(\/|$)/, '/words/');
@@ -1145,7 +1120,7 @@ function paintProfile() {
     el.textContent = v;
     if (!first && /\d/.test(v)) Motion.play(el, 'm-bump');
   };
-  set('pc-streak', num(streak().weeks));
+  set('pc-streak', num(dayStreak(Store.load().days)));
   set('pc-learned', num(Store.chars('learned').length));
   set('pc-words', num(Store.words('learned').length));
 
@@ -1157,7 +1132,7 @@ function paintProfile() {
   if (!levels.length) return;
   const cur = levels.find(l => l.done < l.total), lv = cur || levels[levels.length - 1];
   const pct = lv.total ? Math.floor(lv.done / lv.total * 100) : 0;
-  set('pf-title', cur ? `${hskName(lv.level)} learner` : `${hskName(lv.level)} complete`);
+  set('pf-title', cur ? hskName(lv.level) : `${hskName(lv.level)} complete`);
   set('pf-sub', `${num(lv.done)} / ${num(lv.total)}`);
   document.getElementById('pf-fill').style.transform = `translateX(${pct - 100}%)`;
   const bar = document.getElementById('pf-bar');
@@ -1343,14 +1318,10 @@ function chip(c, rank) {
 /* a share of text, as few digits as say it: 0%, <0.1%, 0.4%, 12% */
 const pctText = pct => pct <= 0 ? '0' : pct < 0.05 ? '<0.1' : pct < 10 ? (Math.round(pct * 10) / 10).toString() : Math.round(pct).toString();
 function donut(pct) {
-  const r = 34, C = 2 * Math.PI * r, on = Math.min(100, pct) / 100 * C;
-  return `<svg width="88" height="88" viewBox="0 0 88 88" role="img"
-    aria-label="${esc(pctText(pct))} percent of running text">
-    <circle cx="44" cy="44" r="${r}" fill="none" stroke="var(--line)" stroke-width="9"/>
-    <circle cx="44" cy="44" r="${r}" fill="none" stroke="var(--green)" stroke-width="9"
-      stroke-linecap="round" stroke-dasharray="${on} ${C}" transform="rotate(-90 44 44)"/>
-    <text class="pctlab" x="44" y="43" text-anchor="middle">${esc(pctText(pct))}%</text>
-    <text class="sub" x="44" y="55" text-anchor="middle">OF TEXT</text></svg>`;
+  const r = 46, C = 2 * Math.PI * r, on = Math.min(100, pct) / 100 * C;
+  return `<svg class="donut" viewBox="0 0 106 106" role="img" aria-label="${esc(pctText(pct))} percent of running text">
+    <circle cx="53" cy="53" r="${r}"/><circle class="on" cx="53" cy="53" r="${r}" stroke-dasharray="${on} ${C}" transform="rotate(-90 53 53)"/>
+    <text x="53" y="54">${esc(pctText(pct))}%</text></svg>`;
 }
 
 function pager(base, page, total, per) {
@@ -1367,8 +1338,7 @@ function pager(base, page, total, per) {
 /* below this many known characters the coverage card asks what you know already; from
    it on, it sends you to read (the graded stories start making sense around here) */
 const READ_FROM = 300;
-function railHtml() { return coverageCard() + studyNextCard(); }
-/* Reading coverage: how much of an ordinary text is characters you know (Today's side column) */
+/* Reading coverage, on Today: how much of an ordinary text is characters you know */
 function coverageCard() {
   const learned = Store.chars('learned');
   const cov = coverage(learned);
@@ -1376,17 +1346,13 @@ function coverageCard() {
   const goal = Math.max(1, +Store.load().goal || GOAL_DEFAULT), known = new Set(learned);
   const toGoal = byRank().slice(0, goal).filter(c => known.has(c)).length;
   return `
-  <section class="card">
-    <h2>Reading coverage <i class="info-i" title="How much of an ordinary Chinese text is made of characters you know">i</i></h2>
-    <!-- the donut with your goal beside it, then what it means and where to go, full width -->
-    <div class="donut cov-top">${donut(cov.pct)}
-      <p class="small muted">Your goal: <b>${num(toGoal)}</b> of the ${num(goal)} most common characters learned
-        (${Math.floor(toGoal / goal * 100)}%). <a href="#/settings">Change it</a></p></div>
-    <p class="small muted cov-note">The top 500 characters alone cover about ${topCoverage(500).toFixed(0)}% of
-      running text. Take lessons, or mark characters you know as Known, to watch this climb.</p>
-    ${learned.length < READ_FROM
-      ? '<a class="btn" href="#/frequency">Mark the ones you already know</a>'
-      : '<a class="btn" href="#/reader">Practice your reading</a>'}
+  <section class="card tb-cover" aria-labelledby="tb-cover-h" title="How much of an ordinary Chinese text is made of characters you know. The top 500 alone cover about ${topCoverage(500).toFixed(0)}%">
+    ${donut(cov.pct)}
+    <div><h2 id="tb-cover-h">Reading coverage</h2>
+      <p><b>${num(toGoal)}</b> of ${num(goal)} characters</p>
+      <div class="tb-act">${learned.length < READ_FROM
+        ? '<a class="btn" href="#/frequency">Mark what you know</a>' : '<a class="btn" href="#/reader">Read</a>'}
+        <a class="tb-set" href="#/settings" title="Change how many characters you aim to know" aria-label="Change your character goal">${mi('set')}</a></div></div>
   </section>`;
 }
 /* Study next / Add extras: characters worth learning soon (paintRail fills it) */
@@ -1394,14 +1360,14 @@ function studyNextCard() {
   // with a learning path on, the path already chooses what comes next: these are extras
   const cfg = Store.cfg(), extras = !!(cfg.path && cfg.path !== 'off');
   return `
-  <section class="card">
-    <div class="rail-head">
-      <h2>${extras ? 'Add extras' : 'Study next'} <i class="info-i" tabindex="0" title="${extras
-        ? 'Not in your learning path, but worth learning soon, highest-value first. Add puts one in your lesson queue.'
-        : 'Characters you have not marked yet, easiest or highest-value first'}">i</i></h2>
+  <section class="card tb-extras" aria-labelledby="tb-extras-h">
+    <div class="tb-head">
+      <h2 id="tb-extras-h" title="${extras
+        ? 'Not in your learning path, but worth learning soon, highest-value first'
+        : 'Characters you have not marked yet, easiest or highest-value first'}">${extras ? 'Add extras' : 'Study next'}</h2>
       <span class="rail-pager"><b id="sn-count"></b>
-        <button id="sn-prev" aria-label="Previous suggestions">&lsaquo;</button>
-        <button id="sn-next" aria-label="More suggestions">&rsaquo;</button></span>
+        <button id="sn-prev" aria-label="Previous suggestions">${mi('prev')}</button>
+        <button id="sn-next" aria-label="More suggestions">${mi('next')}</button></span>
     </div>
     <div id="study-next"></div>
   </section>`;
@@ -1437,11 +1403,9 @@ async function paintRail() {
   if (next) { next.disabled = suggestPage >= pages - 1; next.onclick = () => { suggestPage++; paintRail(); }; }
 
   box.innerHTML = picks.length ? picks.map(p => `
-    <div class="next-row">${tile(p.c)}
-      <div class="info"><b>${esc(p.c)}</b>
-        <span class="muted">${esc(HZ.index[p.c][2] || '')}</span>
-        <div class="why">${esc(p.why)}</div></div>
-      <button class="btn add-next" data-c="${esc(p.c)}">Add</button></div>`).join('')
+    <div class="tb-extra"><a class="tp-char han" href="#/character/${encodeURIComponent(p.c)}" aria-label="${esc(p.c)}: open its page"><span class="g">${zh(p.c)}</span><span class="n">${HZ.index[p.c][0] || ''}</span></a>
+      <span><b>${esc(HZ.index[p.c][2] || '')}</b><small title="${esc(p.say)}">${esc(p.why)}</small></span>
+      <button class="btn quiet add-next" data-c="${esc(p.c)}" aria-label="Add ${esc(p.c)} to your lessons">Add</button></div>`).join('')
     : '<p class="empty small">Nothing to suggest right now.</p>';
   // Add puts the character in the lesson queue; it becomes Known once its lesson is done
   box.querySelectorAll('.add-next').forEach(b => b.addEventListener('click', () => {
@@ -1468,10 +1432,10 @@ function suggestPool() {
     const parts = (HZ.comps && HZ.comps[c]) || [];
     if (parts.length >= 2 && parts.every(p => Store.compKnown(p))) {
       if (e[0] <= DECODABLE_MAX_RANK && decodable.length < 12) {
-        decodable.push({ c, why: 'You know both parts ' + parts.join(' + ') });
+        decodable.push({ c, why: parts.join(' + '), say: 'You know all its parts' });
       }
     } else if (plain.length < 24) {
-      plain.push({ c, why: '+' + (e[1] || 0).toFixed(2) + '% reading coverage' });
+      plain.push({ c, why: '+' + (e[1] || 0).toFixed(2) + '% of text', say: 'How much more of an ordinary text you could read' });
     }
     if (decodable.length >= 12 && plain.length >= 24) break;
   }
@@ -1489,10 +1453,9 @@ function tileBoard(id, chars, opts) {
     learned: chars.filter(c => d.status[c] === 'learned').length,
   };
   return `<div class="filters cb-filters" id="${id}-filters">
-      <button data-f="all" class="on">All ${num(counts.all)}</button>
-      <button data-f="unknown">Unknown ${num(counts.unknown)}</button>
-      <button data-f="learned" class="learned">Known ${num(counts.learned)}</button>
-      <label class="wd-q"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>
+      ${[['all', 'All'], ['unknown', 'Unknown'], ['learned', 'Known']].map(([k, name]) =>
+        `<button data-f="${k}" class="${k === 'learned' ? 'learned' : ''}${k === (opts.filter || 'all') ? ' on' : ''}">${name} ${num(counts[k])}</button>`).join('')}
+      <label class="wd-q">${mi('search')}
         <input type="search" id="${id}-q" placeholder="Filter this list" aria-label="Filter this list by character, pinyin or meaning" autocomplete="off"></label>
       <button data-multi="1" class="multi">Select several</button>
     </div>
@@ -1516,7 +1479,7 @@ function wireTileBoard(id, chars, opts) {
   opts = opts || {};
   const band = opts.band || 250;
   const label = opts.label || (c => (HZ.index[c] || [])[0] || '');
-  let filter = 'all', multi = false;
+  let filter = opts.filter || 'all', multi = false;
   let shown = opts.first || Infinity;          // a long board draws this many, then a button for more
   const picked = new Set();
   const bar = document.getElementById(id + '-selbar');
@@ -1636,17 +1599,17 @@ function wireTileBoard(id, chars, opts) {
       return;
     }
     f.querySelectorAll('button[data-f]').forEach(x => x.classList.remove('on'));
-    b.classList.add('on'); filter = b.dataset.f; shown = opts.first || Infinity; paint(); Motion.play(document.getElementById(id + '-body'), 'm-tiles', 700);
+    b.classList.add('on'); filter = b.dataset.f; if (opts.onFilter) opts.onFilter(filter); shown = opts.first || Infinity; paint(); Motion.play(document.getElementById(id + '-body'), 'm-tiles', 700);
   });
 }
 
 /* ============================ the streak ============================ */
 
-/* Today's streak: a year of study as a heatmap, a square a day, Monday at the top of each
+/* Your year, on Statistics: a year of study as a heatmap, a square a day, Monday at the top of each
    week's column, the colour as deep as how much you studied (against your own best day).
    The days of the streak you're on glow, today waits, ringed, until you study; a square
    pointed at says its day. Over it, the streak in days, the longest, and the year's totals.
-   On a phone it shows the last twenty weeks. The menu's progress card has the week streak. */
+   On a phone it shows the last twenty weeks. The menu's progress card has the same streak. */
 const HM_WEEKS = 53, HM_PHONE = 20;
 const hmKey = dayKey;
 
@@ -1688,11 +1651,10 @@ function streakCard() {
     if (!prev) return next && next.getMonth() === first.getMonth() ? first.toLocaleDateString('en-GB', { month: 'short' }) : '';
     return first.getMonth() !== prev.getMonth() ? first.toLocaleDateString('en-GB', { month: 'short' }) : '';
   };
-  const say = run ? (studiedToday ? 'Kept today. See you tomorrow.' : 'Study today to keep it going.') : studiedToday ? 'A new streak starts today.' : 'Study today to start one.';
   return `<section class="card hm-card${run ? ' live' : ''}" aria-labelledby="hm-h">
       <div class="hm-top">
         <div class="hm-streak"><span class="hm-flame${run ? '' : ' out'}" aria-hidden="true"></span>
-          <div><h2 class="hm-h" id="hm-h"><b>${num(run)}</b> day streak</h2><p class="hm-say">${say}</p></div></div>
+          <div><h2 class="hm-h" id="hm-h"><b>${num(run)}</b> day streak</h2></div></div>
         <dl class="hm-stats">
           <div><dt>Longest</dt><dd>${num(Math.max(best, run))} <small>day${Math.max(best, run) === 1 ? '' : 's'}</small></dd></div>
           <div><dt>Days studied</dt><dd>${num(active)}</dd></div>
@@ -1731,20 +1693,9 @@ function renderTree(node, top) {
     ? `<div class="tkids">${kids.map(k => renderTree(k, false)).join('')}</div>` : ''}</div>`;
 }
 
-/* small monochrome icons for the fact list */
-const ICON = {
-  rank: 'M3 13h3v6H3zM9 8h3v11H9zM15 4h3v15h-3z',
-  pct: 'M18 6L6 18M8 7.5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0zM19 16.5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0z',
-  swap: 'M4 8h13l-3-3M20 16H7l3 3',
-  book: 'M5 4h11a2 2 0 0 1 2 2v14H7a2 2 0 0 1-2-2zM8 8h7M8 12h7',
-  chat: 'M4 5h16v11H9l-5 4z',
-  piece: 'M5 5h6v3a2 2 0 1 0 4 0V5h4v6h-3a2 2 0 1 0 0 4h3v4H5z',
-  stroke: 'M5 19L19 5M5 5l4 4',
-  radical: 'M4 6h16M12 6v13M7 19h10',
-  hsk: 'M12 3 21 8l-9 5-9-5zM3 12.5 12 17.5l9-5',
-};
-const icon = n => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
-  stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ICON[n]}"/></svg>`;
+/* the fact list's icons, by what each fact is about */
+const FACT_ICON = { rank: 'rank', pct: 'share', swap: 'swap', sound: 'sound', book: 'book', chat: 'words', piece: 'piece', stroke: 'stroke', radical: 'radical', hsk: 'hsk' };
+const icon = n => mi(FACT_ICON[n]);
 
 // [simplified, traditional or '', pinyin]: the one chosen first, the other in brackets
 const wordChip = w => { const [a, b] = scriptMode() === 'trad' && w[1] ? [w[1], w[0]] : [w[0], w[1]];
@@ -1866,7 +1817,7 @@ async function pageCharacter(ch) {
   if (d.t === d.s) fact('swap', 'Same in <b>Simplified and Traditional</b>');
   else if (ch === d.s) fact('swap', `<b>Simplified</b> character · Traditional: ${charLink(d.t)}`);
   else fact('swap', `<b>Traditional</b> character · Simplified: ${charLink(d.s)}`);
-  fact('book', `<b>${d.rd.length}</b> ${d.rd.length === 1 ? 'pronunciation' : 'pronunciations'}`);
+  fact('sound', `<b>${d.rd.length}</b> ${d.rd.length === 1 ? 'pronunciation' : 'pronunciations'}`);
   fact('chat', `Appears in <b>${d.w.length}</b> words`);
   fact('piece', `Component in <b>${d.ai.length}</b> character${d.ai.length === 1 ? '' : 's'}`);
   if (d.st) fact('stroke', `<b>${d.st}</b> strokes`);
@@ -1902,21 +1853,21 @@ async function pageCharacter(ch) {
       <div class="pg-id">
         <div class="hero-glyph ${status || ''}">${zhOne(ch)}</div>
         <div class="pg-title">
-          ${mainPin ? `<p class="pg-pin">${esc(mainPin)}${Sound.canSay() ? ` <button class="btn quiet pg-say" data-say="${esc(mainPin)}" aria-label="Hear ${esc(ch)}, ${esc(mainPin)}">▶</button>` : ''}</p>` : ''}
+          ${mainPin ? `<p class="pg-pin">${esc(mainPin)}${Sound.canSay() ? ` <button class="btn quiet pg-say" data-say="${esc(mainPin)}" aria-label="Hear ${esc(ch)}, ${esc(mainPin)}">${mi('play', 'at')}</button>` : ''}</p>` : ''}
           ${gloss ? `<p class="pg-gloss">${esc(gloss)}</p>` : ''}
         </div>
       </div>
       <div class="hero-actions pg-actions">
         <div class="dd">
           <button class="btn status-btn ${status || 'none'}" id="statusbtn">
-            Status: ${status ? 'Known' : 'Unknown'} ▾</button>
+            Status: ${status ? 'Known' : 'Unknown'} ${mi('down', 'at')}</button>
           <div class="dd-pop" id="statuspop" hidden>
             <button data-s="">Unknown</button>
             <button data-s="learned">Known</button>
           </div>
         </div>
         <div class="dd">
-          <button class="btn quiet addlist-btn" id="addlistbtn">＋ Add to list ▾</button>
+          <button class="btn quiet addlist-btn" id="addlistbtn">${mi('plus', 'at lead')}Add to list ${mi('down', 'at')}</button>
           <div class="dd-pop" id="listpop" hidden></div>
         </div>
         ${learnButton(ch)}
@@ -1934,7 +1885,7 @@ async function pageCharacter(ch) {
           const sense = s => esc(s).replace(/\(([^)]*)\)/g, '<span class="rd-note">($1)</span>');
           const defs = [...new Set(r[2])];
           return `<div class="reading rd">
-          <div class="rd-head">${d.rd.length > 1 ? `<span class="rd-n">${n + 1}</span>` : ''}<span class="rd-py">${esc(r[1])}</span><span class="rd-num">${esc(r[0])}</span>${Sound.canSay() ? `<button type="button" class="btn quiet lx-say" data-say="${esc(r[1])}" aria-label="Hear ${esc(r[1])}">▶</button>` : ''}</div>
+          <div class="rd-head">${d.rd.length > 1 ? `<span class="rd-n">${n + 1}</span>` : ''}<span class="rd-py">${esc(r[1])}</span><span class="rd-num">${esc(r[0])}</span>${Sound.canSay() ? `<button type="button" class="btn quiet lx-say" data-say="${esc(r[1])}" aria-label="Hear ${esc(r[1])}">${mi('play', 'at')}</button>` : ''}</div>
           ${defs.length ? `<p class="rd-main">${sense(defs[0])}</p>` : ''}
           ${defs.length > 1 ? `<ul class="rd-list">${defs.slice(1).map(s => `<li>${sense(s)}</li>`).join('')}</ul>` : ''}</div>`;
         }).join('')
@@ -1951,7 +1902,7 @@ async function pageCharacter(ch) {
           : HZ.cnames && HZ.cnames[ch] ? `<div><h3 class="sub-h">Picture name</h3><p>As a part of other characters this is the <b>${esc(HZ.cnames[ch][0])}</b>: ${esc(HZ.cnames[ch][1])}</p></div>` : ''}
         ${(() => { const s = soundStrip((HZ.cmnem && HZ.cmnem[ch] && HZ.cmnem[ch][2]) || (HZ.index[ch] || [])[2], true);
           return s ? `<div><h3 class="sub-h">Sound</h3>${s}
-            <p class="small muted">Its beginning, ending and tone, in the <a href="#/sounds">sound library</a>.</p></div>` : ''; })()}
+            <p class="small"><a href="#/sounds">Sound library</a></p></div>` : ''; })()}
         <div><h3 class="sub-h"><label for="note">Your note</label></h3>
           <textarea id="note" rows="3" class="note-box"
             placeholder="A mnemonic, an example sentence, anything…">${esc(store.notes[ch] || '')}</textarea>
@@ -1977,9 +1928,9 @@ async function pageCharacter(ch) {
         <div class="writer-side">
           <p class="small muted" id="writer-msg"></p>
           <div class="row">
-            <button class="btn" id="w-play">▶ Play</button>
-            <button class="btn quiet" id="w-trace">✎ Trace it</button>
-            <button class="btn quiet" id="w-recall">✎ Write from memory</button>
+            <button class="btn" id="w-play">${mi('play', 'at lead')}Play</button>
+            <button class="btn quiet" id="w-trace">${mi('pencil', 'at lead')}Trace it</button>
+            <button class="btn quiet" id="w-recall">${mi('pencil', 'at lead')}Write from memory</button>
           </div>
         </div>
       </div>
@@ -1988,8 +1939,7 @@ async function pageCharacter(ch) {
     <section class="pg-sec" id="sec-parts" tabindex="-1">
       <h2 class="sec-h">Parts</h2>
       <h3 class="sub-h">Decomposition</h3>
-      <p class="tip"><i class="info-i">i</i> Each part has its name under it, and the parts you
-         know are outlined in green; open one to see it on its own.</p>
+      ${miNotes([['tick', `Green: parts you know`], ['tap', `Open one for its page`]])}
       <div class="decomp-box">
         <div class="decomp-row">
           <div class="decomp-label"><span class="n">1</span> Breakdown <i class="info-i" title="The character split into its parts, and those parts split again down to named components">i</i></div>
@@ -2004,8 +1954,7 @@ async function pageCharacter(ch) {
       </div>
 
       <h3 class="sub-h">Phonetic components</h3>
-      <p class="tip"><i class="info-i">i</i> A phonetic component hints at how the
-         character is pronounced.</p>
+      ${miNotes([['sound', `A part that hints at the sound`]])}
       <div class="decomp-box pad">
         ${d.ph.length ? d.ph.map((p, n) => `<div class="clue">
           <p>${n + 1}. ${charLink(ch, 'han')} <b>${esc(first ? first[1] : '')}</b> has component
@@ -2034,7 +1983,7 @@ async function pageCharacter(ch) {
     if (jump) jump.hidden = false;
     const msg = document.getElementById('writer-msg');
     const n = strokeCount(ch);
-    const intro = `${n ? n + ' strokes. ' : ''}The radical's strokes are in red. Play them in order, then write it yourself.`;
+    const intro = `${n ? n + ' strokes. ' : ''}The radical is in red.`;
     msg.textContent = intro;
     const say = t => { msg.textContent = t; };
     document.getElementById('w-play').addEventListener('click', () => { writer.cancelQuiz(); say(intro); writer.animateCharacter(); });
@@ -2071,8 +2020,8 @@ async function pageCharacter(ch) {
   dd('addlistbtn', 'listpop', pop => {
     const lists = Store.load().lists;
     pop.innerHTML = lists.map(l =>
-      `<button data-id="${esc(l.id)}">${l.chars.includes(ch) ? '✓ ' : ''}${esc(l.name)}</button>`).join('')
-      + '<button data-new="1">＋ New list…</button>';
+      `<button data-id="${esc(l.id)}">${l.chars.includes(ch) ? mi('tick', 'at lead') : ''}${esc(l.name)}</button>`).join('')
+      + `<button data-new="1">${mi('plus', 'at lead')}New list…</button>`;
     pop.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
       if (b.dataset.new) {
         const name = prompt('Name the new list:', '');
@@ -2195,7 +2144,7 @@ async function pageReader() {
     const r = readability(st);
     return `<a class="rd-book" href="#/reader/${st.id}">
       <span class="rd-cover ${COVERS[i % COVERS.length]}" aria-hidden="true"><span class="han">${zhOne(coverGlyph(st))}</span>
-        ${done.has(st.id) ? '<b class="rd-cover-done">✓ Read</b>' : ''}</span>
+        ${done.has(st.id) ? '<b class="rd-cover-done">' + mi('tick', 'at lead') + 'Read</b>' : ''}</span>
       <span class="rd-book-zh han">${zhOne(st.zh)}</span>
       <span class="rd-book-en">${esc(st.en)}</span>
       ${rdRating(r)}
@@ -2206,8 +2155,7 @@ async function pageReader() {
   // (the same width as Words, Characters and Translate, so going between them nothing jumps)
   app.innerHTML = '<h1 class="page-title">Reader</h1>' + withRail(`
     <div class="rd-top">
-      <p class="lede">Short original stories graded by HSK level. Tap any word for its meaning; the
-         ones you have marked are coloured as you read.</p>
+      ${miNotes([['levels', `Short stories by HSK level`], ['tap', `Tap a word for its meaning`], ['tick', `Words you know are coloured`]])}
     </div>
     <section class="card rd-next" id="rd-next" aria-label="Read next" hidden></section>
     <div class="rd-shelf-head">
@@ -2345,6 +2293,9 @@ async function fillReadNext(showLevel) {
   const box = document.getElementById('rd-next'), pick = await storyForYou();
   if (!box || !pick || !box.isConnected) return;
   const st = pick.st, r = readability(st), opened = new Set(storiesOpened());
+  // (a hard one says why it is offered: enough characters known can still be few of its words)
+  const again = opened.has(st.id), hard = r.band === 'hard';
+  const why = again || (pick.ready && !hard) ? '' : pick.ready ? 'You know most of its characters, but not many of its words yet. Tap any word for its meaning.' : storyWhy(pick);
   const glyphs = [...st.zh].filter(isHan), cover = glyphs.length ? glyphs[glyphs.length - 1] : st.zh[0];
   // the first sentence or two, as they are in the story: a known word marked
   let shown = 0;
@@ -2360,11 +2311,12 @@ async function fillReadNext(showLevel) {
   box.innerHTML = `<a class="rd-cover big sky" href="#/reader/${st.id}" tabindex="-1" aria-hidden="true">
       <small>${hskName(st.l)}</small><span class="han">${zhOne(cover)}</span><small>${esc(st.en)}</small></a>
     <div class="rd-next-text">
-      <h2 class="caps">${opened.has(st.id) ? 'Pick up where you were' : pick.ready ? 'Read next: at your level' : 'Read next'}</h2>
+      <h2 class="caps">${again ? 'Pick up where you were' : pick.ready && !hard ? 'Read next: at your level' : 'Read next'}</h2>
       <p class="rd-next-title"><a class="han" href="#/reader/${st.id}">${zhOne(st.zh)}</a>${rdRating(r)}</p>
+      ${why ? `<p class="small rd-next-why">${why}</p>` : ''}
       <p class="rd-next-lines han" lang="zh">${lines.join('')}…</p>
       <p class="small muted">${pick.known} of its ${pick.total} characters learned · ${Math.round(r.share * 100)}% of its words known</p>
-      <p><a class="btn" href="#/reader/${st.id}">${opened.has(st.id) ? 'Continue' : 'Read it'}</a></p>
+      <p><a class="btn" href="#/reader/${st.id}">${again ? 'Continue' : 'Read it'}</a></p>
     </div>`;
   box.hidden = false;
   if (showLevel) showLevel(st.l);
@@ -2393,6 +2345,10 @@ async function storyForYou() {
   return pick(rated.filter(r => !opened.has(r.st.id))) || pick(rated);
 }
 
+/* why it is offered when it isn't at your level (r: what storyForYou gave) */
+const storyWhy = r => r.known ? 'The closest to your level so far. Tap any word for its meaning.'
+  : 'A first story to try. Tap any word for its meaning.';
+
 /* The card that offers it: in the review summary, after lessons, and on Today when the day's
    study is done. Drawn empty, then filled once the stories are here. */
 const storyNextCard = () => '<section class="card read-next" id="read-next" hidden></section>';
@@ -2403,9 +2359,9 @@ async function fillStoryNext() {
   box.innerHTML = `<div class="read-next-text">
       <h2 class="caps">${r.ready ? 'Read something at your level' : 'Read something'}</h2>
       <p class="muted small">${r.ready
-        ? `You have learned ${r.known} of the ${r.total} characters in this story, enough to read it with a little help.`
-        : r.known ? `Nothing is quite at your level yet. This is the story you know most of: ${r.known} of its ${r.total} characters. Tap any word for its meaning.`
-        : `A first story to try. You'll know none of its ${r.total} characters yet: tap any word for its meaning, and it gets easier with every lesson.`}</p>
+        ? `You know ${r.known} of its ${r.total} characters.`
+        : r.known ? `The closest to your level so far: you know ${r.known} of its ${r.total} characters.`
+        : 'A first story to try. Tap any word for its meaning.'}</p>
     </div>
     <a class="story" href="#/reader/${st.id}">
       <span class="story-tag">${hskName(st.l)} · ${esc(st.tag)}</span>
@@ -2625,7 +2581,7 @@ function paintStatsCard() {
     <h3>Characters known</h3>
     <p class="bigcount"><b>${learned}</b> / ${chars.length}</p>
     <div class="bar"><i style="width:${chars.length ? learned / chars.length * 100 : 0}%"></i></div>
-    <p class="small read-level">${Math.round(r.share * 100)}% of the words in the text are ones you know:
+    <p class="small read-level">${Math.round(r.share * 100)}% of its words are ones you know:
       <b class="rd-${r.band}">${r.label}</b></p>
     <div class="readfilters">
       <label><input type="checkbox" data-f="learned" ${on('learned') ? 'checked' : ''}>
@@ -2732,7 +2688,7 @@ function sentenceGrammar(si) {
 
 function sentExCard(si) {
   const { words, points } = sentenceGrammar(si);
-  const close = `<button type="button" class="sent-tr-x" data-exclose="${si}" aria-label="Close">×</button>`;
+  const close = `<button type="button" class="sent-tr-x" data-exclose="${si}" aria-label="Close">${mi('close', 'at')}</button>`;
   const ofWord = w => points.map((p, n) => (p.words.includes(w) ? n + 1 : 0)).filter(Boolean);
   const row = words.map(x => {
     if (x.punct) return '';
@@ -2791,17 +2747,17 @@ function paintReadDone() {
   box.innerHTML = `
     <h2 class="caps">${_readCtx.kind === 'book' ? 'Page done' : 'Well read'}</h2>
     ${looked.length ? `<div class="rd-step">
-        <p class="small">You looked up ${looked.length === 1 ? 'one word' : looked.length + ' words'} you aren’t learning yet. Add them to your lessons, with the sentence you met them in:</p>
+        ${miNotes([['search', `You looked up ${looked.length === 1 ? 'one new word' : looked.length + ' new words'}`], ['page', 'Added with its sentence']])}
         <div class="rd-chips">${looked.map((x, i) => `<label class="chip"><input type="checkbox" data-lk="${i}" checked>
           <span class="g han">${zhOne(x.w)}</span> <span class="r">${esc(x.d)}</span></label>`).join('')}</div>
         <p><button type="button" class="btn" id="rd-add">Add to lessons</button> <span class="small" id="rd-add-msg"></span></p>
       </div>` : ''}
     ${rest.size ? `<div class="rd-step">
-        <p class="small">${rest.size === 1 ? 'One word' : rest.size + ' words'} you didn’t look up ${rest.size === 1 ? 'is' : 'are'} not marked known yet. If you understood ${rest.size === 1 ? 'it' : 'them'}, mark ${rest.size === 1 ? 'it' : 'them'} known (${rest.size === 1 ? 'it goes' : 'they go'} into your reviews, a few days out):</p>
+        ${miNotes([['eye', `${rest.size === 1 ? 'One word' : rest.size + ' words'} you didn’t look up. Understood ${rest.size === 1 ? 'it' : 'them'}?`], ['cards', 'Known words join your reviews in a few days']])}
         <div class="rd-chips">${[...rest.values()].slice(0, 40).map(chip).join('')}${rest.size > 40 ? ` <span class="small muted">and ${rest.size - 40} more</span>` : ''}</div>
         <p><button type="button" class="btn quiet" id="rd-known">Mark ${rest.size === 1 ? 'it' : 'all ' + rest.size} known</button></p>
       </div>` : ''}
-    ${!looked.length && !rest.size ? '<p class="small muted">Every word here is one you know or are learning.</p>' : ''}
+    ${!looked.length && !rest.size ? '<p class="small muted">You know or are learning every word here.</p>' : ''}
     ${next}`;
   if (_readCtx.kind === 'story') fillStoryNext();
   Motion.play(box, 'm-rise');
@@ -2812,7 +2768,7 @@ function paintReadDone() {
     if (!picked.length) return;
     add.disabled = true;
     for (const x of picked) await learnFromReader(x.w, x.p, x.d, x.sentence);
-    document.getElementById('rd-add-msg').textContent = `✓ ${picked.length === 1 ? 'Added' : picked.length + ' added'} to your lessons`;
+    document.getElementById('rd-add-msg').innerHTML = `${mi('tick', 'at lead')}${picked.length === 1 ? 'Added' : picked.length + ' added'} to your lessons`;
     paintStory();
     markNav(currentPath());
   });
@@ -2824,7 +2780,7 @@ function paintReadDone() {
       else if (han.length) Store.setStatus(han[0], 'learned');
     }
     known.disabled = true;
-    known.textContent = '✓ Marked known';
+    known.innerHTML = `${mi('tick', 'at lead')}Marked known`;
     paintStory();
     markNav(currentPath());
   });
@@ -2963,8 +2919,8 @@ function showWordPop(el) {
     `<button type="button" ${attr} data-${attr.startsWith('data-w') ? 'ws' : 's'}="${v}"${(st || '') === v ? ` class="on ${cls}"` : ''}>${label}</button>`).join('');
   // the three choices for what was pointed at: put it in the lessons, or say whether you know it
   const lessons = it
-    ? `<a class="wp-in" href="#/study">✓ ${esc(it.stage ? Learn.stageName(it.stage) : 'In lessons')}</a>`
-    : `<button type="button" class="wp-add" data-learn="${esc(w)}">＋ Add to lessons</button>`;
+    ? `<a class="wp-in" href="#/study">${mi('tick', 'at lead')}${esc(it.stage ? Learn.stageName(it.stage) : 'In lessons')}</a>`
+    : `<button type="button" class="wp-add" data-learn="${esc(w)}">${mi('plus', 'at lead')}Add to lessons</button>`;
   const choice = multi ? known(`data-w="${esc(key)}"`, Store.wstatus(key))
     : han.length && HZ.index[han[0]] ? known(`data-c="${esc(han[0])}"`, Store.status(han[0])) : '';
   const row = (c, i) => {
@@ -2977,7 +2933,7 @@ function showWordPop(el) {
   };
   pop.innerHTML = `
     <div class="wp-head"><span class="han">${zh(w)}</span>
-      <b>${esc(p)}</b><button type="button" class="wp-say" data-say aria-label="Say ${esc(w)}" title="Say it">🔊</button>
+      <b>${esc(p)}</b><button type="button" class="wp-say" data-say aria-label="Say ${esc(w)}" title="Say it">${mi('sound', 'at')}</button>
       <span class="wp-d">${esc(d)}</span></div>
     ${alt.map(([ap, ad]) => `<p class="wp-alt">or: <b>${esc(ap)}</b> ${esc(ad)}</p>`).join('')}
     <div class="wp-acts seg3">${lessons}${choice}</div>
@@ -2985,7 +2941,7 @@ function showWordPop(el) {
       : han.length === 1 ? `<a class="wp-card" href="#/character/${encodeURIComponent(han[0])}">Character page →</a>` : ''}</p>
     ${multi ? han.map((c, i) => han.indexOf(c) === i ? row(c, i) : '').join('') : ''}
     ${el.closest('.sent') ? `<div class="wp-sent"><span class="small muted">Sentence:</span>
-      ${canSpeak() ? '<button type="button" data-sent="say">🔊 Read aloud</button>' : ''}
+      ${canSpeak() ? `<button type="button" data-sent="say">${mi('sound', 'at lead')}Read aloud</button>` : ''}
       <button type="button" data-sent="explain">Explain</button></div>` : ''}`;
   pop.hidden = false;
 
@@ -3015,22 +2971,53 @@ document.addEventListener('click', () => {
 
 /* ============================ list pages ============================ */
 
-function pageFrequency() {
-  const all = byRank();
-  app.innerHTML = '<h1 class="page-title">Most common characters</h1>' + withRail(`
+/* the Characters pages: every character by how common it is, one HSK level's (its vocabulary
+   under them), or your own, chosen by one bar as on the Words page (WORD_SOURCES). Each list
+   keeps its own address, and the status filter comes along to the next. */
+const charSrcTo = (src, filter) => (src === 'builders' ? `/productive-characters/${filter}` : src.startsWith('hsk') ? `/hsk-${src.slice(3)}/${filter}` : `/frequency/${src}/${filter}`);
+const charSrcBar = (src, filter) => `<nav class="wd-src cb-src" aria-label="Which characters">${[...WORD_SOURCES, ['builders', 'Word builders']].map(([k, n]) =>
+  `<a class="${k === src ? 'on' : ''}" data-src="${k}" href="#${charSrcTo(k, filter)}"${k === src ? ' aria-current="page"' : ''}>${n}</a>`).join('')}</nav>`;
+/* the bar scrolled to where you are (a phone's is wider than the screen); what to do when the filter changes */
+function wireCharSrc() {
+  const nav = app.querySelector('.cb-src');
+  showOn(nav);
+  return f => nav.querySelectorAll('a').forEach(a => a.setAttribute('href', '#' + charSrcTo(a.dataset.src, f)));
+}
+function showOn(nav) {
+  const on = nav && nav.querySelector('.on');
+  if (on && nav.scrollWidth > nav.clientWidth) nav.scrollLeft = on.offsetLeft - nav.offsetLeft - (nav.clientWidth - on.offsetWidth) / 2;
+}
+/* the bars of the Components and Sounds tabs: lists that belong together, [address, name] */
+const PART_LISTS = [['/productive-components', 'Top components'], ['/radicals', 'Radicals']];
+const SOUND_LISTS = [['/sounds/tones', 'Tones'], ['/sounds/beginnings', 'Beginnings'], ['/sounds/endings', 'Endings'],
+  ['/sounds/syllables', 'Syllables'], ['/phonetic-sets', 'Phonetic sets']];
+const listBar = (lists, here, cls = '') => `<nav class="wd-src ${cls}" aria-label="Which list">${lists.map(([to, n]) =>
+  `<a class="${to === here ? 'on' : ''}" href="#${to}"${to === here ? ' aria-current="page"' : ''}>${n}</a>`).join('')}</nav>`;
+const boardFilter = f => (['unknown', 'learned'].includes(f) ? f : 'all');
+
+function pageFrequency(src, filter) {
+  filter = boardFilter(filter);
+  if (/^hsk[1-7]$/.test(src || '')) return pageHsk(+src.slice(3), filter);
+  src = src === 'mine' ? 'mine' : 'common';
+  let all = byRank();
+  if (src === 'mine') {
+    const d = Store.load();
+    all = all.filter(c => d.status[c] || (d.items[c] && d.items[c].kind === 'char'));
+  }
+  app.innerHTML = `<h1 class="page-title">${src === 'mine' ? 'Your characters' : 'Most common characters'}</h1>` + withRail(`
     <section class="card">
-      <p class="muted small">${num(all.length)} characters ranked by frequency in modern
-         written Chinese. The number under each is its rank.</p>
-      ${tileBoard('freq', all)}
+      ${charSrcBar(src, filter)}
+      ${tileBoard('freq', all, { filter })}
     </section>`);
-  wireTileBoard('freq', all, { band: 250, first: 500 });
+  wireTileBoard('freq', all, { band: 250, first: 500, filter, onFilter: wireCharSrc() });
   paintRail();
 }
 
 /* the HSK page's vocabulary table: this many rows, then a button for the rest */
 const HSK_FIRST_ROWS = 30;
 
-async function pageHsk(level) {
+async function pageHsk(level, filter) {
+  filter = boardFilter(filter);
   const _live = stillHere();   // (a newer page drawn meanwhile: this one stops)
   app.innerHTML = LOADING;
   await Promise.all([need.hskChars(), need.hsk(), optional(need.words())]);
@@ -3039,27 +3026,16 @@ async function pageHsk(level) {
   const words = HZ.hsk[String(level)] || [];
   const learned = Store.chars('learned');
   const readable = words.filter(w => [...w[0]].every(c => !isHan(c) || learned.includes(c)));
-  const standing = hskStanding();
-  app.innerHTML = '<h1 class="page-title">HSK character lists</h1>' + withRail(`
-    <p class="lede">Track your progress through the HSK levels. Each level lists the
-       characters it introduces, then its vocabulary.</p>
-    <nav class="hsk-pick" aria-label="HSK level">${standing.map(p => {
-      const pct = p.total ? Math.round(p.done / p.total * 100) : 0;
-      return `<a class="hsk-lv${p.level === level ? ' on' : ''}" href="#/hsk-${p.level}"${p.level === level ? ' aria-current="page"' : ''}>
-        <b>${hskName(p.level)}</b><span>${num(p.done)} of ${num(p.total)}</span>
-        <i class="hsk-lv-bar" aria-hidden="true"><i style="width:${pct}%"></i></i></a>`; }).join('')}</nav>
-    ${hskPushCard(standing.find(p => p.level === level))}
+  app.innerHTML = `<h1 class="page-title">${hskName(level)} characters</h1>` + withRail(`
     <section class="card hsk-chars">
-      <div class="hsk-chars-head"><h2>Characters introduced at ${hskName(level)}</h2>
-        <p class="tile-key small muted" aria-hidden="true"><span><i class="learned"></i>Known</span><span><i class="learning"></i>Learning</span><span><i></i>New</span></p></div>
-      ${chars.length ? tileBoard('hsk', chars) : '<p class="empty">No characters listed.</p>'}
+      ${charSrcBar('hsk' + level, filter)}
+      ${tileBoard('hsk', chars, { filter })}
     </section>
+    ${hskPushCard(hskStanding().find(p => p.level === level))}
     <section class="card hsk-vocab">
       <h2>${hskName(level)} vocabulary <span class="muted">(${num(words.length)})</span></h2>
       <div class="bar accent"><i style="width:${words.length ? readable.length / words.length * 100 : 0}%"></i></div>
-      <p class="small muted">${readable.length} of ${words.length} words use only characters
-         you know; you know <b>${words.filter(w => Store.wstatus(w[0]) === 'learned').length}</b>
-         of the words. <a href="#/words/hsk${level}">Words page →</a></p>
+      <p class="small muted">You know <b>${words.filter(w => Store.wstatus(w[0]) === 'learned').length}</b>, and can read ${readable.length} of ${words.length}. <a href="#/words/hsk${level}">Words page →</a></p>
       <div class="wd-list"><div class="wd-cols">${wdHeads(words.length)}${words.map((w, i) =>
         wordRowHtml(w[0], undefined, [w[0], '', w[1], w[2]], i >= HSK_FIRST_ROWS ? ' data-rest hidden' : '')).join('')}</div></div>
       ${words.length > HSK_FIRST_ROWS ? `<p class="hsk-more"><button type="button" class="btn quiet" id="hsk-all">Show all ${num(words.length)} words</button></p>` : ''}
@@ -3069,119 +3045,146 @@ async function pageHsk(level) {
   // after a change, redraw where you were, with the whole list still open if it was
   wireWordRows(app, () => {
     const y = window.scrollY, open = !document.getElementById('hsk-all');
-    pageHsk(level).then(() => { if (open) document.getElementById('hsk-all')?.click(); window.scrollTo(0, y); });
+    pageHsk(level, filter).then(() => { if (open) document.getElementById('hsk-all')?.click(); window.scrollTo(0, y); });
   });
   wireWordSegs(app);
-  wireHskPush(app, () => { markNav(currentPath()); pageHsk(level); });
-  if (chars.length) wireTileBoard('hsk', chars, { band: 100, label: c => (HZ.index[c] || [])[0] || '' });
+  wireHskPush(app, () => { markNav(currentPath()); pageHsk(level, filter); });
+  const relink = wireCharSrc();
+  wireTileBoard('hsk', chars, { band: 100, filter, onFilter: f => { filter = f; relink(f); } });
   paintRail();
 }
 
+/* the radicals as the lists below them are, most used first: the picture name, the other shapes it
+   takes, and common characters with it. The few no common character has are left out. */
+// (a decomposition can't tell these: 阝 is 邑 on the right and 阜 on the left, 月 is often 肉)
+const RAD_EX = { 邑: '那都部邮郊郑', 阜: '阳院除随际险', 肉: '能背胖脸脑腿' };
+const RAD_AS = { 艸: '卄' };        // (how the decompositions write it)
 async function pageRadicals() {
   const _live = stillHere();   // (a newer page drawn meanwhile: this one stops)
   app.innerHTML = LOADING;
-  await Promise.all([optional(need.radicals()), optional(need.cnames())]);
+  await Promise.all([optional(need.radicals()), optional(need.cnames()), optional(need.comps())]);
   if (!_live()) return;
-  app.innerHTML = '<h1 class="page-title">The 214 Kangxi radicals</h1>' + withRail(`
-    <p class="lede">Every character is filed under one of these. Tick the ones you know —
-       they count towards your component knowledge.</p>
-    <section class="card"><table class="radtable">
-      <thead><tr><th>#</th><th>Radical</th><th>Variants</th><th>Picture name</th><th>Meaning</th>
-        <th>Pinyin</th><th>Characters</th><th>Known</th></tr></thead>
-      <tbody>${HZ.radicals.map(r => `<tr>
-        <td class="num">${r[0]}</td><td class="g">${charLink(r[1])}</td>
-        <td class="g" style="font-size:19px">${r[2].map(v => charLink(v)).join(' ')}</td>
-        <td><b>${esc((HZ.cnames && HZ.cnames[r[1]] && HZ.cnames[r[1]][0]) || '')}</b></td>
-        <td>${esc(r[3])}</td><td class="muted">${esc(r[5] || '')}</td>
-        <td class="num">${num(r[4])}</td>
-        <td><input type="checkbox" class="comp-known" data-c="${esc(r[1])}"
-             ${Store.compKnown(r[1]) ? 'checked' : ''}></td></tr>`).join('')}
-      </tbody></table></section>`);
-  wireCompChecks();
+  const common = byRank().slice(0, LB_COMMON), inCommon = new Set(common), has = {};
+  for (const c of common) for (const p of new Set((HZ.comps || {})[c] || [])) (has[p] = has[p] || []).push(c);
+  const rows = (HZ.radicals || []).map(r => {
+    const c = r[1], shapes = [c, ...r[2]], name = ((HZ.cnames || {})[c] || [])[0] || r[3] || '';
+    const uses = [...new Set([...shapes, RAD_AS[c]].flatMap(p => has[p] || []))].filter(x => !shapes.includes(x))
+      .sort((x, y) => HZ.index[x][0] - HZ.index[y][0]);
+    const ex = RAD_EX[c] ? [...RAD_EX[c]] : uses.slice(0, 6);
+    // (the code charts' copies of a shape, U+2E80 on, only where there is no ordinary one)
+    const plain = r[2].filter(v => v >= '\u3000' && v.length === 1);
+    return { c, name, shapes, n: uses.length, mean: (plain.length ? plain : r[2]).join(' '),
+      ex: ex.map(x => ['/character/' + encodeURIComponent(x), x]), text: `${shapes.join('')} ${name} ${r[3] || ''} ${r[5] || ''} ${ex.join('')}` };
+  }).filter(r => r.ex.length || r.shapes.some(x => inCommon.has(x))).sort((a, b) => b.n - a.n);
+  app.innerHTML = LB_PAGE('Radicals', 'The parts a dictionary files characters under.');
+  const known = c => !!Store.compKnown(c);
+  listBoard({ rows, per: 60, cols: true, bar: listBar(PART_LISTS, '/radicals'), known, toggle: c => Store.toggleComp(c), row: r => markRow(r, known(r.c)) });
   paintRail();
 }
 
-function wireCompChecks() {
-  app.querySelectorAll('.comp-known').forEach(cb => cb.addEventListener('change', () => {
-    Store.toggleComp(cb.dataset.c);
-    paintRail();
-  }));
+/* the lists of what characters are made of and make: one card, its filters along the top,
+   then short rows, and a button for more. o: rows [{ c, text }], row(r) its html, and for a
+   list you can mark, known(c) and toggle(c) */
+function listBoard(o) {
+  const box = document.getElementById('lb'), bare = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  let filter = o.filter || 'all', query = '', shown = o.per;
+  o.rows.forEach(r => { r.find = bare(r.text); });
+  const count = f => (f === 'all' ? o.rows.length : o.rows.filter(r => o.known(r.c) === (f === 'learned')).length);
+  const tabs = () => (!o.known ? '' : [['all', 'All'], ['unknown', 'Unknown'], ['learned', 'Known']].map(([k, n]) =>
+    `<button type="button" data-f="${k}" class="${k === filter ? 'on' : ''}">${n} ${num(count(k))}</button>`).join(''));
+  box.innerHTML = `<div class="wd-bar">${o.bar || ''}<div class="filters cb-filters"><span class="lb-tabs">${tabs()}</span>
+      <label class="wd-q">${mi('search')}
+        <input type="search" placeholder="Filter this list" aria-label="Filter this list" autocomplete="off"></label></div></div>
+    <div class="lb-body"></div>`;
+  const body = box.querySelector('.lb-body');
+  const paint = () => {
+    const q = bare(query.trim());
+    const hit = o.rows.filter(r => (filter === 'all' || o.known(r.c) === (filter === 'learned')) && (!q || r.find.includes(q)));
+    body.innerHTML = !hit.length ? `<p class="empty wd-empty">${q ? 'Nothing here matches that.' : 'Nothing in this group yet.'}</p>`
+      : `<div class="${o.cols ? 'wd-cols' : ''}">${hit.slice(0, shown).map(o.row).join('')}</div>${hit.length > shown
+        ? '<p class="lb-more"><button type="button" class="btn quiet" data-more>Show more</button></p>' : ''}`;
+  };
+  box.querySelector('input').addEventListener('input', e => { query = e.target.value; shown = o.per; paint(); });
+  box.addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.dataset.f) { filter = b.dataset.f; shown = o.per; if (o.onFilter) o.onFilter(filter); }
+    else if (b.dataset.mark) { o.toggle(b.dataset.mark); markNav(currentPath()); paintRail(); }
+    else if ('more' in b.dataset) shown += o.per;
+    else return;
+    if (o.known) box.querySelector('.lb-tabs').innerHTML = tabs();
+    paint();
+    const again = b.dataset.mark && [...body.querySelectorAll('[data-mark]')].find(x => x.dataset.mark === b.dataset.mark);
+    if (again) again.focus({ preventScroll: true });
+  });
+  paint();
 }
+/* one row of a list you can mark: its tile, its name and what it means, what it is found in, Known or not */
+function markRow(r, known) {
+  return `<div class="wd-row lb-row"><a class="tile lb-tile${known ? ' learned' : ''}" href="#/character/${encodeURIComponent(r.c)}"><span class="g">${zhOne(r.c)}</span></a>
+    <div class="lb-text"><p><b>${esc(r.name)}</b>${r.mean ? ` ${esc(r.mean)}` : ''}</p><p class="lb-ex han">${r.ex.map(([to, t]) => `<a href="#${to}">${zh(t)}</a>`).join('')}</p></div>
+    <button type="button" class="wd-st${known ? ' on' : ''}" data-mark="${esc(r.c)}" aria-pressed="${known}">${known ? 'Known' : 'Unknown'}</button></div>`;
+}
+const LB_PAGE = (title, line, bar = '') => `<h1 class="page-title">${title}</h1>` + withRail(`<p class="lede">${line}</p>${bar}<section class="wd-list" id="lb"></section>`);
+const LB_COMMON = 3500;      // (past this rank a character is too rare to be worth showing as an example)
 
-async function pagePhonetic(degree, page) {
+/* sound families: a part, and the common characters it gives its sound to, each with its pinyin */
+async function pagePhonetic() {
   const _live = stillHere();   // (a newer page drawn meanwhile: this one stops)
-  degree = degree === 2 ? 2 : 1; page = page || 1;
   app.innerHTML = LOADING;
-  await optional(need.phon(degree));
+  await optional(need.phon(2));        // (the exact ones, need.phon(1), are all among these)
   if (!_live()) return;
-  const all = HZ.phoneticSets[degree] || [], per = 30;
-  const rows = all.slice((page - 1) * per, page * per);
-  app.innerHTML = '<h1 class="page-title">Phonetic sets</h1>' + withRail(`
-    <p class="lede">Many characters carry a built-in pronunciation hint. A phonetic set
-       is a component together with the characters whose sound it predicts.</p>
-    <div class="tabs">
-      <a class="${degree === 1 ? 'on' : ''}" href="#/phonetic-sets/1">Degree one — exact, including tone</a>
-      <a class="${degree === 2 ? 'on' : ''}" href="#/phonetic-sets/2">Degree two — tone may differ</a>
-    </div>
-    <div class="grid">${rows.map(r => `<div class="card">
-      <p style="margin-bottom:9px"><a class="han" style="font-size:22px"
-         href="#/character/${encodeURIComponent(r[0])}">${esc(r[0])}</a>
-         <b>${esc(r[1] || '')}</b> <span class="muted small">· ${r[2]} characters</span></p>
-      <div class="tilegrid">${r[3].map(m => tile(m[0], m[2])).join('')}</div>
-    </div>`).join('') || '<p class="empty">Nothing here.</p>'}</div>
-    ${pager('/phonetic-sets/' + degree, page, all.length, per)}`);
+  const rows = (HZ.phoneticSets[2] || []).map(([c, pin, , all]) => {
+    const set = all.filter(m => m[2] <= LB_COMMON || Store.status(m[0]) === 'learned').sort((a, b) => a[2] - b[2]);
+    return { c, pin, set, text: `${c} ${pin} ${set.map(m => `${m[0]} ${m[1]}`).join(' ')}` };
+  }).filter(r => r.set.length > 1).sort((a, b) => b.set.length - a.set.length || a.set[0][2] - b.set[0][2]);
+  app.innerHTML = LB_PAGE('Phonetic sets', 'Characters that share a part and sound alike.', listBar(SOUND_LISTS, '/phonetic-sets', 'on-page'));
+  showOn(app.querySelector('.wd-src'));
+  listBoard({ rows, per: 40, row: r => `<div class="ps-row"><a class="ps-lead" href="#/character/${encodeURIComponent(r.c)}"><span class="han">${zhOne(r.c)}</span><b>${esc(r.pin || '')}</b></a>
+    <div class="ps-set">${r.set.map(m => tile(m[0], esc(m[1]))).join('')}</div></div>` });
   paintRail();
 }
 
-async function pageProdComponents(page) {
+/* the parts found in the most common characters, by their picture names, with some of those characters */
+async function pageProdComponents() {
   const _live = stillHere();   // (a newer page drawn meanwhile: this one stops)
-  page = page || 1;
   app.innerHTML = LOADING;
-  await Promise.all([optional(need.components()), optional(need.cnames())]);
+  await Promise.all([optional(need.components()), optional(need.cnames()), optional(need.comps())]);
   if (!_live()) return;
-  const all = HZ.productiveComponents, per = 100;
-  const rows = all.slice((page - 1) * per, page * per);
-  app.innerHTML = '<h1 class="page-title">Productive components</h1>' + withRail(`
-    <p class="lede">Which building blocks matter most. The score adds 1 ÷ frequency-rank
-       for every character a component appears in, so parts used in common characters
-       outrank ones buried in rare ones. Tick what you already know.</p>
-    <section class="card"><table>
-      <thead><tr><th>#</th><th>Part</th><th>Picture name</th><th>Meaning</th><th>Pinyin</th>
-        <th>In characters</th><th>Score</th><th>Known</th></tr></thead>
-      <tbody>${rows.map(r => `<tr>
-        <td class="num">${r[0]}</td><td class="g">${charLink(r[1])}</td>
-        <td title="${esc((HZ.cnames && HZ.cnames[r[1]] && HZ.cnames[r[1]][1]) || '')}"><b>${esc((HZ.cnames && HZ.cnames[r[1]] && HZ.cnames[r[1]][0]) || '')}</b></td>
-        <td>${esc(r[2] || '—')}</td><td class="muted">${esc(r[3] || '')}</td>
-        <td class="num">${num(r[4])}</td><td class="num">${r[5].toFixed(4)}</td>
-        <td><input type="checkbox" class="comp-known" data-c="${esc(r[1])}"
-             ${Store.compKnown(r[1]) ? 'checked' : ''}></td></tr>`).join('')}
-      </tbody></table>
-      ${pager('/productive-components', page, all.length, per)}</section>`);
-  wireCompChecks();
+  const seen = {};
+  for (const c of byRank().slice(0, LB_COMMON)) for (const p of new Set((HZ.comps || {})[c] || [])) {
+    if (p !== c && (seen[p] = seen[p] || []).length < 6) seen[p].push(c);
+  }
+  const rows = (HZ.productiveComponents || []).filter(r => (seen[r[1]] || []).length > 1).map(r => {
+    const name = ((HZ.cnames || {})[r[1]] || [])[0] || r[2] || '';
+    return { c: r[1], name, ex: seen[r[1]].map(c => ['/character/' + encodeURIComponent(c), c]), text: `${r[1]} ${name} ${r[2] || ''} ${seen[r[1]].join('')}` };
+  });
+  app.innerHTML = LB_PAGE('Top components', 'The parts you meet most, and characters they are in.');
+  const known = c => !!Store.compKnown(c);
+  listBoard({ rows, per: 60, cols: true, bar: listBar(PART_LISTS, '/productive-components'), known, toggle: c => Store.toggleComp(c), row: r => markRow(r, known(r.c)) });
   paintRail();
 }
 
-async function pageProdCharacters(page) {
+/* the characters that make the most words, with the commonest of those words */
+async function pageProdCharacters(filter) {
+  filter = boardFilter(filter);
   const _live = stillHere();   // (a newer page drawn meanwhile: this one stops)
-  page = page || 1;
   app.innerHTML = LOADING;
-  await optional(need.prodchars());
+  await Promise.all([optional(need.prodchars()), optional(need.words())]);
   if (!_live()) return;
-  const all = HZ.productiveCharacters, per = 150;
-  const rows = all.slice((page - 1) * per, page * per);
-  app.innerHTML = '<h1 class="page-title">Productive characters</h1>' + withRail(`
-    <p class="lede">Which characters unlock the most vocabulary. Ranked by the words each
-       one forms, weighted by how common those words are: a word at position N in the word
-       frequency list contributes 1/N. Only multi-character words count.</p>
-    <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(200px,1fr))">
-      ${rows.map(r => `<a class="card" style="display:flex;gap:11px;align-items:center;margin:0"
-         href="#/character/${encodeURIComponent(r[1])}">
-         <span class="muted num">${r[0]}</span>
-         <span class="han" style="font-size:26px;color:var(--accent)">${esc(r[1])}</span>
-         <span><b>${num(r[5])}</b> words<br>
-           <span class="muted small">${esc(r[3] || '')}</span></span></a>`).join('')}
-    </div>
-    ${pager('/productive-characters', page, all.length, per)}`);
+  const words = {};
+  for (const w of new Set((HZ.words || []).slice(0, COMMON_WORDS).map(e => e[0]))) {
+    if ([...w].length === 2) for (const c of new Set(w)) if ((words[c] = words[c] || []).length < 4) words[c].push(w);
+  }
+  const rows = (HZ.productiveCharacters || []).filter(r => (words[r[1]] || []).length > 2).map(r => {
+    const e = HZ.index[r[1]] || [], mean = String(e[3] || '').split(';')[0], name = e[2] || r[3] || '';
+    return { c: r[1], name, mean, ex: words[r[1]].map(w => ['/word/' + encodeURIComponent(w), w]), text: `${r[1]} ${name} ${e[3] || ''} ${words[r[1]].join(' ')}` };
+  });
+  app.innerHTML = LB_PAGE('Word builders', 'The characters that make the most words.');
+  const known = c => Store.status(c) === 'learned';
+  let relink = null;
+  listBoard({ rows, per: 60, cols: true, bar: charSrcBar('builders', filter), filter, onFilter: f => relink(f), known, toggle: c => Store.setStatus(c, known(c) ? null : 'learned'), row: r => markRow(r, known(r.c)) });
+  relink = wireCharSrc();
   paintRail();
 }
 
@@ -3211,33 +3214,48 @@ async function pageLists() {
   try { if (localStorage.getItem(LS_VIEW) === 'words') view = 'words'; } catch (e) { /* (private mode) */ }
   const half = (kind, list, chipOf) => `<div class="ls-half" data-ls="${kind}"${kind === view ? '' : ' hidden'}>
       <div class="chips">${list.map(chipOf).join('') || '<span class="empty">Nothing yet.</span>'}</div></div>`;
-  const head = (title, chars, words) => `<div class="ls-head"><h2>${title}</h2>
+  // each list folds away under its heading; the ones folded are remembered on this device
+  const LS_SHUT = 'hanzihome.listsShut';
+  let shut = [];
+  try { shut = JSON.parse(localStorage.getItem(LS_SHUT)) || []; } catch (e) { /* (private mode) */ }
+  const isShut = id => shut.includes(id);
+  const fold = (id, title) => `<h2><button type="button" class="ls-fold" data-fold="${esc(id)}" aria-expanded="${!isShut(id)}">
+      ${mi('down')}${title}</button></h2>`;
+  const body = (id, html) => `<div class="ls-body"${isShut(id) ? ' hidden' : ''}>${html}</div>`;
+  const head = (id, title, chars, words) => `<div class="ls-head">${fold(id, title)}
       <div class="jm-seg ls-seg" role="group" aria-label="${title}: show">
         ${[['chars', 'Characters', chars], ['words', 'Words', words]].map(([k, label, n]) =>
           `<button type="button" data-ls="${k}" aria-pressed="${k === view}">${label} <span class="ls-n">${num(n)}</span></button>`).join('')}</div></div>`;
   app.innerHTML = `<h1 class="page-title">Your lists</h1>` + withRail(`
     <section class="card">
-      ${head('Known', learned.length, wKnown.length)}
-      ${half('chars', learned, c => chip(c))}
-      ${half('words', wKnown, knownWordChip)}
+      ${head('known', 'Known', learned.length, wKnown.length)}
+      ${body('known', half('chars', learned, c => chip(c)) + half('words', wKnown, knownWordChip))}
     </section>
     <section class="card">
-      ${head('Waiting for lessons', waiting.length, wWaiting.length)}
-      ${half('chars', waiting, c => chip(c))}
-      ${half('words', wWaiting, knownWordChip)}
+      ${head('waiting', 'Waiting for lessons', waiting.length, wWaiting.length)}
+      ${body('waiting', half('chars', waiting, c => chip(c)) + half('words', wWaiting, knownWordChip))}
     </section>
     ${d.lists.map(l => `<section class="card">
-      <div class="spread"><h2>${esc(l.name)}</h2>
+      <div class="ls-head">${fold('l:' + l.id, esc(l.name))}
         <span><span class="muted small">${l.chars.length}</span>
         <button class="more del-list" data-id="${esc(l.id)}">Delete</button></span></div>
-      <div class="chips">${l.chars.map(c => chip(c)).join('')
-        || '<span class="empty">Empty — add characters from their page.</span>'}</div>
+      ${body('l:' + l.id, `<div class="chips">${l.chars.map(c => chip(c)).join('')
+        || '<span class="empty">Empty — add characters from their page.</span>'}</div>`)}
     </section>`).join('')}
     <section class="card"><div class="row">
       <input id="newlist" placeholder="New list name" style="flex:1;font-family:inherit;padding:8px 12px;
         border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)">
       <button class="btn" id="mklist">Create list</button></div></section>`);
+  const setFold = (b, open) => {
+    const id = b.dataset.fold;
+    b.setAttribute('aria-expanded', String(open));
+    b.closest('.card').querySelector('.ls-body').hidden = !open;
+    shut = shut.filter(x => x !== id).concat(open ? [] : id);
+    try { localStorage.setItem(LS_SHUT, JSON.stringify(shut)); } catch (e) { /* (private mode: this visit only) */ }
+  };
+  app.querySelectorAll('.ls-fold').forEach(b => b.addEventListener('click', () => setFold(b, b.getAttribute('aria-expanded') !== 'true')));
   app.querySelectorAll('.ls-seg button').forEach(b => b.addEventListener('click', () => {
+    setFold(b.closest('.card').querySelector('.ls-fold'), true);   // (choosing what to see opens the list)
     view = b.dataset.ls;
     try { localStorage.setItem(LS_VIEW, view); } catch (e) { /* (private mode: this visit only) */ }
     app.querySelectorAll('.ls-seg button').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.ls === view)));
@@ -3287,24 +3305,21 @@ function pageSettings() {
         <div class="pal-pick" role="radiogroup" aria-label="Colour theme">${PALETTES.map(([id, name, face, edge, light, dark]) =>
           `<button type="button" class="pal${palette() === id ? ' on' : ''}" data-pal="${id}" role="radio" aria-checked="${palette() === id}" title="${name}"
             style="--f:${face};--e:${edge};--l:${light};--d:${dark}"><span class="pal-sw"><i></i><i></i></span>${name}</button>`).join('')}</div>
-        <p class="st-note">The colour of buttons, highlights and accents. Each comes in light and dark.</p></div>
+        </div>
       <div class="st-field"><div class="st-label">Light or dark</div>
         <select class="st-select" id="theme">${[['system', 'Same as this device'], ['light', 'Light'], ['dark', 'Dark']]
           .map(([v, l]) => `<option value="${v}"${theme() === v ? ' selected' : ''}>${l}</option>`).join('')}</select>
-        <p class="st-note">Separate from the colour theme. Both are kept on this device only, so a phone can be dark and a laptop light.</p></div>
+        <div class="st-note">${miNotes([['device', `Theme and colour are for this device only`]])}</div></div>
       <div class="st-field"><div class="st-label">Characters</div>
         <select class="st-select" id="script">${[['simp', 'Simplified'], ['trad', 'Traditional'], ['both', 'Simplified, with traditional beside it']]
           .map(([v, l]) => `<option value="${v}"${Store.cfg().script === v ? ' selected' : ''}>${l}</option>`).join('')}</select>
-        <p class="st-note">How characters and words are shown, on every page and in the stories. Searching, lessons and
-          answers work the same either way.</p></div>
+        <p class="st-note">Only how they look: answers work either way.</p></div>
     </section>
     <section class="card" id="study-card"></section>
     <section class="card" id="translate-card"></section>
     <section class="card">
       <h2>Character goal</h2>
-      <p class="muted small">How many of the most common characters you are aiming to learn. Today's Reading coverage
-        card measures your learned characters against it. (What your lessons teach, and in what order, is the
-        <b>Learning path</b>, under Lessons and reviews.)</p>
+      <p class="muted small">How many of the most common characters you want to know. Today shows how far you are.</p>
       <div class="row"><input id="goal" type="number" min="100" max="9933" value="${+d.goal || GOAL_DEFAULT}"
         style="width:120px;font-family:inherit;padding:8px 12px;border:1px solid var(--line);
         border-radius:8px;background:var(--bg);color:var(--ink)">
@@ -3316,16 +3331,16 @@ function pageSettings() {
     </section>
     <section class="card">
       <h2>Tutorial</h2>
-      <p class="muted small">How learning works here, in four slides, then a look around the app.</p>
+      <p class="muted small">Four slides, then a look around the app.</p>
       <p class="row"><button class="btn" data-guide="intro">Take the tour again</button>
         <button class="btn quiet" data-guide="pictures">How picture names work</button></p>
     </section>
     <section class="card">
       <h2>Data set</h2>
       <ul class="facts">
-        <li><b>${num(+HZ.meta.n_chars)}</b> characters indexed</li>
-        <li><b>${num(+HZ.meta.n_ranked)}</b> in the frequency list</li>
-        <li><b>${num(+HZ.meta.n_words)}</b> words</li>
+        <li>${mi('radical')}<span><b>${num(+HZ.meta.n_chars)}</b> characters</span></li>
+        <li>${mi('rank')}<span><b>${num(+HZ.meta.n_ranked)}</b> ranked by how common they are</span></li>
+        <li>${mi('words')}<span><b>${num(+HZ.meta.n_words)}</b> words</span></li>
       </ul>
       <p class="small muted">Built from CC-CEDICT, cjk-decomp, wordfreq (character frequencies,
          by Robyn Speer, CC BY-SA 4.0), jieba word counts, Make Me a Hanzi and the HSK vocabulary lists.</p>
@@ -3376,8 +3391,8 @@ function paintSettingsNav() {
   nav.className = 'st-nav';
   const wide = window.matchMedia('(min-width: 900px)');
   nav.open = wide.matches;
-  app.insertBefore(layout, title);
-  main.append(title, dash);
+  app.insertBefore(layout, dash);        // (the title stays over both, where every other page has it)
+  main.append(dash);
   layout.append(nav, main);
 
   let targets = [], signature = '', pinned = -1;
@@ -3489,7 +3504,7 @@ function paintDesktopCard(state) {
   const suggest = state.recent.filter(n => !s.pause.includes(n));
   box.innerHTML = `
     <h2>Desktop app</h2>
-    <p class="muted small">How HanziHome works on the rest of your screen. The tray icon has the same switches.</p>
+    <p class="muted small">The tray icon has these switches too.</p>
     ${check('dk-overlay', s.overlay, 'Colour words on screen')}
     <div class="dk-indent">
       ${check('dk-learned', s.show.learned, '<i class="sw learned"></i> Known', !s.overlay)}
@@ -3499,20 +3514,19 @@ function paintDesktopCard(state) {
     <label class="dk-row">Look-up key
       <select id="dk-key">${[['ctrl', 'Ctrl'], ['alt', 'Alt'], ['shift', 'Shift'], ['off', 'Off']]
         .map(([k, l]) => `<option value="${k}"${s.hoverKey === k ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
-    <p class="small muted dk-note">Hold it and point at a word for its meaning. Alt makes some programs open their menus when you let go.</p>
+    <p class="small muted dk-note">Hold it and point at a word. Alt also opens menus in some programs.</p>
     ${check('dk-direct', s.directText !== false, 'Take text straight from programs that offer it')}
-    <p class="small muted dk-note">Browsers, Word, Notepad and most programs hand over their text: exact, and much
-      quicker than reading the screen, which is then only read for the rest (pictures, video, games).</p>
+    <p class="small muted dk-note">Exact, and quicker than reading the screen.</p>
     ${check('dk-auto', state.autostart, 'Start with Windows', !state.canAutostart)}
     ${state.canAutostart ? '' : '<p class="small muted dk-note">Only the installed app can start with Windows.</p>'}
     ${desktopUpdateLine(state)}
     <h3 class="dk-h">Pause in these programs</h3>
-    <p class="small muted">While one of them is in front, the colours and look-ups stay out of the way: for games, say.</p>
+    <p class="small muted">No colours or look-ups while one is in front.</p>
     <div class="dk-chips">${s.pause.map(n => `<span class="dk-chip">${esc(n)}
-      <button type="button" data-unpause="${esc(n)}" aria-label="Stop pausing in ${esc(n)}">×</button></span>`).join('')
+      <button type="button" data-unpause="${esc(n)}" aria-label="Stop pausing in ${esc(n)}">${mi('close', 'at')}</button></span>`).join('')
       || '<span class="small muted">None yet.</span>'}</div>
     ${suggest.length ? `<p class="small muted dk-recent">In front lately: ${suggest.map(n =>
-      `<button type="button" class="btn quiet" data-pause="${esc(n)}">+ ${esc(n)}</button>`).join(' ')}</p>` : ''}
+      `<button type="button" class="btn quiet" data-pause="${esc(n)}">${mi('plus', 'at lead')}${esc(n)}</button>`).join(' ')}</p>` : ''}
     <div class="row"><input id="dk-add" class="dk-input" placeholder="Program name, like eldenring" spellcheck="false">
       <button type="button" class="btn quiet" id="dk-addbtn">Add</button></div>`;
 
@@ -3558,8 +3572,7 @@ function syncCardBody() {
         After editing the script later, deploy a new version of the same deployment so the URL stays the same.</p>
     </details>`;
   if (c) {
-    return `<p class="muted small">This browser keeps its progress in step with your Google Sheet.
-        Changes are sent a few seconds after you make them and picked up when you come back to the tab.</p>
+    return `${miNotes([['sync', `Syncs with your Google Sheet by itself`]])}
       <p class="small sync-line" id="sync-status"></p>
       <div id="sync-held" class="sync-held" hidden>
         <p class="small">Which copy should both keep?</p>
@@ -3580,9 +3593,7 @@ function syncCardBody() {
       <div id="sync-backup-list"></div>
       ${steps}`;
   }
-  return `<p class="muted small">Keep your statuses, lists, notes and study schedule in step across
-      browsers and devices. It uses a small Google Apps Script in your own Google account, and your
-      data is stored in a Google Sheet you own.</p>
+  return `${miNotes([['device', `The same progress on every device`], ['lock', `Kept in a Google Sheet you own`], ['clock', `About 5 minutes, once`]])}
     <div class="sync-form">
       <label>Web app URL<input id="sync-url" type="url" spellcheck="false" autocomplete="off"
         placeholder="https://script.google.com/macros/s/…/exec"></label>
@@ -3799,11 +3810,10 @@ const stillHere = () => { const g = _renderGen; return () => g === _renderGen; }
 function render(keepScroll) {
   _renderGen++;
   _boardUpdate = null;
-  // (Today and the Reader set a wider column for themselves; every other page has the usual one)
-  delete app.dataset.layout;
   const path = currentPath();
   markNav(path);
   paintHub(path);
+  document.body.classList.remove('pr-open');   // (a practice card opened, which has the whole screen: practice.js)
   setNav(false);
   Motion.enter(path);
   // the floating menus belong to the page they were opened on (on a phone or iPad
@@ -3820,7 +3830,7 @@ function render(keepScroll) {
   if (seg[0] === 'word') return pageWord(seg.slice(1).join('/'));
   if (seg[0] === 'words') return pageWords(seg[1], seg[2], n(3));
   if (seg[0] === 'study') return pageStudy();
-  if (seg[0] === 'practice') return seg[1] === 'today' ? pageDaily() : pagePractice();
+  if (seg[0] === 'practice') return seg[1] === 'today' ? pageDaily() : pagePractice(seg[1]);
   if (seg[0] === 'queue') return pageQueue(seg[1], parseInt(seg[2], 10) || 1);
   if (seg[0] === 'translate') return pageTranslate();
   if (seg[0] === 'lessons') return pageLessons();
@@ -3832,7 +3842,7 @@ function render(keepScroll) {
   if (seg[0] === 'reader' && seg[1] === 'book') return pageBook(seg[2], parseInt(seg[3], 10));
   if (seg[0] === 'reader') return seg[1] ? pageStory(seg[1]) : pageReader();
   if (seg[0] === 'screen') return pageScreen();
-  if (seg[0] === 'frequency') return pageFrequency();
+  if (seg[0] === 'frequency') return pageFrequency(seg[1], seg[2]);
   if (seg[0] === 'radicals') return pageRadicals();
   if (seg[0] === 'sounds') return pageSounds(seg[1], seg[2], parseInt(seg[3], 10) || 1);
   if (seg[0] === 'grammar') return pageGrammar(seg[1], seg[2]);
@@ -3843,10 +3853,10 @@ function render(keepScroll) {
   if (seg[0] === 'tones') return pageTones(seg[1], seg[2]);
   if (seg[0] === 'weak') return pageWeak(seg[1]);
   if (seg[0] === 'writing') return pageWriting(seg[1], seg[2]);
-  if (seg[0] === 'phonetic-sets') return pagePhonetic(n(1), n(2));
-  if (seg[0] === 'productive-components') return pageProdComponents(n(1));
-  if (seg[0] === 'productive-characters') return pageProdCharacters(n(1));
-  if (/^hsk-\d$/.test(seg[0] || '')) return pageHsk(+seg[0].slice(4));
+  if (seg[0] === 'phonetic-sets') return pagePhonetic();
+  if (seg[0] === 'productive-components') return pageProdComponents();
+  if (seg[0] === 'productive-characters') return pageProdCharacters(seg[1]);
+  if (/^hsk-\d$/.test(seg[0] || '')) return pageHsk(+seg[0].slice(4), seg[1]);
   if (seg[0] === 'lists') return pageLists();
   if (seg[0] === 'notes') return pageNotes();
   if (seg[0] === 'history') return pageHistory();
@@ -3870,7 +3880,7 @@ const navEls = () => ({
 });
 function setNav(open) {
   const { side, btn, behind } = navEls();
-  if (navWide.matches) open = false;          // (beside the rail, nothing to open)
+  if (navWide.matches || document.body.classList.contains('pr-open')) open = false;          // (beside the rail, nothing to open)
   side.classList.toggle('open', open);
   document.body.classList.toggle('nav-open', open);
   behind.forEach(el => { el.inert = open; });

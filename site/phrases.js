@@ -40,7 +40,7 @@ function phSay(text) {
 /* is anything still being said: the browser's voice, or a recording */
 const phSpeaking = () => !!((window.speechSynthesis && (speechSynthesis.speaking || speechSynthesis.pending))
   || (Sound.el && !Sound.el.paused && !Sound.el.ended));
-const phSayBtn = text => (Sound.canSay() ? `<button type="button" class="btn quiet ph-say" data-say-text="${esc(text)}" aria-label="Hear ${esc(text)}">▶</button>` : '');
+const phSayBtn = text => (Sound.canSay() ? `<button type="button" class="btn quiet ph-say" data-say-text="${esc(text)}" aria-label="Hear ${esc(text)}">${mi('play', 'at')}</button>` : '');
 function phWireSay(at = app) {
   at.querySelectorAll('[data-say-text]').forEach(b => b.addEventListener('click', () => { phStopAll(); phSay(b.dataset.sayText); }));
 }
@@ -61,7 +61,7 @@ function phPaintPlay() {
   document.querySelectorAll('[data-play-all]').forEach(b => {
     b.classList.toggle('on', !!phPlaying);
     b.setAttribute('aria-pressed', String(!!phPlaying));
-    b.innerHTML = phPlaying ? '<span aria-hidden="true">■</span> Stop' : '<span aria-hidden="true">▶</span> Play all';
+    b.innerHTML = phPlaying ? `${mi('stop', 'at lead')}Stop` : `${mi('play', 'at lead')}Play all`;
   });
 }
 async function phPlayAll() {
@@ -159,7 +159,7 @@ function phList() {
 }
 
 /* a phrase: learned ones get a tick and a tint; the toggle is a small round button */
-const PH_TICK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
+const PH_TICK = mi('tick');
 function phRow(u) {
   const on = phLearned(u);
   return `<div class="ph-row${on ? ' learned' : ''}" data-row="${esc(u.id)}">
@@ -196,7 +196,7 @@ function phCat(c) {
       <span class="ph-bar-acts">${next.map((h, i) => `<a class="btn small${i ? ' quiet' : ''}" href="${h.href}">${h.go}</a>`).join('')}</span></div></div>
     <div class="pn-tools"><div class="pn-tabs" role="tablist" aria-label="${esc(c.title)}">${TABS.map(([id, name, l]) =>
       `<button type="button" role="tab" id="pn-tab-${id}" data-tab="${id}" aria-controls="pn-panel">${name} <small>${l.filter(phLearned).length}/${l.length}</small></button>`).join('')}</div>
-      ${Sound.canSay() ? `<span class="pn-listen"><button type="button" class="btn quiet ph-play" data-play-all aria-pressed="false">▶ Play all</button>${phSpeedHtml()}</span>` : ''}</div>
+      ${Sound.canSay() ? `<span class="pn-listen"><button type="button" class="btn quiet ph-play" data-play-all aria-pressed="false">${mi('play', 'at lead')}Play all</button>${phSpeedHtml()}</span>` : ''}</div>
     <div id="pn-panel" role="tabpanel"></div>`;
   const panel = document.getElementById('pn-panel'), tabs = [...app.querySelectorAll('[data-tab]')];
   const show = id => {
@@ -276,14 +276,14 @@ function phLearn(c, opts = {}) {
     if (!u) return phProve(c, batch, { ...opts, band: true, each: opts.each,
       done: opts.done || (got => phProved(c, batch, got, crumb)) });
     shown = false;
-    const ask = `What do you think ${u.answers ? 'they' : 'it'}&nbsp;<b>mean${u.answers ? '' : 's'}</b>?`;
+    const ask = miAsk('book', 'Meaning');
     app.innerHTML = `${opts.head || practiceHead(`Phrases · ${esc(c.title)}`, at, batch.length, [], `#/phrases/${c.id}`)}
       <section class="ph-learn hide-en${u.answers ? ' ph-learn-qa' : ''}" id="ph-card">
         <p class="ph-recall small muted" id="ph-recall" hidden></p>
         ${u.answers ? `<p class="la-band ph-band">${ask}</p><div class="pt-tile">${phChatHtml(u, true)}</div>`
           : `<div class="dk ph-dk"><div class="dk-card"><div class="ph-band-card"><span class="dk-stage">New phrase</span>
             <div class="ph-answer"><div class="example ph-big">${exampleHtml(u.ex, '')}</div>${phSayBtn(phZh(u.ex))}</div></div></div>
-            <div class="dk-foot"><span>${ask}</span></div></div>
+            <div class="dk-foot">${ask}</div></div>
             ${u.note ? `<p class="muted ph-note">${esc(u.note)}</p>` : ''}`}
         <p class="gr-actions"><button type="button" class="btn" id="ph-next">Show the meaning <kbd class="gr-key in-btn" aria-hidden="true">Enter</kbd></button>
           ${Sound.canSay() ? '<span class="ph-keys small muted"><kbd class="gr-key">Space</kbd> hear it again</span>' : ''}</p>

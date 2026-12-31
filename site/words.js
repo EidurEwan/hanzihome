@@ -184,16 +184,22 @@ function wireWordSegs(root, then) {
    or a character (w) inside the word it is part of.
    ex: ['我|的|电脑|太|慢|了|。', 'wǒ|de|diàn nǎo|tài|màn|le|', 'My computer is too slow.'] */
 function exampleHtml(ex, w) {
+  // (w: the word to mark, or a list of them: a pattern's words, 跟 and 一样)
+  const ws = [].concat(w);
   const zs = ex[0].split('|'), ps = ex[1].split('|');
+  // (a word of a list's may be split in the sentence: 来|说 for 来说)
+  const pair = i => Array.isArray(w) && (ws.includes(zs[i] + zs[i + 1]) || ws.includes(zs[i - 1] + zs[i]));
   return `<div class="ex-zh">${zs.map((z, i) => {
     const han = [...z].some(isHan);
     // (punctuation as a ruby too, with an empty reading, so it sits on the characters' line)
     if (!han) return `<span class="ex-p"><ruby>${zh(z)}<rt aria-hidden="true">&nbsp;</rt></ruby></span>`;
     // (the words are not links: a sentence is read where it is, not left for another page)
-    const tag = z === w ? 'mark' : 'span';
+    const tag = ws.includes(z) || pair(i) ? 'mark' : 'span';
     let shown = zh(z);
-    if (z !== w && [...w].length === 1 && z.includes(w)) {
-      for (const x of new Set([w, toTrad(w)])) shown = shown.split(x).join(`<b class="ex-c">${x}</b>`);
+    const inside = tag === 'span' ? ws.filter(x => x && z.includes(x) && (Array.isArray(w) || [...x].length === 1)) : [];
+    if (inside.length) {
+      const any = [...new Set(inside.flatMap(x => [x, toTrad(x)]))].sort((a, b) => b.length - a.length).join('|');
+      shown = shown.replace(new RegExp(any, 'g'), x => `<b class="ex-c">${x}</b>`);
     }
     return `<${tag} class="ex-w"><ruby>${shown}<rt>${esc(ps[i] || '')}</rt></ruby></${tag}>`;
   }).join('')}</div><p class="ex-en">${esc(ex[2])}</p>`;
@@ -279,14 +285,14 @@ async function pageWord(w) {
         <div class="hero-glyph word-glyph ${status || ''}">${zh(simp)}</div>
         <div class="pg-title">
           <p class="pg-pin">${esc(es.map(e => e[2]).filter((p, i, a) => a.indexOf(p) === i).join(' / '))}
-            <button class="btn quiet pg-say" id="w-say" aria-label="Hear it">▶</button></p>
+            <button class="btn quiet pg-say" id="w-say" aria-label="Hear it">${mi('play', 'at')}</button></p>
           ${gloss ? `<p class="pg-gloss">${esc(gloss)}</p>` : ''}
         </div>
       </div>
       <div class="hero-actions pg-actions">
         <div class="dd">
           <button class="btn status-btn ${status || 'none'}" id="wstatusbtn">
-            Status: ${status ? 'Known' : 'Unknown'} ▾</button>
+            Status: ${status ? 'Known' : 'Unknown'} ${mi('down', 'at')}</button>
           <div class="dd-pop" id="wstatuspop" hidden>
             <button data-s="">Unknown</button>
             <button data-s="learned">Known</button>
@@ -393,7 +399,7 @@ let wdQuery = '';
 /* a word as a card, as the character lists' are (green once Known, blue in your lessons),
    its pinyin and meaning on one line, its status as one button, and a way into lessons.
    fb: [word, trad, pinyin, meaning] for when the dictionary doesn't have it (an HSK list's own) */
-const WD_BOOK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6.5C10 5 7 4.5 4 5v13c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5V5c-3-.5-6 0-8 1.5zM12 6.5v13"/></svg>';
+const WD_BOOK = mi('book');
 function wordRowHtml(w, known = Store.wstatus(w) === 'learned', fb = null, extra = '') {
   const e = wordEntries(w)[0] || fb || [w, '', '', ''], it = Store.item(w);
   const mean = plainMeaning(e[3]).split(/;s*/).slice(0, 3).join('; ');
@@ -467,14 +473,13 @@ async function pageWords(src, filter, page) {
   };
 
   app.innerHTML = '<h1 class="page-title">Words</h1>' + withRail(`
-    <p class="lede">Mark the words you know, or add them to your lessons. A word becomes Known once
-       you have had its lesson. You know <b>${num(learned)}</b> words.</p>
+    ${miNotes([['tick', `You know <b>${num(learned)}</b> word${learned === 1 ? '' : 's'}`], ['plus', `Add any to your lessons`], ['book', `Known once its lesson is done`]])}
     <section class="wd-list">
       <div class="wd-bar">
         <nav class="wd-src" aria-label="Which words">${WORD_SOURCES.map(([k, n]) => `<a class="${k === src ? 'on' : ''}" href="#/words/${k}/${filter}">${n}</a>`).join('')}</nav>
         <div class="wd-filters">${[['all', 'All'], ['unknown', 'Unknown'], ['learned', 'Known']].map(([k, n]) =>
           `<a href="#/words/${src}/${k}" class="${k === filter ? 'on' : ''}">${n} ${num(counts[k])}</a>`).join('')}
-          <label class="wd-q"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>
+          <label class="wd-q">${mi('search')}
             <input type="search" id="wd-q" placeholder="Filter this list" aria-label="Filter this list by word, pinyin or meaning" value="${esc(wdQuery)}" autocomplete="off"></label></div>
       </div>
       <div id="wd-body">${body()}</div>

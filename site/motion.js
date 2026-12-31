@@ -100,7 +100,7 @@ const Motion = (() => {
   }
 
   /* numbers count up from nothing: the big ones, on tiles and stat cards */
-  const COUNTED = ['.lx-tile > span', '.st-tiles b', '.lx-stages b', '.quad b', '.streak .big b',
+  const COUNTED = ['.st-tiles b', '.lx-stages b', '.quad b', '.streak .big b',
     '.rs-stats b', '.rs-ring b'].join(', ');
   function countUp(within) {
     if (reduced()) return;

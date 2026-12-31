@@ -306,24 +306,23 @@ function hskStanding() {
   return Learn.hskProgress(HZ.hskChars, isDone);
 }
 const hskPushed = p => p.left.every(c => { const it = Store.load().items[c]; return it && it.prio; });
-/* the card for a level (p, from hskStanding), or nothing unless it is close to complete: a
-   badge with the level, how far through it you are, and the characters left as small tiles */
+/* the card for a level (p, from hskStanding), or nothing unless it is close to complete: the star,
+   how many are left and how far through it you are, and those characters in even rows */
 function hskPushCard(p) {
   if (!p || !Learn.hskIsNear(p)) return '';
-  const n = p.left.length, on = hskPushed(p);
-  const tiles = p.left.slice(0, 24).map(c => `<a class="tp-char han" href="#/character/${encodeURIComponent(c)}" data-k="${esc(c)}" data-lesson="left">${zh(c)}</a>`).join('')
+  const n = p.left.length, on = hskPushed(p), pct = Math.round(p.done / p.total * 100);
+  const cells = Math.min(n, 25), cols = [7, 6, 5, 8].find(c => cells % c === 0) || 7;
+  const tiles = p.left.slice(0, 24).map(c => `<a class="tp-char han" href="#/character/${encodeURIComponent(c)}" data-k="${esc(c)}" data-lesson="left"><span class="g">${zh(c)}</span><span class="n">${(HZ.index[c] || [])[0] || '&nbsp;'}</span></a>`).join('')
     + (n > 24 ? `<span class="tp-more">+${n - 24}</span>` : '');
-  const pct = Math.round(p.done / p.total * 100);
-  return `<section class="card td-prompt hsk-push${on ? ' on' : ''}">
-      <div class="tp-head"><span class="tp-badge hsk" aria-hidden="true"><small>HSK</small>${+p.level === 7 ? '7–9' : p.level}</span>
-        <div class="tp-title"><h2>${on ? `Finishing ${hskName(p.level)}` : `${hskName(p.level)} is almost done`}</h2>
-          <p class="tp-sub">${p.done} of ${p.total} characters learned</p></div></div>
-      <span class="tp-bar" role="img" aria-label="${pct}% of ${hskName(p.level)} learned"><i style="width:${pct}%"></i></span>
-      <p class="tp-text">${on ? `The last ${n} ${n === 1 ? 'is' : 'are'} at the front of your lessons, within your daily limit.
-        The learning path waits until they are done.` : `Learn the last ${n} next, and the level is complete.`}</p>
-      <div class="tp-chars">${tiles}</div>
-      <p class="tp-act">${on ? `<button class="btn quiet" data-hsk-undo="${p.level}">Stop prioritising</button>`
-        : `<button class="btn" data-hsk-push="${p.level}">Prioritise ${n} character${n === 1 ? '' : 's'}</button>`}</p>
+  return `<section class="card hsk-push${on ? ' on' : ''}" aria-labelledby="tp-h">
+      <div class="tp-side">
+        <div class="tp-head">${tdArt('star')}<div><h2 id="tp-h">${hskName(p.level)}</h2>
+          <p title="${p.done} of ${p.total} characters learned">${n} to go</p></div></div>
+        <span class="tp-bar" role="img" aria-label="${pct}% of ${hskName(p.level)} learned"><i style="width:${pct}%"></i></span>
+        ${on ? `<button class="btn quiet" data-hsk-undo="${p.level}" title="They are at the front of your lessons, within your daily limit">Stop learning these next</button>`
+          : `<button class="btn" data-hsk-push="${p.level}" title="Puts them at the front of your lessons, within your daily limit">Learn ${n === 1 ? 'it' : 'these'} next</button>`}
+      </div>
+      <div class="tp-chars" style="--cols:${cols}">${tiles}</div>
     </section>`;
 }
 function hskPush(level) {
@@ -890,7 +889,7 @@ function practiceHead(title, at, n, res, quit) {
   return `<div class="rv-head pq-head"><span class="rv-title">${title}</span>
     <span class="rv-of"><b>${Math.min(at + 1, n)}</b> of ${n}</span><span class="rv-flex"></span>
     ${res.length ? `<span class="rv-dot ok">${right} right</span><span class="rv-dot bad">${missed} missed</span>` : ''}
-    ${quit ? `<a class="rv-icon" href="${quit}" aria-label="Stop" title="Stop"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></a>` : ''}
+    ${quit ? `<a class="rv-icon" href="${quit}" aria-label="Stop" title="Stop">${mi('close')}</a>` : ''}
   </div>${segs}`;
 }
 /* a white tile, for practice pages (as lessons' lxTile) */
@@ -903,7 +902,7 @@ function listenBand(it) {
   return `<div class="lx-band ${it.kind}">
     <div class="lx-pin">&nbsp;</div>
     <button type="button" class="lx-listen" data-tool="sound" aria-label="Play it again (P)" title="Play it again (P)">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5h3.5L12 6v12L7.5 14.5H4zM16.5 9.5a4 4 0 0 1 0 5M19 7a7.5 7.5 0 0 1 0 10"/></svg></button>
+      ${mi('sound')}</button>
     <span class="lx-kind">Listen</span>
   </div>`;
 }
@@ -984,7 +983,7 @@ function lxChip(c, gloss, href) {
 /* the "Add to lessons" button on a character's page; once added it names the stage */
 function learnButton(k) {
   const it = Store.item(k);
-  const label = !it ? '＋ Add to lessons' : it.stage ? '✓ ' + Learn.stageName(it.stage) : '✓ In lessons';
+  const label = !it ? `${mi('plus', 'at lead')}Add to lessons` : `${mi('tick', 'at lead')}${it.stage ? Learn.stageName(it.stage) : 'In lessons'}`;
   return `<button class="btn ${it ? 'quiet' : ''} learn-btn" id="learnbtn">${label}</button>`;
 }
 
@@ -1044,25 +1043,24 @@ function sentenceAround(el, w) {
 /* Today on a first visit, under the first lesson: how the days go (learn, review, read),
    and the other ways in: mark what you know, the tones, a story */
 function firstSteps() {
-  const icon = paths => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
   const step = (n, colour, title, text) => `<li class="fs-step"><span class="fs-n ${colour}" aria-hidden="true">${n}</span>
       <span><b>${title}</b><small>${text}</small></span></li>`;
-  const way = (href, ico, colour, title, note) => `<a class="xs-tile" href="${href}"><span class="ico ${colour}">${icon(ico)}</span>
+  const way = (href, ico, colour, title, note) => `<a class="xs-tile" href="${href}">${miPic(ico, colour)}
       <span class="xs-text"><b>${title}</b><small>${note}</small></span></a>`;
   return `<section class="card fs-how" aria-labelledby="fs-how-h">
       <h2 id="fs-how-h">How it works</h2>
       <ol class="fs-steps">
-        ${step(1, 'pink', 'Learn', 'Each lesson shows a character’s parts, sound and meaning, then a short quiz.')}
-        ${step(2, 'sky', 'Review', 'It comes back just before you would forget it, a little later each time.')}
-        ${step(3, 'mint', 'Read', 'Stories open up as you learn. Tap any word in one for its meaning.')}
+        ${step(1, 'pink', 'Learn', 'Its parts, sound and meaning, then a short quiz.')}
+        ${step(2, 'sky', 'Review', 'It comes back just before you would forget it.')}
+        ${step(3, 'mint', 'Read', 'Stories open up as you learn.')}
       </ol>
     </section>
     <section class="xs fs-ways" aria-labelledby="fs-ways-h">
       <h2 class="sec-h" id="fs-ways-h">Other ways to start</h2>
       <div class="xs-grid">
-        ${way('#/frequency', '<path d="m5 12.5 4.5 4.5L19 7.5"/>', 'mint', 'Know some already?', 'Mark them, and your lessons skip them')}
-        ${way('#/tones', '<path d="M3 12h2l2-6 3 13 3-16 3 13 2-4h3"/>', 'yellow', 'Hear the tones', 'Train your ear for the four tones')}
-        ${way('#/reader', '<path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H11v16H5.5A1.5 1.5 0 0 1 4 18.5zM20 5.5A1.5 1.5 0 0 0 18.5 4H13v16h5.5a1.5 1.5 0 0 0 1.5-1.5z"/>', 'sky', 'Try a story', 'Read with help on every word')}
+        ${way('#/frequency', 'check', 'mint', 'Know some already?', 'Mark them to skip them')}
+        ${way('#/tones', 'tones', 'yellow', 'Hear the tones', 'Train your ear')}
+        ${way('#/reader', 'story', 'sky', 'Try a story', 'Read with help on every word')}
       </div>
     </section>`;
 }
@@ -1070,18 +1068,17 @@ function firstSteps() {
 /* Choosing a learning path: on Today and on the Lessons page when nothing is queued and no
    path is on, and at the end of the tutorial (tour.js). */
 const PATH_CHOICES = [
-  ['mix', 'Balanced', 'Common and simple characters first, in step with the HSK levels.', 'Recommended',
-    '<path d="M12 4v16M7 20h10M5 8h14M5 8l-2.5 6a3 3 0 0 0 5 0zM19 8l-2.5 6a3 3 0 0 0 5 0z"/>'],
-  ['common', 'Most common first', 'Straight down the frequency list: the quickest way to reading real text.', 'Fastest to reading',
-    '<path d="M5 20V10M10 20V4M15 20v-7M20 20v-4"/>'],
-  ['hsk', 'HSK 1 to 9', 'The exam’s own order, level by level.', 'For the exam',
-    '<path d="m3 9 9-5 9 5-9 5zM7 11.2V16c0 1.4 2.2 3 5 3s5-1.6 5-3v-4.8M21 9v5"/>'],
+  ['mix', 'Balanced', 'Common and simple characters first.', 'Recommended',
+    'balance', 'pink'],
+  ['common', 'Most common first', 'The quickest way to real text.', 'Fastest to reading',
+    'common', 'sky'],
+  ['hsk', 'HSK 1 to 9', 'The exam’s own order.', 'For the exam',
+    'levels', 'mint'],
 ];
 function pathPick() {
-  const ico = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
-  return `<div class="path-pick">${PATH_CHOICES.map(([id, name, note, tag, d], i) =>
+  return `<div class="path-pick">${PATH_CHOICES.map(([id, name, note, tag, pic, colour], i) =>
     `<button type="button" class="path-opt${i ? '' : ' best'}" data-path="${id}">
-      <span class="path-top"><span class="path-ico">${ico(d)}</span><span class="path-tag">${tag}</span></span>
+      <span class="path-top">${miPic(pic, colour)}<span class="path-tag">${tag}</span></span>
       <b>${name}</b><small>${note}</small></button>`).join('')}</div>`;
 }
 function wirePathPick(root, after) {
@@ -1121,62 +1118,51 @@ function limitedForecast(items, now, n, cfg, p) {
   return { fc, over, capped };
 }
 
-/* Held to the limit: said under a forecast, with the way to change it */
+/* Statistics' forecast, held to the limit: said under it, with the way to change it */
 function limitNote(lf, cfg, lastDay) {
   if (!lf.capped) return '';
-  return `<p class="td-fc-note small muted">Held to your limit of ${num(cfg.reviewLimit)} reviews a day; the rest move to the next day.${lf.over
-    ? ` <b>${num(lf.over)}</b> still waiting after ${lastDay}.` : ''} <a href="#/settings">Change the limit</a></p>`;
+  return `<p class="td-fc-note small muted">${lf.over ? `<span>${mi('clock', 'note-ico')}<b>${num(lf.over)}</b> more after ${lastDay}</span>` : ''}
+    <a href="#/settings" title="Reviews over your limit move to the next day. Change it in Settings">${mi('set', 'note-ico')}Limit ${num(cfg.reviewLimit)} a day</a></p>`;
 }
 
-/* Today, the home page: what to do now first (how to start, for a newcomer; lessons and
-   reviews; something to read once they are done), then the streak, practice, what is coming,
-   and your progress. */
+/* a quiet line at the foot of a card: how it is set, and the way to change it */
+const cardFoot = (say, to, title) => `<p class="tb-foot"><span>${say}</span><a href="${to}" title="${title}" aria-label="${title}">${mi('set')}</a></p>`;
+/* a card's heading, with the way to the whole of it */
+const cardHead = (id, name, to, all) => `<div class="tb-head"><h2 id="${id}">${name}</h2><a href="${to}" title="${all}" aria-label="${all}">${mi('next')}</a></div>`;
+
+/* Today, the home page, a grid of cards. Lessons and reviews first, two equal tiles in solid
+   colour (green once done); under each what is coming; then practice, sorting and your reading;
+   then finishing an HSK level, and extras. (How to start comes first for a newcomer, and
+   something to read once the day is done.) How it has gone so far is Statistics'. */
 function drawStudy() {
   const d = Store.load(), cfg = Store.cfg(), items = Object.entries(d.items), now = Date.now();
   const p = Store.plan(), unsorted = calibrationSets().unsorted.length;
-  const { fc, over: fcOver, capped: fcCapped } = limitedForecast(items, now, 7, cfg, p);
-  const max = Math.max(1, ...fc);
-  const dayName = i => i === 0 ? 'Today' : i === 1 ? 'Tomorrow'
-    : new Date(now + i * Learn.DAY).toLocaleDateString(undefined, { weekday: 'long' });
-  const groups = ['Novice', 'Apprentice', 'Adept', 'Expert', 'Master'];
-  const inGroup = g => items.filter(([, it]) => Learn.group(it.stage) === g).length;
+  const dayName = i => new Date(now + i * Learn.DAY).toLocaleDateString(undefined, { weekday: 'long' });
 
-  // the tiles: what you can start now, and why not when it's nothing
+  // why there is nothing to start, when there isn't
   const nLocked = Object.keys(p.locked).length;
   const lessonNote = p.vacation ? 'On vacation' : p.lessons.length || !p.waiting.length ? ''
     : p.tomorrow.length === p.waiting.length ? 'Words open tomorrow'
     : nLocked === p.waiting.length ? 'Waiting to unlock' : 'Today\'s limit reached';
   const overLimit = !p.vacation && p.due.length && !p.reviewsLeft;
-  const reviewNote = p.vacation ? 'On vacation' : overLimit ? `Today's limit reached · ${p.due.length} due` : '';
-  // a tile: its name, how many, a note, and (when there is something to start) what
-  // pressing it does and about how long it takes
-  const tile = (cls, name, n, note, active = n, go = '') => `<a class="lx-tile ${cls}${active ? '' : ' idle'}" href="#/${cls}"${active ? ` aria-keyshortcuts="${cls[0].toUpperCase()}"` : ''}>
-    <b>${name}</b><span>${n}</span>${note ? `<em>${esc(note)}</em>` : ''}${active && go ? `<small class="lx-go"><span class="lx-go-t">${go}</span></small>` : ''}</a>`;
+  const reviewNote = p.vacation ? 'On vacation' : overLimit ? (p.reviewsToday ? `${num(p.reviewsToday)} reviewed` : 'Today\'s limit reached') : '';
+  // a tile: its name, how many, and what pressing it does and about how long it takes; done for
+  // the day, it is green; with nothing to start, plain
+  const tile = (cls, name, { say, min = 0, done, art }) => {
+    const state = min ? '' : done ? ' done' : ' idle';
+    return `<a class="tb-tile ${cls}${state}" href="#/${done ? 'learned' : cls}"${min ? ` aria-keyshortcuts="${cls[0].toUpperCase()}"` : ''}>
+      <span class="tb-say"><b>${name}</b><em>${say}</em>${min ? `<span class="tb-go">Start<span class="tb-min">, ${min}&nbsp;min</span></span>`
+        : done ? `<span class="tb-done">${mi('tick')}Done</span>` : ''}</span>${tdArt(art)}</a>`;
+  };
   // about how long: a lesson (meet it, then its quiz) ~40 s, a sound ~15 s, a review ~10 s
-  // ("about" goes on a phone, where the tile is narrow)
-  const aboutMin = sec => `<span class="lx-about">about </span>${Math.max(1, Math.round(sec / 60))}&nbsp;min`;
+  const minutes = sec => Math.max(1, Math.round(sec / 60));
 
   // what the Lessons tile's number is made of: sounds are lessons too, but short ones the
   // daily limit doesn't count, so the tile can say more than the limit
   const ready = { char: 0, word: 0, comp: 0, sound: 0 };
   for (const k of p.lessons) ready[d.items[k].kind || 'char']++;
-  const readyList = [['char', 'character'], ['word', 'word'], ['comp', 'component'], ['sound', 'sound']]
-    .filter(([k]) => ready[k]).map(([k, name]) => `${ready[k]} ${name}${ready[k] === 1 ? '' : 's'}`);
-  const listed = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
-  // the Lessons tile's number: what counts towards the daily limit (sounds don't), the same
-  // thing the meter under it counts; the sounds are said beside it
+  // what counts towards the daily limit (sounds don't)
   const counted = p.lessons.length - ready.sound;
-  // the day so far: done of the limit, with a bar when there is one
-  // (ahead: what is ready now, as a lighter stretch after what's done, and said under it,
-  // so "0 / 15" with 11 ready doesn't look like 4 have gone missing)
-  const fill = (v, lim) => `transform: translateX(${Math.min(100, v / lim * 100) - 100}%)`;
-  const meter = (name, done, lim, info, ahead = 0) => `<div class="lx-m">
-      <span class="lx-m-h">${name} today${info ? ` <i class="info-i" tabindex="0" title="${esc(info)}" aria-label="${esc(info)}">i</i>` : ''}</span>
-      <b>${num(done)}${lim ? `<small> / ${num(lim)}</small>` : ''}</b>
-      ${lim ? `<span class="lx-m-bar" aria-hidden="true">${ahead ? `<i class="lx-m-ahead" style="${fill(done + ahead, lim)}"></i>` : ''}<i style="${fill(done, lim)}"></i></span>` : ''}
-      ${ahead ? `<span class="lx-m-note">${num(ahead)} ready now</span>` : ''}
-    </div>`;
-
   // Next up: a whole day's lessons (the daily limit, 20 with none), as small chips
   const nextN = cfg.lessonLimit > 0 ? Math.min(cfg.lessonLimit, 60) : 20;
   const nextTen = typeof nextUp === 'function' ? nextUp(nextN) : [];
@@ -1189,6 +1175,8 @@ function drawStudy() {
   // nothing learned or marked yet: the first lesson is the one thing to do, so the parts
   // that would only show zeros (reviews, the week, your progress) wait until there is one
   const fresh = !started && !p.due.length && !p.vacation;
+  // ...and with no path chosen either there is no first lesson yet: only the choice
+  const choosing = fresh && noPath;
   // when the next review falls due, for the Reviews tile when there is none now
   let nextDue = Infinity;
   for (const [, it] of items) if (it.stage >= 1) nextDue = Math.min(nextDue, Math.max(it.due, it.rest || 0));
@@ -1198,105 +1186,80 @@ function drawStudy() {
     return days <= 0 ? (mins < 60 ? `Next in ${mins} min` : `Next in ${Math.round(mins / 60)} h`)
       : days === 1 ? 'Next tomorrow' : `Next in ${days} days`;
   };
-  const reviewsTile = tile('reviews', 'Reviews', p.reviewsLeft, reviewNote || (p.reviewsLeft ? '' : whenNext(nextDue)),
-    p.reviewsLeft, `Start · ${aboutMin(p.reviewsLeft * 10)}`);
-  // the Lessons tile's number: the characters and words; the components and short sounds
-  // that come with them are said under it (or, with no character or word ready, counted)
-  const mainN = ready.char + ready.word;
-  const parts = [ready.comp && `${ready.comp} component${ready.comp === 1 ? '' : 's'}`,
-    ready.sound && `${ready.sound} short sound${ready.sound === 1 ? '' : 's'}`].filter(Boolean);
-  const partsNote = !parts.length ? '' : mainN ? '+ ' + parts.join(' · ')
-    : [ready.comp && 'Components', ready.sound && (ready.comp ? 'short sounds' : 'Short sounds')].filter(Boolean).join(' and ');
-  const lessonsTile = tile('lessons', 'Lessons', mainN || ready.comp + ready.sound, partsNote || lessonNote,
-    p.lessons.length, `${fresh ? 'Start your first lesson' : 'Start'} · ${aboutMin(counted * 40 + ready.sound * 15)}`);
-  // the reviews to come, so a big day isn't a surprise: tomorrow, and the week after today
-  const fc8 = Learn.forecast(items.map(e => e[1]), now, 8);
-  const week = fc8.slice(1).reduce((a, b) => a + b, 0);
-  const aheadLine = fresh || !week ? '' : `<p class="lx-ahead small">Coming up: ${fc8[1]
-    ? `<b>${num(fc8[1])}</b> review${fc8[1] === 1 ? '' : 's'} tomorrow` : 'no reviews tomorrow'} · <b>${num(week)}</b> in the next 7 days</p>`;
-  // the day done: the tiles shrink to one line, since there is nothing to start
-  const doneRow = `<p class="lx-mini">
-      <a href="#/lessons">Lessons <b>${p.lessons.length}</b>${lessonNote ? ` <span>· ${esc(lessonNote)}</span>` : ''}</a>
-      <a href="#/reviews">Reviews <b>${p.reviewsLeft}</b>${reviewNote ? ` <span>· ${esc(reviewNote)}</span>` : ''}</a></p>`;
+  const reviewsTile = tile('reviews', 'Reviews', { art: 'glass', min: p.reviewsLeft ? minutes(p.reviewsLeft * 10) : 0,
+    done: !p.reviewsLeft && !p.vacation && p.reviewsToday > 0,
+    say: p.reviewsLeft ? `${num(p.reviewsLeft)} due` : esc(reviewNote || whenNext(nextDue) || 'None due') });
+  // the Lessons tile counts the characters and words; the components and short sounds that come
+  // with them are said beside it (or, with no character or word ready, counted)
+  const mainN = ready.char + ready.word, extra = ready.comp + ready.sound, learned = learnedCount(learnedToday());
+  const lessonsDone = !p.lessons.length && !p.vacation && learned > 0;
+  const lessonsTile = tile('lessons', 'Lessons', { art: lessonsDone ? 'shut' : 'gift', done: lessonsDone,
+    min: p.lessons.length ? minutes(counted * 40 + ready.sound * 15) : 0,
+    say: p.lessons.length ? (mainN ? `${mainN} new${extra ? ` + ${extra} part${extra === 1 ? '' : 's'}` : ''}` : `${extra} part${extra === 1 ? '' : 's'}`)
+      : lessonsDone ? `${num(learned)} learned` : esc(lessonNote || 'None waiting') });
 
-  // the reviews to come, day by day, for the Coming up card
-  const fcRows = fc.map((v, i) => `<div class="td-fc-row"><span>${dayName(i)}</span>
-      <span class="td-fc-bar" aria-hidden="true"><i style="width:${Math.round(v / max * 100)}%"></i></span><b>${num(v)}</b></div>`).join('');
-  const comingCard = `<section class="card td-coming" aria-labelledby="td-coming-h">
-      <div class="td-card-head"><h2 class="caps" id="td-coming-h">Coming up</h2>
-        ${fresh ? '' : `<span class="small muted">${num(fc.reduce((a, b) => a + b, 0))} in the next 7 days</span>`}</div>
-      <div class="lx-today${fresh ? ' solo' : ''}" aria-label="Done today">
-      ${meter('Lessons', p.lessonsToday, cfg.lessonLimit, readyList.length ? `Ready now: ${listed(readyList)}.${ready.sound
-        ? ' Sounds are short: they do not count towards the daily limit, or this number.' : ''}` : '', counted)}
-      ${fresh ? '' : meter('Reviews', p.reviewsToday, cfg.reviewLimit, '', p.reviewsLeft)}
-      </div>
-      ${fresh ? '' : `<div class="td-fc" role="list" aria-label="Reviews due each day">${fcRows}</div>`}
-      ${fresh ? '' : limitNote({ over: fcOver, capped: fcCapped }, cfg, dayName(fc.length - 1))}
-      ${learnedCount(learnedToday()) ? `<a class="lx-learned small" href="#/learned">Learned today (${learnedCount(learnedToday())}) →</a>` : ''}
+  // the reviews to come, so a big day isn't a surprise: how many fall due on each of the next
+  // seven days (what is over the daily limit moves on to the next, and what waits now is said)
+  const week = Learn.forecast(items.map(e => e[1]), now, 8).slice(1), most = Math.max(1, ...week);
+  const over = p.vacation ? 0 : p.due.length - p.reviewsLeft;
+  const comingCard = `<section class="card tb-coming" aria-labelledby="td-coming-h">
+      ${cardHead('td-coming-h', 'Upcoming reviews', '#/stats', 'See all in Statistics')}
+      <ul class="tb-week">${week.map((n, i) => `<li${n ? '' : ' class="none"'} style="--h:${n / most}"><b>${num(n)}</b><i aria-hidden="true"></i><span><span aria-hidden="true">${
+        new Date(now + (i + 1) * Learn.DAY).toLocaleDateString(undefined, { weekday: 'short' })}</span><span class="sr-only">${dayName(i + 1)}</span></span></li>`).join('')}</ul>
+      ${cfg.reviewLimit ? cardFoot(`Up to ${num(cfg.reviewLimit)} a day${over > 0 ? `, ${num(over)} waiting` : ''}`, '#/settings', 'Reviews over your limit move to the next day. Change it in Settings') : ''}
     </section>`;
-  app.dataset.layout = 'wide';
+  // (each with how common it is under it, as on the Characters and Words pages)
+  const rank = (k, kind) => kind === 'word' ? ((HZ.wordorder || {})[k] || [])[0] || wordRank(k) : (HZ.index[k] || [])[0];
+  const NEXT_MAX = 20, nextShown = nextTen.length > NEXT_MAX ? nextTen.slice(0, NEXT_MAX - 1) : nextTen;
+  const nextCard = nextTen.length ? `<section class="card lx-next" aria-labelledby="lx-next-h">
+      ${cardHead('lx-next-h', 'Next up', '#/queue', 'See all your lessons')}
+      <div class="lx-queue">${nextShown.map(k => { const kind = d.items[k] ? d.items[k].kind : 'char', len = Math.min(5, [...k].length);
+        return `<a class="fc-chip ${kind} l${len} han" href="${itemHref(k)}" data-k="${esc(k)}" data-lesson="${todaySet.has(k) ? 'today' : 'later'}"
+          aria-label="${kind === 'word' ? 'Word' : 'Character'} ${esc(k)}: open its page"><span class="g">${zh(k)}</span><span class="n">${rank(k, kind) || '&nbsp;'}</span></a>`; }).join('')}${
+        nextTen.length > nextShown.length ? `<a class="lx-more" href="#/queue" aria-label="${nextTen.length - nextShown.length} more">+${nextTen.length - nextShown.length}</a>` : ''}</div>
+      ${(() => {
+        // on a learning path: how many of each a day, and the way to change it
+        if (!cfg.path || cfg.path === 'off') return '';
+        const split = Learn.dailySplit(cfg);
+        const say = isFinite(split.total) ? [[split.chars, 'character'], [split.words, 'word']].filter(([n]) => n)
+          .map(([n, name]) => `${n} ${name}${n === 1 ? '' : 's'}`).join(', ') + ' a day' : 'No daily limit';
+        return cardFoot(say, '#/settings', `Learning path: ${cfg.path === 'hsk' ? 'HSK 1 to 9' : cfg.path === 'mix' ? 'balanced' : 'the most common characters'}. Change it in Settings`);
+      })()}
+    </section>` : '';
   const dateLine = new Date(now).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
-  app.innerHTML = `<h1 class="page-title">Today</h1><p class="lede td-date">${esc(dateLine)}</p>` + withRail(`
+  // (the top bar has the streak on a wide screen; on a phone it is in the menu, so it is said here)
+  const run = fresh ? 0 : dayStreak(d.days || {});
+  const streakLink = run ? `<a class="td-streak" href="#/stats"><img src="img/flame.svg" alt=""><b>${num(run)}</b><span class="td-streak-t">day streak</span></a>` : '';
+  // what else to do today: practice, and the characters still to be sorted (side by side)
+  const smalls = [!p.vacation && !fresh && practiceTile(), unsorted && smallTile('#/calibrate', 'sort', 'Sort characters',
+    `${num(unsorted)} not tested`, 'Type each learned character’s pronunciation and meaning, to put it at the stage it belongs')].filter(Boolean);
+  const todo = smalls.length ? `<div class="tb-pair${smalls.length === 1 ? ' one' : ''}">${smalls.join('')}</div>` : '';
+  const push = HZ.hskChars ? hskPushCard(Learn.hskNearlyDone(hskStanding())) : '';
+  app.innerHTML = `<div class="td-top"><h1 class="page-title">Today</h1><p>${esc(dateLine)}</p>${streakLink}</div>` + withRail(`
+    <div class="tb">
     ${p.vacation ? `<section class="card lx-vac">
       <h2>On vacation</h2>
-      <p class="muted">Since ${esc(new Date(cfg.vacation).toLocaleDateString())}. Lessons and reviews wait until
-        you're back; then every review is moved on by the time you were away.</p>
+      ${miNotes([['pause', `Paused since ${esc(new Date(cfg.vacation).toLocaleDateString())}`], ['clock', `Nothing piles up`]])}
       <p><button class="btn" id="lx-back">I'm back</button></p></section>` : ''}
     ${noPath && !p.vacation ? `<section class="card lx-path" id="lx-path">
       <p class="caps lx-path-eye">${newcomer ? 'Choose how to start' : 'Nothing to learn next?'}</p>
       <h2 class="lx-path-h">Pick a learning path</h2>
-      <p class="muted lx-path-sub">HanziHome fills your lessons with ${dailyLine(cfg).replace(/ a day: /, ' a day, ')}.
-        Each character comes with its components and sounds first. You can change this any time in <a href="#/settings">Settings</a>.</p>
+      ${miNotes([['day', `${dailyLine(cfg)}`], ['piece', `Parts and sounds first`], ['set', `Change it in <a href="#/settings">Settings</a>`]])}
       ${pathPick()}
       </section>` : ''}
-    <div class="td-grid${fresh ? ' first' : ''}">
-    <div class="td-main lx-top${fresh ? ' first' : ''}">
-    ${dayDone ? '' : `<div class="lx-hub${fresh ? ' solo' : ''}">
+    ${choosing ? '' : `<div class="tb-row tb-hub${fresh ? ' first' : ''}">
       ${lessonsTile}
-      ${p.reviewsLeft || !fresh ? reviewsTile : ''}
-    </div>`}
-    ${dayDone ? `<section class="lx-done" aria-labelledby="lx-done-h">
-      <h2 id="lx-done-h"><span class="lx-done-tick" aria-hidden="true">✓</span>Done for today</h2>
-      <p class="muted small">Your lessons and reviews are finished.${whenNext(nextDue) ? ` ${whenNext(nextDue).replace('Next', 'The next review is due')}.` : ''}</p>
-      ${doneRow}
-    </section>
-    ${storyNextCard()}` : ''}
-    ${comingCard}
+      ${fresh ? nextCard : reviewsTile}
     </div>
-    <div class="td-side">
-    ${fresh ? '' : coverageCard()}
-    ${nextTen.length ? `<section class="card lx-next" aria-labelledby="lx-next-h">
-      <div class="lx-next-head"><h2 id="lx-next-h">Next up</h2><a class="small" href="#/queue">See all →</a></div>
-      <div class="lx-queue fc-row">${nextTen.map(k => { const kind = d.items[k] ? d.items[k].kind : 'char';
-        return `<a class="fc-chip ${kind} han" href="${itemHref(k)}" data-k="${esc(k)}" data-lesson="${todaySet.has(k) ? 'today' : 'later'}"
-          aria-label="${kind === 'word' ? 'Word' : 'Character'} ${esc(k)}: open its page">${zh(k)}</a>`; }).join('')}</div>
-      <p class="lx-key small" aria-hidden="true">${[['char', 'Characters'], ['word', 'Words']]
-        .filter(([k]) => nextTen.some(x => (d.items[x] ? d.items[x].kind : 'char') === k))
-        .map(([k, name]) => `<span><i class="${k}"></i>${name}</span>`).join('')}</p>
-      ${cfg.path && cfg.path !== 'off' ? `<p class="small muted lx-pathline">Learning path: ${cfg.path === 'hsk' ? 'HSK 1 to 9' : cfg.path === 'mix' ? 'balanced' : 'the most common characters'},
-        ${dailyLine(cfg)} · <a href="#/settings">change</a></p>` : ''}
-    </section>` : ''}
-    </div>
-    </div>
+    ${dayDone ? storyNextCard() : ''}
+    ${fresh ? '' : `<div class="tb-row">${nextCard}${comingCard}</div>
+    <div class="tb-row">${todo}${coverageCard()}</div>`}`}
     ${fresh && !p.vacation ? firstSteps() : ''}
-    ${fresh ? '' : streakCard()}
-    ${!p.vacation && !fresh ? practiceTile(!!(p.lessons.length || p.reviewsLeft)) : ''}
-    ${/* the things to do, together (side by side when there is room); then the chart of how far you've come */ ''}
-    ${(() => {
-      const cards = (unsorted ? `<section class="card td-prompt cb-cta">
-        <div class="tp-head"><span class="tp-badge cal" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
-          stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h10M4 12h7M4 18h5"/><path d="m14 15 2.5 2.5L21 12"/></svg></span>
-          <div class="tp-title"><h2>Sort your learned characters</h2>
-            <p class="tp-sub">${unsorted.toLocaleString()} not checked yet</p></div></div>
-        <p class="tp-text">You marked these as learned, so they joined your reviews at Novice without a check. A calibration
-          test, typing each one's pronunciation and meaning, puts each at the stage it belongs.</p>
-        <p class="tp-act"><a class="btn" href="#/calibrate">Calibration test</a></p></section>` : '')
-        + (HZ.hskChars ? hskPushCard(Learn.hskNearlyDone(hskStanding())) : '');
-      return cards ? `<div class="td-prompts">${cards}</div>` : '';
-    })()}
+    ${fresh ? todo : ''}
+    ${push}
     ${leechCard(d, now)}
-    ${fresh ? '' : `<div class="td-more">${studyNextCard()}</div>`}
-    <section class="card" id="lc-card" hidden></section>
+    ${fresh ? '' : studyNextCard()}
+    </div>
 `, true);
   const redraw = () => { drawStudy(); markNav(currentPath()); };
   wireLeeches(redraw);
@@ -1305,18 +1268,21 @@ function drawStudy() {
     redraw();
     fillParts().then(changed => { if (changed && currentPath() === '/study') redraw(); });
   });
-  drawLearnedChart(document.getElementById('lc-card'), d.items, now);
   wirePathPick(app, () => { redraw(); window.scrollTo(0, 0); announce('Your lessons are ready.'); });
   const back = document.getElementById('lx-back');
   if (back) back.addEventListener('click', () => { Store.vacation(false); redraw(); });
   paintRail();
   // Next up's chips: the item's card on hover or focus, as in Statistics
-  const nextCard = app.querySelector('.lx-next');
-  if (nextCard) fcPopover(nextCard);
+  const nextEl = app.querySelector('.lx-next');
+  if (nextEl) fcPopover(nextEl);
+  // (off a learning path the words' order may not be loaded yet: their numbers go in when it is)
+  if (nextEl && !HZ.wordorder && nextEl.querySelector('.fc-chip.word')) need.wordorder().then(() => {
+    for (const el of nextEl.querySelectorAll('.fc-chip.word')) el.querySelector('.n').textContent = rank(el.dataset.k, 'word') || '\u00a0';
+  }).catch(() => {});
   if (dayDone) fillStoryNext();
 }
 
-/* The study page's chart of items learned: a running total for each kind, stacked,
+/* Statistics' chart of items learned: a running total for each kind, stacked,
    day by day since the first lesson (Learn.learnedByDay). The areas are an SVG
    stretched to the box; the labels are HTML over it, so they keep their size on a
    phone. A series' key hides or shows it; pointing (or a tap) shows a day's totals. */
@@ -1406,21 +1372,16 @@ async function pageLessons() {
       const nLocked = Object.keys(p.locked).length;
       const why = p.vacation ? '<p class="empty">Lessons are paused while you\'re on vacation.</p>'
         : !p.waiting.length && (!cfg.path || cfg.path === 'off') ? `<p class="empty">No lessons waiting.</p>
-          <p class="muted">Choose a learning path and HanziHome fills your lessons each day:
-            ${dailyLine(cfg)}.</p>
+          <p class="muted">Pick a learning path to fill them: ${dailyLine(cfg)}.</p>
           ${pathPick()}
-          <p class="small muted">Or add characters and words yourself, with <b>Add to lessons</b> on a character's page
-            or in the reader's word popup.</p>`
+          ${miNotes([['plus', 'Or add your own: <b>Add to lessons</b>, on any character or word']])}`
         : !p.waiting.length ? `<p class="empty">No lessons waiting.</p>
-          <p class="small muted">Your learning path has nothing more to add today. Add characters and words yourself with
-            <b>Add to lessons</b> on a character's page or in the reader's word popup.</p>`
+          ${miNotes([['tick', 'Your path is done for today'], ['plus', 'Add your own: <b>Add to lessons</b>, on any character or word']])}`
         : p.tomorrow.length === p.waiting.length ? `<p class="empty">Your ${p.waiting.length} word${p.waiting.length === 1 ? ' opens' : 's open'} tomorrow.</p>
-            <p class="small muted">A word's lesson comes the day after its characters', so they have time to settle.</p>`
+            ${miNotes([['day', `A word comes the day after its characters`]])}`
         : nLocked === p.waiting.length ? `<p class="empty">Your ${p.waiting.length} lesson${p.waiting.length === 1 ? ' is' : 's are'}
-            waiting to unlock.</p><p class="small muted">Words wait for their characters, as set in Settings;
-            <a href="#/queue">Upcoming</a> shows the order they come in.</p>`
-        : `<p class="empty">That's today's lessons done.</p><p class="small muted">You learn ${dailyLine(cfg)};
-            ${p.waiting.length - nLocked} more are ready for tomorrow.</p>`;
+            waiting to unlock.</p>${miNotes([['lock', `Words wait for their characters`], ['sort', `<a href="#/queue">See the order</a>`]])}`
+        : `<p class="empty">That's today's lessons done.</p>${miNotes([['day', `${p.waiting.length - nLocked} more ready for tomorrow`]])}`;
       app.innerHTML = '<h1 class="page-title">Lessons</h1>' + withRail(`<div class="card">
         ${why}
         <p class="row">${learnedCount(learnedToday()) ? `<a class="btn" href="#/learned">See what you learned today</a>` : ''}
@@ -1465,12 +1426,11 @@ async function pageLessons() {
   let body = '';
   if (s.tab === 0) {
     body = it.kind === 'word'
-      ? lxTile('Characters', `<p class="muted">This word is made of these characters. Can you see how they
-          make its meaning and its sound?</p>${chips(f.parts)}`, 'wide')
-      : lxTile('Made of', `${f.comps.length ? chips(f.comps, 'comp') : '<p class="muted small">It has no components with a name of their own.</p>'}
+      ? lxTile('Characters', `<p class="muted">Can you see how they make its meaning and sound?</p>${chips(f.parts)}`, 'wide')
+      : lxTile('Made of', `${f.comps.length ? chips(f.comps, 'comp') : '<p class="muted small">No parts with a name of their own.</p>'}
            <p class="muted small">Can you see where they are?</p>`, f.sounds.length ? '' : 'wide')
-        + (f.sounds.length ? lxTile('Sounds like', `${chips(f.sounds, 'snd')}<p class="muted small">Its pronunciation, <b>${esc(it.pin)}</b>, is these three
-           sounds: its beginning is a person, its ending a building, and its tone where at that building (1 in front, 2 inside, 3 basement, 4 bathroom, 5 roof). Can you hear how they make the syllable?</p>
+        + (f.sounds.length ? lxTile('Sounds like', `${chips(f.sounds, 'snd')}${miNotes([['person', `Beginning: who`], ['house', `Ending: where`], ['door', `Tone: which room`]])}
+           <p class="muted small">Can you hear them in <b>${esc(it.pin)}</b>?</p>
            ${f.sound ? `<p class="muted small"><span class="han">${esc(f.sound[0])}</span> ${esc(f.sound[1])} also hints at the sound.</p>` : ''}`, 'span2') : '');
   } else if (s.tab === 1) {
     const scaffold = it.kind === 'word' ? f.parts.map(([c, g]) => `<b class="han">${esc(c)}</b> ${esc(g)}`).join(' + ')
@@ -1485,7 +1445,7 @@ async function pageLessons() {
       ${f.mn ? `<div class="mn lx-mn-builtin">${mnHtml(f.mn, ctx)}</div>` : ''}
       ${(it.kind === 'char' || it.kind === 'word') && !/\{[^}]+\}/.test(f.mn || '') ? soundStrip(it.pin) : ''}
       ${f.mn ? `<p class="small muted lx-mn-note">Picture it for a moment.${ownShut
-        ? ' <button type="button" class="lx-mn-open" id="lx-mn-open" aria-expanded="false" aria-controls="lx-own">✎ Write your own</button>'
+        ? ` <button type="button" class="lx-mn-open" id="lx-mn-open" aria-expanded="false" aria-controls="lx-own">${mi('pencil', 'at lead')}Write your own</button>`
         : ' Or write a story of your own, which is shown instead:'}</p>` : ''}
       <div class="lx-own" id="lx-own"${ownShut ? ' hidden' : ''}>
         <textarea id="lx-mn" rows="${f.mn ? 2 : 4}" placeholder="${f.mn ? 'Your own story, shown instead of the one above…' : 'Make up a little story that joins the parts, the meaning and the sound…'}">${esc(it.mnemonic || '')}</textarea>
@@ -1493,11 +1453,11 @@ async function pageLessons() {
       </div>`, 'wide')
       + lxTile(part ? 'Name' : 'Meaning', `<dl class="lx-dl"><dt>Primary</dt><dd><b>${esc(primary(it))}</b></dd>
         <dt>Alternatives</dt><dd>${others(it).length ? esc(others(it).join(', ')) : '<span class="muted">none</span>'}</dd></dl>
-      ${it.kind === 'sound' ? `<p><button type="button" class="btn quiet lx-say" id="lx-say">▶ Hear it</button></p>` : ''}`, part ? 'wide' : 'span2')
+      ${it.kind === 'sound' ? `<p><button type="button" class="btn quiet lx-say" id="lx-say">${mi('play', 'at lead')}Hear it</button></p>` : ''}`, part ? 'wide' : 'span2')
       + (part ? '' : lxTile('Pronunciation', `<dl class="lx-dl"><dt>Primary</dt><dd><b>${esc(numbered(it.pin))}</b> · ${esc(it.pin)}
-        ${Sound.canSay() ? '<button type="button" class="btn quiet lx-say" id="lx-say">▶ Hear it</button>' : ''}</dd></dl>`));
+        ${Sound.canSay() ? `<button type="button" class="btn quiet lx-say" id="lx-say">${mi('play', 'at lead')}Hear it</button>` : ''}</dd></dl>`));
   } else if (s.tab === 2) {
-    body = it.kind === 'comp' ? lxTile('Examples', `<p class="muted">Characters with this component. Can you see where it is in each of them?</p>${chips(f.words)}`, 'wide')
+    body = it.kind === 'comp' ? lxTile('Examples', `<p class="muted">Can you see it in each of these?</p>${chips(f.words)}`, 'wide')
       : it.kind === 'sound' ? lxTile('Examples', `<p class="muted">Common characters with this sound:</p>${chips(f.words)}`, 'wide')
       : `${it.ex && it.ex.text ? lxTile('Where you found it', foundIn(k, it), 'wide') : ''}
       ${f.ex.length ? lxTile('In sentences <span class="lt-hint">· tap one for its pinyin</span>', f.ex.map(ex =>
@@ -1519,7 +1479,7 @@ async function pageLessons() {
           autocapitalize="off" autocorrect="off" autocomplete="off" lang="en" enterkeyhint="go" aria-label="Pronunciation, with tone numbers"${pinDone ? ` value="${esc(s.pinAnswer)}" readonly` : ''}>`}
         ${pinDone || !part ? `<input id="lx-mean" class="lx-input${passed ? ' ok' : ''}" placeholder="${part ? 'Name…' : 'Meaning…'}" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" lang="en" enterkeyhint="go" aria-label="${part ? 'Name' : 'Meaning'}"${passed ? ` value="${esc(s.meanAnswer || '')}" readonly` : ''}>` : ''}
         <div id="lx-verdict" aria-live="assertive">${passed ? rightHtml : ''}</div>
-        <button class="btn" type="submit">${passed ? 'Next ›' : 'Check'}</button>
+        <button class="btn" type="submit">${passed ? `Next ${mi('next', 'at')}` : 'Check'}</button>
       </form>`, 'wide');
   }
 
@@ -1531,13 +1491,13 @@ async function pageLessons() {
       >${SHORT_TAB[t] ? `<span class="lx-tab-long">${t}</span><span class="lx-tab-short">${SHORT_TAB[t]}</span>` : t}</button>`).join('')}</nav>`,
     `<span class="dk-stage">New · ${esc(kindName(it))}</span>`) + `
     <div class="lx-body">
-      <button type="button" class="lx-arrow prev" ${s.tab === first ? 'disabled' : ''} aria-label="Previous step">‹</button>
+      <button type="button" class="lx-arrow prev" ${s.tab === first ? 'disabled' : ''} aria-label="Previous step">${mi('prev', 'at')}</button>
       <div class="lx-main lt-tiles" id="lx-panel" role="tabpanel" aria-label="${tabs[s.tab]}">${body}</div>
-      <button type="button" class="lx-arrow next" ${quiz ? 'disabled' : ''} aria-label="Next step">›</button>
+      <button type="button" class="lx-arrow next" ${quiz ? 'disabled' : ''} aria-label="Next step">${mi('next', 'at')}</button>
     </div>
     <div class="lx-step">
-      <button type="button" class="btn quiet lx-back" ${s.tab === first ? 'disabled' : ''}>‹ Back</button>
-      ${quiz ? '' : `<button type="button" class="btn lx-fwd">${s.tab === 2 ? 'Quiz me' : 'Next'} ›</button>`}
+      <button type="button" class="btn quiet lx-back" ${s.tab === first ? 'disabled' : ''}>${mi('prev', 'at')}Back</button>
+      ${quiz ? '' : `<button type="button" class="btn lx-fwd">${s.tab === 2 ? 'Quiz me' : 'Next'} ${mi('next', 'at')}</button>`}
     </div>
     <p class="lx-keys small muted"><span class="kb">${quiz ? (s.passed === k ? 'Enter for the next one' : 'Enter checks your answer') : 'Enter or → for the next step · ← back'}</span>
       <span class="touch">${quiz ? '' : 'Swipe sideways to move between steps'}</span></p>`;
@@ -1667,7 +1627,7 @@ async function pageLessons() {
         meanBox.classList.add('ok');
         verdict.innerHTML = rightHtml;
         const go = form.querySelector('button[type=submit]');
-        go.textContent = 'Next ›';
+        go.innerHTML = `Next ${mi('next', 'at')}`;
         go.focus();
         const kb = app.querySelector('.lx-keys .kb');
         if (kb) kb.textContent = 'Enter for the next one';
@@ -1762,15 +1722,21 @@ function batchStrip(s, goal) {
       moved && (i === s.i || b === goal) ? ' arrive' : ''}${justDone.has(b) ? ' just-done' : ''}"${i === s.i ? ' aria-current="step"' : ''}>${esc(itemText(b))}</span>`;
   };
   const range = (a, z) => Array.from({ length: z - a }, (_, n) => a + n);
+  // (a character can bring dozens: the ones round where you are, and how many more each way)
+  const PARTS = 8, more = (n, way) => n > 0 ? `<i class="lx-more" role="listitem" aria-label="${n} more ${way}">+${n}</i>` : '';
+  const parts = (a, z) => {
+    const at = z - a <= PARTS ? a : Math.max(a, Math.min(s.i - 2, z - PARTS)), to = Math.min(z, at + PARTS);
+    return more(at - a, 'before') + range(at, to).map(tile).join('') + more(z - to, 'after');
+  };
   let html = '';
   s.batch.forEach((b, i) => {
     if (whole(b)) {
       if (i === owner && open && from < owner) {
         html += `<div class="lx-grp${opening ? ' opening' : ''}">${tile(i)}<div class="lx-subs" role="list" aria-label="Its parts">${
-          range(from, owner).map(tile).join('')}</div></div>`;
+          parts(from, owner)}</div></div>`;
       } else if (folding && i === folding.owner) {
         html += `<div class="lx-grp folding">${tile(i)}<div class="lx-subs" aria-hidden="true">${
-          range(folding.from, folding.owner).map(tile).join('')}</div></div>`;
+          parts(folding.from, folding.owner)}</div></div>`;
       } else html += tile(i);
     } else if (!s.batch.slice(i + 1).some(whole)) html += tile(i);   // (parts with no character after them: always)
   });
@@ -1837,7 +1803,7 @@ async function lessonIntro(goal, k, s) {
   const name = p => g.kind === 'word' ? partGloss(p) : partName(p);
   const state = p => partKnown(p) ? 'known' : s.batch.includes(p) || d.items[p] ? 'new' : 'other';
   const fresh = parts.filter(p => state(p) === 'new');
-  const label = { known: '✓ known', new: 'new', other: 'no lesson' };
+  const label = { known: mi('tick', 'at lead') + 'known', new: 'new', other: 'no lesson' };
   const chip = p => `<span class="lx-chip intro-part ${state(p)} ${partKind(p) || ''}">
     ${partKind(p) === 'sound' ? `<span class="snd-key">${esc(itemText(p))}</span>` : `<span class="han">${zh(glyphOf(p))}</span>`}
     <span>${esc(name(p))}</span><small>${label[state(p)]}</small></span>`;
@@ -1845,7 +1811,7 @@ async function lessonIntro(goal, k, s) {
   const behind = comps.concat(sounds).map(p => [partKind(p) === 'sound' ? itemText(p) : glyphOf(p), name(p),
     g.kind === 'word' ? 'char' : partKind(p) || 'comp', p]);
   app.innerHTML = lxTop(s, goal) + deck(band(goal, g, true), deckParts(behind),
-    `<span>Learn this <b>${g.kind === 'word' ? 'word' : 'character'}</b>?</span>`, `<span class="dk-stage">New · ${esc(kindName(g))}</span>`) + `
+    miAsk('learn', 'Learn'), `<span class="dk-stage">New · ${esc(kindName(g))}</span>`) + `
     <div class="lx-body"><div class="lx-main lx-intro lt-tiles">
       ${lxTile(fresh.length ? `First, its ${fresh.length} new part${fresh.length === 1 ? '' : 's'}` : 'Its parts', `
       ${parts.length ? `<div class="lx-chips intro-parts">${comps.concat(sounds).map(chip).join('')}</div>` : ''}
@@ -1853,7 +1819,7 @@ async function lessonIntro(goal, k, s) {
         : 'These are the components and sounds this character is made of.'}
         ${fresh.length ? `The ones you haven't learned yet come first, each with a short lesson, then ${zh(goal)} itself.`
           : `You know them all: straight on to ${zh(goal)}.`}</p>`, 'wide')}
-      <p class="row intro-go"><button class="btn quiet" id="lx-intro-skip">⏭ Skip</button>
+      <p class="row intro-go"><button class="btn quiet" id="lx-intro-skip">${mi('skip', 'at lead')}Skip</button>
         <button class="btn" id="lx-intro-go">Learn</button></p>
     </div></div>`;
   wireQuizNow(s);
@@ -1901,7 +1867,7 @@ function lessonsDone() {
   lessonState = null;
   app.innerHTML = '<h1 class="page-title">Lessons</h1>' + withRail(`<div class="card">
     <h2>${s.done.length} lesson${s.done.length === 1 ? '' : 's'} done</h2>
-    <p class="muted">They come back for their first review when FSRS expects you to start forgetting them: in a few days for those you got right first time.</p>
+    ${miNotes([['clock', `First reviews in a few days, sooner for any you missed`]])}
     <p class="row">${more ? `<a class="btn" href="#/lessons" id="lx-more">More lessons (${more})</a>` : ''}
       <a class="btn quiet" href="#/study">Back to Today</a></p></div>
     ${more ? '' : storyNextCard()}`, true);
@@ -1922,18 +1888,9 @@ function shuffle(a) {
 
 /* the review toolbar, as HanziHero has it: item info, play the pronunciation, quiz
    settings, reveal the answer, open the item in a new tab, wrap up, undo */
-const TOOL_ICONS = {
-  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6v.1"/>',
-  sound: '<path d="M4 9.5h3.5L12 6v12L7.5 14.5H4zM16.5 9.5a4 4 0 0 1 0 5M19 7a7.5 7.5 0 0 1 0 10"/>',
-  settings: '<path d="M4 6.5h9M17 6.5h3M4 12h3M11 12h9M4 17.5h11M19 17.5h1"/><circle cx="15" cy="6.5" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="17.5" r="2"/>',
-  reveal: '<circle cx="12" cy="12" r="9"/><path d="m9 9 6 6M15 9l-6 6"/>',
-  open: '<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
-  wrap: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.2 2"/>',
-  undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
-};
+const TOOL_ICONS = { info: 'info', sound: 'sound', settings: 'set', reveal: 'eye', open: 'open', wrap: 'flag', undo: 'undo' };
 const TOOLS = ['info', 'sound', 'settings', 'reveal', 'open', 'wrap', 'undo'];
-const toolIcon = name => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
-  stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${TOOL_ICONS[name]}</svg>`;
+const toolIcon = name => mi(TOOL_ICONS[name]);
 
 /* a session over these items: 'review'; 'practice', which leaves the schedule alone;
    or 'calibrate' (the calibration test) */
@@ -2037,9 +1994,9 @@ async function pageReviews() {
     : `<div class="rv-bars"><div class="rv-prog" role="progressbar" aria-label="Items finished" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${finished}">
         <i data-w="${bars.prog}" style="width:${was.prog}%"></i></div></div>`;
   const modeName = s.practice ? 'Practice' : s.calibrating ? 'Calibration test' : s.mode === 'lessonquiz' ? 'Lesson quiz' : 'Reviews';
-  const ask = q === 'pinyin' ? 'What\'s the <b>pronunciation</b>?' : q === 'write' ? '<b>Write</b> it'
-    : it.kind === 'comp' ? 'What\'s its <b>name</b>?' : q === 'listen' ? 'What does it <b>mean</b>? <span class="dk-sub">from its sound</span>'
-    : 'What does it <b>mean</b>?';
+  // (the headphones: its meaning, from its sound alone)
+  const ask = q === 'pinyin' ? miAsk('sound', 'Pronunciation') : q === 'write' ? miAsk('stroke', 'Writing')
+    : it.kind === 'comp' ? miAsk('piece', 'Name') : miAsk(q === 'listen' ? 'listen' : 'book', 'Meaning');
   const stage = it.stage >= 1 && !s.calibrating ? `<span class="dk-stage">${esc(Learn.stageName(it.stage))}</span>` : '';
 
   // a miss: the answer, to show in the box (the pinyin with its tone marks, or the meaning)
@@ -2061,7 +2018,7 @@ async function pageReviews() {
     ${segs}
     ${s.practice ? '<p class="rv-note">Practice: the schedule stays as it is</p>' : ''}
     ${deck(q === 'listen' && !shown ? listenBand(it) : q === 'write' ? writeBand(it, shown)
-      : cfg.sentences && s.sent[k] ? sentenceBand(it, s.sent[k]) : band(k, it, false), deckNext(s), `<span>${ask}</span>`, stage)}
+      : cfg.sentences && s.sent[k] ? sentenceBand(it, s.sent[k]) : band(k, it, false), deckNext(s), ask, stage)}
     <form id="rv-form" autocomplete="off"${q === 'write' ? ' class="rv-writing"' : ''}>
       ${q === 'write' ? `<p class="rv-write-msg" id="rv-write-msg">${shown ? '' : 'Draw each stroke in order. After three misses on a stroke, its outline shows.'}</p>
         <button class="rv-enter" ${shown ? '' : 'hidden'}>Next</button>` : `
@@ -2082,7 +2039,7 @@ async function pageReviews() {
     <div class="rv-tools">${['info', 'sound', 'reveal', 'open', 'undo'].map(t => `<button type="button" class="rv-tool${s.panel === t ? ' on' : ''}"
       data-tool="${t}" title="${esc(labels[t])}" aria-label="${esc(labels[t])}"${can[t] ? '' : ' disabled'}>${toolIcon(t)}<span>${
       { info: 'Info', sound: 'Hear it', reveal: 'I don\'t know', open: 'Open', undo: 'Undo' }[t]}</span></button>`).join('')}${fix && shown.answer.trim() ? `<button type="button" class="rv-tool rv-typo" id="rv-typo" title="It was a typo: count it as right">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg><span>It was a typo</span></button>` : ''}${shown && q !== 'write' ? '<button type="button" class="btn rv-next" id="rv-next">Next ›</button>' : ''}</div>
+      ${mi('pencil')}<span>It was a typo</span></button>` : ''}${shown && q !== 'write' ? `<button type="button" class="btn rv-next" id="rv-next">Next ${mi('next', 'at')}</button>` : ''}</div>
     ${s.panel === 'info' && shown ? `<div class="rv-panel rv-panel2 rv-tiles">${infoPanel(k, Store.item(k), q)}</div>` : ''}`;
 
   // the bars ease from where they were to where they are now
@@ -2227,8 +2184,7 @@ function leechCard(d, now) {
   };
   return `<section class="card lc">
     <h2 class="caps">Leeches (${leeches.length})</h2>
-    <p class="small muted">Items that keep slipping: forgotten four times, or missed four times in their last eight
-      reviews. A new mnemonic usually fixes one; so does seeing it next to what you mix it up with.</p>
+    <p class="small muted">Items you keep forgetting. A new mnemonic, or seeing one beside its look-alike, usually fixes it.</p>
     ${leeches.map(row).join('')}</section>`;
 }
 
@@ -2372,7 +2328,7 @@ function infoPanel(k, it, q) {
     ${sec('Meaning', `<dl class="lx-dl"><dt>Primary</dt><dd><b>${esc(primary(it))}</b></dd>
       <dt>Alternatives</dt><dd>${alts.length ? esc(alts.join(', ')) : '<span class="muted">none</span>'}</dd>
       <dt>Your synonyms</dt><dd><span class="rv-syns">${(it.syn || []).map(x => `<span>${esc(x)}
-        <button type="button" data-unsyn="${esc(x)}" aria-label="Remove ${esc(x)}">×</button></span>`).join('')}</span>
+        <button type="button" data-unsyn="${esc(x)}" aria-label="Remove ${esc(x)}">${mi('close', 'at')}</button></span>`).join('')}</span>
         <form id="rv-synform" class="rv-synform" autocomplete="off"><input id="rv-synin" placeholder="Add a synonym (+)"
           spellcheck="false" autocapitalize="off" lang="en"><button class="btn quiet">Add</button></form></dd></dl>`,
       !(q === 'pinyin' && pending('meaning')))}
@@ -3142,7 +3098,7 @@ function fcPopHtml(k, move, lesson) {
     ${move ? `<span class="fc-pop-move">${esc(move)}</span>` : ''}
     ${lesson ? (lesson === 'today' || lesson === 'later' ? `<span class="fc-pop-when">${lesson === 'today' ? 'In today’s lessons' : 'After today’s lessons'}</span>`
       : lesson === 'left' ? '<span class="fc-pop-when">Not learned yet</span>' : '') : `
-    <span class="fc-pop-when"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+    <span class="fc-pop-when">${mi('clock')}
       Back ${day}${diff > 6 ? ` ${due.getDate()}` : ''}</span>`}`;
 }
 function fcPopover(fc, sel = '.fc-chip') {
@@ -3267,19 +3223,14 @@ function byCommon(keys) {
 function pageCalibrate() {
   const { all, unsorted } = calibrationSets();
   app.innerHTML = '<h1 class="page-title">Calibration test</h1>' + withRail(`<section class="card">
-    <p>Characters you marked as learned all joined your reviews at Novice, whether you know them well
-      or hardly at all. This sorts them by how well you really know them: type each one's pronunciation and
-      meaning, as in a review, and HanziHome judges from your answers.</p>
+    <p>Sort the characters you marked Known by how well you really know them. Type each one's pronunciation and meaning.</p>
     <div class="cb-map">
-      <div class="g1"><b>Wrong</b><span>stays at Novice I: again tomorrow</span></div>
-      <div class="g2"><b>A slip, or a long think</b><span>up to Novice II: in about 5 days</span></div>
-      <div class="g3"><b>Right</b><span>up to Apprentice I: in about 11 days</span></div>
-      <div class="g4"><b>Right at once</b><span>up to Apprentice II: in about 4 weeks</span></div>
+      <div class="g1"><b>Wrong</b><span>Novice I · tomorrow</span></div>
+      <div class="g2"><b>A slip, or a long think</b><span>Novice II · in about 5 days</span></div>
+      <div class="g3"><b>Right</b><span>Apprentice I · in about 11 days</span></div>
+      <div class="g4"><b>Right at once</b><span>Apprentice II · in about 4 weeks</span></div>
     </div>
-    <p class="small muted">“At once” is starting to type within ${Learn.QUICK / 1000} seconds; a long think is over
-      ${Learn.SLOW / 1000}. From there FSRS takes over: every review moves each one's stability up or down.
-      Each answer counts at once, so you can stop whenever you like (wrap up, or leave the page) and carry on later.
-      Characters count as learned across HanziHome once they reach Adept.</p>
+    ${miNotes([['clock', `At once: typing within ${Learn.QUICK / 1000} seconds. A long think: over ${Learn.SLOW / 1000}`], ['tick', `Stop any time: every answer counts`], ['star', `Counts as learned from Adept`]])}
     <div class="st-field"><div class="st-label">Which</div>
       <label class="cb-opt"><input type="radio" name="cb-set" value="unsorted"${unsorted.length ? ' checked' : ' disabled'}>
         Not sorted yet (${unsorted.length})</label>
@@ -3350,48 +3301,44 @@ function pathCompare(c) {
     <div class="pc-scroll"><table>
       <thead><tr><th>HSK level complete at</th>${cols.map(([id, l]) => `<th class="${c.path === id ? 'on' : ''}">${l}</th>`).join('')}</tr></thead>
       <tbody>${F.hsk.hsk.map((_, i) => `<tr><th>${hskName(i + 1)}</th>${when(i)}</tr>`).join('')}
-        <tr class="pc-gap"><th>Share of everyday text you can recognise, after 500 characters</th>${cols.map(([id]) => cell(id, F[id].cover[500] + '%')).join('')}</tr>
+        <tr class="pc-gap"><th>Everyday text you can read after 500 characters</th>${cols.map(([id]) => cell(id, F[id].cover[500] + '%')).join('')}</tr>
         <tr><th>…after 1,000 characters</th>${cols.map(([id]) => cell(id, F[id].cover[1000] + '%')).join('')}</tr>
         <tr><th>New components per character (first 1,000)</th>${cols.map(([id]) => cell(id, F[id].newComps.toFixed(2))).join('')}</tr>
       </tbody></table></div>
-    <p class="st-note">Times are at ${daily} new characters a day, if you do them all every day. Levels are HSK 3.0's (the 2026 lists),
-      with 7–9 taken together as the exam does.</p>
+    <p class="st-note">At ${daily} new characters a day, every day. Levels are HSK 3.0 (the 2026 lists).</p>
     ${(() => {
       // (the numbers from Learn.PATH_FACTS, which test/learn.js checks against the data)
       const n = x => '#' + x.toLocaleString(), top = F.hsk.hsk.length - 1;
       return mode('mix', 'Balanced', [
-        `Finishes the first HSK levels early: HSK 1 by ${n(F.mix.hsk[0])} and HSK 2 by ${n(F.mix.hsk[1])}, instead of waiting until ${n(F.common.hsk[0])} or later.`,
-        `Nearly as good for reading as most common: ${F.mix.cover[1000]}% of everyday text after 1,000 characters, against ${F.common.cover[1000]}%.`,
-        'Goes on past the HSK: the nearly 6,000 characters it can teach include common ones the HSK leaves out.',
+        `Early HSK: HSK 1 by ${n(F.mix.hsk[0])}, HSK 2 by ${n(F.mix.hsk[1])}.`,
+        `Reads almost as well as most common: ${F.mix.cover[1000]}% after 1,000, against ${F.common.cover[1000]}%.`,
+        'Goes past the HSK, to nearly 6,000 characters.',
       ], [
-        'Levels overlap: you\'ll be learning HSK 3 before HSK 1 is done, so there\'s no single level to focus on.',
-        `Finishes each level later than HSK order does, ${hskName(top + 1)} especially (${n(F.mix.hsk[top])} against ${n(F.hsk.hsk[top])}).`,
-        'Doesn\'t make characters easier: stroke counts and new components are about the same as most common, because those count for little in its score.',
+        'Levels overlap: HSK 3 starts before HSK 1 is done.',
+        `Later to finish ${hskName(top + 1)}: ${n(F.mix.hsk[top])}, against ${n(F.hsk.hsk[top])} in HSK order.`,
+        'No easier to write than most common.',
       ]) + mode('common', 'Most common first', [
-        `The fastest way to read real Chinese: ${F.common.cover[500]}% of everyday text after 500 characters and ${F.common.cover[1000]}% after 1,000, the most of any path.`,
-        'Every character you learn is one you\'ll see often, so reviews get help from everything you read.',
+        `Fastest to real reading: ${F.common.cover[500]}% of everyday text after 500, ${F.common.cover[1000]}% after 1,000.`,
+        'You\'ll see everything you learn often.',
       ], [
-        `Very late for HSK: HSK 1 isn't complete until ${n(F.common.hsk[0])}, because everyday words like 渴 (thirsty), 饿 (hungry) and 桌 (table) are rare in writing.`,
-        'Poor for an exam: only 72 of HSK 1\'s 300 characters come in the first 100.',
-        'Includes place names and foreign-word sounds (欧, 韩, 莱) that the HSK leaves out: common in text, but not much use to a beginner.',
+        `Late for HSK: HSK 1 takes until ${n(F.common.hsk[0])}, as 渴, 饿 and 桌 are rare in writing.`,
+        'Poor for an exam: 72 of HSK 1\'s 300 characters in the first 100.',
+        'Brings name characters early (欧, 韩, 莱).',
       ]) + mode('hsk', 'HSK 1 to 9, level by level', [
-        `Finishes every level first: HSK 1 by ${n(F.hsk.hsk[0])}, HSK 2 by ${n(F.hsk.hsk[1])}, ${hskName(top + 1)} by ${n(F.hsk.hsk[top])}. The best choice for an exam.`,
-        'One level at a time, with clear milestones, and the everyday words textbooks teach (渴, 饿, 桌子) come early.',
+        `Best for an exam: HSK 1 by ${n(F.hsk.hsk[0])}, HSK 2 by ${n(F.hsk.hsk[1])}, ${hskName(top + 1)} by ${n(F.hsk.hsk[top])}.`,
+        'One level at a time, everyday words (渴, 饿, 桌子) early.',
       ], [
-        `The slowest start for reading: ${F.hsk.cover[500]}% of everyday text after 500 characters, against ${F.common.cover[500]}% for most common.`,
-        `The most new components per character, ${F.hsk.newComps.toFixed(2)} against ${F.mix.newComps.toFixed(2)}, so lessons are a little heavier.`,
-        `Stops after ${hskName(top + 1)}: common characters outside the lists (46 of the top 2,000, such as 州, 欧) never come up. Add those yourself.`,
+        `Slowest start for reading: ${F.hsk.cover[500]}% after 500, against ${F.common.cover[500]}%.`,
+        `Slightly heavier lessons: more new components.`,
+        `Stops at ${hskName(top + 1)}: 46 of the top 2,000 (州, 欧) never come up.`,
       ]);
     })()}
     ${mode('off', 'Off', [
-      'You choose everything: add characters from what you\'re reading, a textbook or a class.',
-      'Nothing joins your lessons that you didn\'t ask for.',
+      'You choose everything: from a book, a class or what you read.',
     ], [
-      'No lessons appear on their own, so progress depends on you adding them.',
-      'No order to follow: you may miss common characters, and an HSK level finishes only if you make sure of it.',
+      'No lessons unless you add them.', 'Easy to miss common characters.',
     ])}
-    <p class="st-note">Whichever you choose, when an HSK level is nearly done (at least 75% learned and at most 50 characters left), Today and that
-      level's page offer a button that puts the rest at the front of your lessons.</p>
+    <p class="st-note">When an HSK level is nearly done, Today offers to put the rest of it first.</p>
   </details>`;
 }
 
@@ -3403,10 +3350,8 @@ function dailyLine(cfg) {
   return !s.words ? `${n(s.total, 'new character')} a day` : !s.chars ? `${n(s.total, 'new word')} a day`
     : `${s.total} new items a day: ${n(s.words, 'word')} and ${n(s.chars, 'character')}`;
 }
-/* under the words slider: what the rest is */
-const splitNote = s => !s.chars ? 'Every new item a word, as long as there are words ready (characters fill in when there aren\'t).'
-  : !s.words ? `No words: all ${s.chars} are characters and the components they need.`
-  : `${s.words} word${s.words === 1 ? '' : 's'}, and ${s.chars} character${s.chars === 1 ? '' : 's'} and the components they need.`;
+/* under the words slider, at either end of it (between, the bar says it) */
+const splitNote = s => !s.chars ? 'All words, while enough are ready.' : !s.words ? 'No words, only characters and their parts.' : '';
 /* the day's split as a bar: words, then characters and their prerequisites */
 const splitBar = s => `<div class="st-split" aria-hidden="true"><i class="w" style="flex-grow:${s.words}"></i><i class="c" style="flex-grow:${s.chars}"></i></div>
   <p class="st-split-key"><span><i class="w"></i>Words <b data-n="w">${s.words}</b></span><span><i class="c"></i>Characters &amp; prerequisites <b data-n="c">${s.chars}</b></span></p>`;
@@ -3429,7 +3374,7 @@ function paintStudySettings() {
   const range = (k, min, max) => `<div class="st-range"><input type="range" data-k="${k}" data-t="int"
     min="${min}" max="${max}" value="${Math.min(c[k], max)}"><output>${Math.min(c[k], max)}</output></div>`;
   const field = (label, body, note) => `<div class="st-field"><div class="st-label">${label}</div>${body}
-    ${note ? `<p class="st-note">${note}</p>` : ''}</div>`;
+    ${note ? `<div class="st-note">${note}</div>` : ''}</div>`;
 
   const limits = [[5, 'Casual — 5 items / day'], [10, 'Regular — 10 items / day'], [15, 'Serious — 15 items / day'],
     [20, 'Intense — 20 items / day'], [25, 'Jump start — 25 items / day'], [30, 'Jump start — 30 items / day'],
@@ -3442,71 +3387,66 @@ function paintStudySettings() {
 
   box.innerHTML = `
     <h2>Lessons and reviews <span class="st-saved" id="st-saved" hidden>Saved</span></h2>
-    <p class="muted small">Changes are saved as you make them, and sync with the rest of your progress.</p>
+    ${miNotes([['tick', `Saved as you go`], ['sync', `Synced with your progress`]])}
     ${field('Learning path', sel('path', [['off', 'Off: I add what I learn myself'], ['mix', 'Balanced: simple, common, early HSK, parts you know'], ['common', 'The most common characters first'],
       ['hsk', 'HSK 1 to 9, level by level']]),
-      'Where the new characters and words come from. The path keeps its next characters and their words in your lesson queue, skipping the ones you know, with their new components and sounds before them; the Daily lessons numbers below decide how many of each you learn a day. Change it and the queue changes straight away; what you added yourself or prioritised stays. See and change the order on the <a href="#/queue">Upcoming page</a>.')}
+      'What fills your lessons, and in what order: <a href="#/queue">see it</a>.' + miMore('It skips what you know, and brings new components and sounds before the characters that use them. Change it and the queue changes straight away; what you added or prioritised stays.'))}
     ${pathCompare(c)}
     <h3 class="st-h">Daily lessons</h3>
-    <p class="muted small">Two numbers decide each day's lessons: how many new things you learn, and how many of
-      those are words. Characters, with the components (prerequisites) they need first, fill the rest.</p>
+    
     ${field('New items a day', sel('lessonLimit', limits, 'int'),
-      `Everything new you learn in a day, counted together: words, characters and their new components. Sounds are short and don't count. You'll have about <b>${total * 10} reviews</b> a day once they settle in.`)}
+      miNotes([['cards', `About <b>${total * 10} reviews</b> a day in time`], ['sound', 'Sounds don\'t count']], 'list'))}
     ${field('How many are words', `<div class="st-range"><input type="range" data-k="lessonWords" data-t="int"
       min="0" max="${total}" value="${split.words}" aria-label="Words a day, out of ${total}"><output>${split.words}</output></div>
       ${splitBar(split)}<div class="st-rec-box">${splitRec(split)}</div>`,
-      `<span id="st-split">${splitNote(split)}</span> About ${Math.round(Learn.WORD_SHARE * 100)}% words is recommended, and is where it starts: until you choose a number yourself, it stays at that share when you change the total. A word is ready the day after all its characters have had their lessons; when fewer words than this are ready, characters take their place, so the day is still full.`)}
+      `<span id="st-split">${splitNote(split)}</span>${miNotes([['day', 'A word comes the day after its characters'], ['radical', 'Characters fill in when too few are ready']], 'list')}`)}
     <h3 class="st-h">Reviews</h3>
     ${field('Daily review limit', sel('reviewLimit', reviewLimits, 'int'),
-      'A soft limit: a session stops there, and once today\'s are done the Reviews tile greys out. You can still start another session.')}
+      'A soft limit: you can always start another session.')}
 
     <details class="st-more">
       <summary>More lesson and review settings</summary>
     ${field('Desired retention', `<div class="st-range"><input type="range" data-k="retention" data-t="pct" min="80" max="97"
       value="${Math.round(c.retention * 100)}"><output>${Math.round(c.retention * 100)}%</output></div>`,
-      'Reviews are scheduled by FSRS: an item comes back when your chance of recalling it has fallen to this. Higher means '
-      + 'more reviews, each easier; 90% is FSRS’s own choice. The rating of each review (again, hard, good, easy) isn’t asked: '
-      + 'it comes from your answers, not from how fast you give them. Wrong is again; a slip of tone is hard; right is good. '
-      + 'Only a calibration test times you: there a long think (over ' + Learn.SLOW / 1000 + ' seconds before you start typing) '
-      + 'is hard too, and right and started within ' + Learn.QUICK / 1000 + ' seconds is easy.')}
+      'An item comes back when your chance of recalling it falls to this. Higher means more reviews, each easier.'
+      + miMore(miNotes([['close', 'Wrong: again'], ['tone', 'A slip of tone: hard'], ['tick', 'Right: good']], 'list')
+        + '<p>FSRS schedules from your answers, never from a rating you give; 90% is its own choice. Only a calibration test times you: over ' + Learn.SLOW / 1000 + ' seconds is hard, under ' + Learn.QUICK / 1000 + ' is easy.</p>'))}
     ${field('Character unlocking', sel('charUnlock', [['now', 'Unlock right away'],
       ['learned', 'Unlock when its components are learned'], ['familiar', 'Unlock when its components are familiar']]),
-      'A component counts once you mark it known on the Top components page or mark it learned, or once it has had its own lesson (learned) or reached Apprentice I (familiar).')}
+      miNotes([['tick', 'Learned: its lesson is done, or you marked it'], ['levels', 'Familiar: it reached Apprentice I']], 'list'))}
     ${field('Item question order', sel('questionOrder', [['pinyin', 'Pair pronunciation, then meaning'],
       ['random', 'Select questions randomly']]),
-      'Either way, an item’s meaning is only asked once its pronunciation is right.')}
+      'Meaning is only asked once the pronunciation is right.')}
     ${field('Review order', sel('reviewOrder', [['random', 'Random'], ['type', 'Characters, then words'],
       ['oldest', 'Oldest first'], ['newest', 'Newest first'], ['easiest', 'Easiest first'], ['lowest', 'Lowest SRS stage first']]))}
     <div class="st-field">
       ${tog('showPct', 'Show the percentage correct')}
       ${tog('showCount', 'Show the number correct and left over')}
       ${tog('listen', 'Listening: ask what an item means from its sound alone')}
-      <p class="st-note">Asked first, before you see it. Needs this device's Chinese voice (below); counts like the other questions.</p>
+      <div class="st-note">Asked before you see it. Needs a Chinese voice on this device.</div>
     </div>
     </details>
 
     <h3 class="st-h">Sounds</h3>
     ${field('Pronunciation', sel('audio', [['recorded', 'Speakers, then generated'],
       ['speakers', 'Speakers only'], ['generated', 'Generated voice'], ['browser', 'Browser voice']]),
-      'Chinese speakers: about 8,500 words and characters (most of the older HSK lists; audio-cmn, CC BY-SA: Chen Wang and Yue Tan). The generated voice (Kokoro, zf_017): the 3,500 most common characters, the HSK 3.0 and most common words, every syllable, and all of Tones practice, which uses it too when it is chosen here. Anything else is read syllable by syllable, in the voice chosen; where there is none, the browser\'s voice reads it.')}
+      'Speakers: about 8,500 words and characters. The generated voice covers more.' + miMore('<p>Speakers: audio-cmn, by Chen Wang and Yue Tan (CC BY-SA).</p><p>Generated: Kokoro (zf_017), for the 3,500 most common characters, HSK 3.0 and common words, every syllable and Tones practice.</p><p>Anything else is read syllable by syllable, or by the browser\'s voice.</p>'))}
     ${field('Browser voice', sel('voice', [['female', 'Female'], ['male', 'Male']]),
       `<span id="st-voice-note">${voice ? `Reading with ${esc(voice.name)}${Sound.gender(voice) && Sound.gender(voice) !== c.voice
-        ? ` (this device has no ${c.voice} Chinese voice)` : ''}, the most natural ${Sound.gender(voice) === c.voice ? c.voice + ' ' : ''}Chinese voice on this device.${Sound.quality(voice) < 2
-        ? ' It is an older, more robotic voice: Microsoft Edge has natural-sounding ones (Xiaoxiao, Yunxi), and Chrome has Google 普通话.' : ''}`
-        : 'This device has no Chinese voice, so nothing is read aloud. On Windows: Settings → Time &amp; language → Speech → Add voices → Chinese (Simplified).'}</span>`)}
+        ? ` (no ${c.voice} Chinese voice here)` : ''}.${Sound.quality(voice) < 2
+        ? ' Edge and Chrome have more natural ones.' : ''}`
+        : 'No Chinese voice on this device. On Windows, add one in Settings → Time &amp; language → Speech.'}</span>`)}
     <div class="st-field">
       ${tog('muteSfx', 'Mute sound effects')}
       ${tog('muteVoice', 'Mute the voiced pronunciation')}
     </div>
 
     <h3 class="st-h">Vacation mode</h3>
-    ${c.vacation ? `<p class="muted small">On vacation since ${esc(new Date(c.vacation).toLocaleDateString())}: lessons and
-        reviews are paused. Coming back moves every review on by the time you were away.</p>
+    ${c.vacation ? `${miNotes([['pause', `Paused since ${esc(new Date(c.vacation).toLocaleDateString())}`], ['clock', `Reviews move on by the time you were away`]])}
       <p><button type="button" class="btn" id="st-vac">End vacation</button></p>`
-    : `<p class="muted small">Take a break: lessons and reviews stop until you come back, and then every
-        review waits as long again as you were away, so nothing piles up.</p>
+    : `${miNotes([['pause', `Lessons and reviews stop`], ['clock', `Nothing piles up`]])}
       <p><button type="button" class="btn quiet" id="st-vac">Go on vacation</button></p>`}
-    <p class="small muted">The day's new items and the review limit start again at midnight in this device's time zone${tz ? ` (${esc(tz)})` : ''}.</p>`;
+    ${miNotes([['day', `A new day starts at midnight${tz ? ` (${esc(tz)})` : ''}`]])}`;
 
   let flash;
   const saved = () => {
@@ -3717,7 +3657,7 @@ function pageStats() {
     app.innerHTML = '<h1 class="page-title">Statistics</h1>' + withRail(`
     <section class="card st-empty">
       <h2>No statistics yet</h2>
-      <p class="muted">Your streak, review accuracy, upcoming reviews and stages show up here after your first lessons.</p>
+      <p class="muted">They start with your first lessons.</p>
       <p><a class="btn" href="#/lessons">Start your lessons</a></p>
     </section>`, true);
     paintRail();
@@ -3754,7 +3694,7 @@ function pageStats() {
       : pred.actual < pred.predicted ? 'it waits a little long for you' : 'it could wait longer'}.`
     : `This builds up as you review: ${pred.n} of the first ${PRED_MIN} reviews so far.`;
   const fold = (id, title, line, body) => `<details class="st-fold" id="${id}"><summary class="card"><span><b>${title}</b><span class="small muted">${line}</span></span>
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>${body}</details>`;
+      ${mi('down')}</summary>${body}</details>`;
   app.innerHTML = `<div class="st-top"><div><h1 class="page-title">Statistics</h1><p class="st-lede" id="st-lede">${lede}</p></div>
       <div class="st-period" role="group" aria-label="Period">${ST_PERIODS.map(([n, label]) =>
         `<button type="button" data-days="${n}" aria-pressed="${n === stPeriod()}">${label}</button>`).join('')}</div></div>
@@ -3787,7 +3727,7 @@ function pageStats() {
             <th scope="col" class="num">Right lately</th><th scope="col">Would recall now</th></tr></thead><tbody>${memRows}</tbody></table></div>
           <p class="small muted">${low.length ? `${low.map(x => x.name).join(' and ')} ${low.length === 1 ? 'is' : 'are'} below your ${Math.round(100 * target)}% target:
             ${low.length === 1 ? 'it has' : 'they have'} reviews waiting, and catching up brings ${low.length === 1 ? 'it' : 'them'} back.`
-            : `Reviews come when an item's chance of recall falls to your target (<a href="#/settings">Settings</a>), so "would recall now" sits a little above it while you are up to date.`}</p>`
+            : `While you are up to date, this sits just above your <a href="#/settings">target</a>.`}</p>`
             : '<p class="empty">Nothing reviewed yet.</p>'}
         </section>
         ${hardest.length ? `<section class="card st-hard">
@@ -3796,6 +3736,8 @@ function pageStats() {
             <span class="han">${itemHtml(k)}</span><span>${esc(primary(it))} <small class="muted">${Math.round(100 * r)}% right</small></span></a>`).join('')}</div>
         </section>` : ''}
       </div>
+      ${fold('st-year', 'Your year', 'Every day, and your longest streak', streakCard())}
+      ${fold('st-learned', 'Items learned', 'Characters, words, components and sounds, day by day', '<section class="card" id="lc-card"></section>')}
       ${fold('st-allitems', 'All your items', `${num(keys.length)} in reviews, ${num(learnedN)} learned · newest or weakest first`, '')}
       ${fold('st-fsrs', 'How well FSRS predicts you', predLine, `<section class="card">
         ${pred.n >= PRED_MIN ? `<div class="st-table"><table><thead><tr><th scope="col">FSRS gave it</th><th scope="col" class="num">Reviews</th><th scope="col" class="num">Expected right</th><th scope="col" class="num">You got right</th></tr></thead><tbody>
@@ -3803,14 +3745,10 @@ function pageStats() {
             <td class="num">${pp(x.predicted)}</td><td class="num ${x.n >= 20 && x.actual < x.predicted - 0.1 ? 'st-low' : ''}">${pp(x.actual)}</td></tr>`).join('')}
           <tr><td><b>All</b></td><td class="num"><b>${pred.n}</b></td><td class="num"><b>${pp(pred.predicted)}</b></td><td class="num"><b>${pp(pred.actual)}</b></td></tr>
         </tbody></table></div>
-        <p class="small muted">Each review, FSRS says how likely you are to recall the item. When it knows you well, the
-          two columns agree. Far fewer right than expected means it waits too long for you (a higher retention in Settings
-          brings reviews sooner); far more, that it could wait longer. Anything but a wrong answer counts as right.</p>`
+        ${miNotes([['tick', `Columns agree: it knows you well`], ['down', `Right less than expected: reviews come too late, so raise retention in <a href="#/settings">Settings</a>`], ['up', `Right more: they could wait longer`]], 'list')}`
           : ''}
         <p class="row"><button class="btn quiet" id="st-revlog">Download the review log</button></p>
-        <p class="small muted">A CSV for the <a href="https://github.com/open-spaced-repetition/fsrs-optimizer" target="_blank" rel="noopener">FSRS
-          optimizer</a>, which fits FSRS's weights to your own reviews (worth it after a thousand or so). Each item is in it from its
-          lesson on; characters marked Known without a lesson are not.</p>
+        <p class="small muted">A CSV for the <a href="https://github.com/open-spaced-repetition/fsrs-optimizer" target="_blank" rel="noopener">FSRS optimizer</a>, worth it after a thousand reviews or so.</p>
       </section>`)}
     </div>`;
   app.querySelector('.st-period').addEventListener('click', e => {
@@ -3825,6 +3763,11 @@ function pageStats() {
     stCountUp(box);
   });
   stDraw();
+  // (drawn as it opens: the graph is measured to its box)
+  const learnedFold = document.getElementById('st-learned');
+  learnedFold.addEventListener('toggle', () => {
+    if (learnedFold.open) drawLearnedChart(document.getElementById('lc-card'), Store.load().items, Date.now());
+  });
   // All your items: built the first time it opens (a click on its summary is before it opens, so
   // it is there for the first frame; toggle catches any other way it opens, such as find in page)
   const allItems = document.getElementById('st-allitems');
@@ -3919,16 +3862,13 @@ function stCrosshair(svg, g) {
   hit.addEventListener('pointerleave', () => { hair.hidden = true; stTipHide(); });
 }
 
-/* an original short passage of everyday Chinese, to show what you can read of it */
-const ST_PASSAGE = '今天天气很好，我和朋友一起去公园散步。我们看到很多人在那里跑步、唱歌和跳舞。有一个小孩子在学骑自行车，他的妈妈在后面帮他。大家都很开心。';
-
 /* How much you can read, and Characters you know: they need the character frequencies and the
    HSK lists, so they fill in once those have loaded */
 async function stReading(d) {
   await Promise.all([optional(need.charfreq()), optional(need.hskChars())]);
   const read = document.getElementById('st-read'), grow = document.getElementById('st-grow');
   if (!read || !grow) return;                          // gone to another page meanwhile
-  const known = Learn.knownChars(d), F = HZ.charfreq || {};
+  const known = new Set(Store.chars('learned')), F = HZ.charfreq || {};      // (the characters the header and Today count)
   const pp1 = x => (x >= 10 ? Math.round(x) : Math.round(x * 10) / 10) + '%';
 
   // ---- how much of everyday text your characters cover ----
@@ -3949,8 +3889,6 @@ async function stReading(d) {
     const rankOf = new Map(ranked.map((c, i) => [c, i + 1]));
     const R = 54, C = 2 * Math.PI * R;
     const at = g => { const a = 2 * Math.PI * g / 100 - Math.PI / 2; return [60 + R * Math.cos(a), 60 + R * Math.sin(a)]; };   // (a goal's spot on the ring)
-    const han = [...ST_PASSAGE].filter(c => /\p{Script=Han}/u.test(c));
-    const canRead = han.filter(c => known.has(c)).length;
     read.removeAttribute('aria-busy');
     read.classList.add('st-anim');
     read.innerHTML = `<div class="st-head"><h2 class="caps">How much you can read</h2><span class="small muted">${known.size.toLocaleString()} character${known.size === 1 ? '' : 's'} known</span></div>
@@ -3963,23 +3901,17 @@ async function stReading(d) {
           <div class="st-ring-n"><b data-count="${Math.round(cover)}" data-suffix="%">${pp1(cover)}</b><span>of everyday text</span></div>
         </div>
         <div class="st-read-txt">
-          <p>Of every 100 characters in everyday Chinese, about <b>${Math.round(cover)}</b> ${Math.round(cover) === 1 ? 'is one' : 'are ones'} you know.
-            The most common characters do most of the work, so each early one counts for a lot.</p>
           <ul class="st-goals">${GOALS.map(g => {
             const n = cover >= g ? 0 : need(g);
             return `<li class="${cover >= g ? 'done' : ''}"><b>${g}%</b><span>${cover >= g ? 'Reached' : n == null ? 'Out of reach of this list'
-              : `${n.toLocaleString()} more of the most common characters`}</span></li>`;
+              : `${n.toLocaleString()} more character${n === 1 ? '' : 's'}`}</span></li>`;
           }).join('')}</ul>
         </div>
       </div>
       <h3 class="st-sub">Biggest jumps next</h3>
       <div class="st-next">${next.map(c => `<a class="st-next-c" href="#/character/${encodeURIComponent(c)}"
         data-tip="${esc(`<b class="han">${esc(c)}</b><span>The ${ordinal(rankOf.get(c))} most common character</span><span>${pp1(F[c])} of everyday text</span>`)}">
-        <span class="han">${zh(c)}</span><small>+${pp1(F[c])}</small></a>`).join('')}</div>
-      <h3 class="st-sub">What you can read of this</h3>
-      <p class="st-passage" aria-label="${canRead} of ${han.length} characters known">${[...ST_PASSAGE].map(c => /\p{Script=Han}/u.test(c)
-        ? `<span class="${known.has(c) ? 'k' : 'u'}">${esc(c)}</span>` : `<span class="p">${esc(c)}</span>`).join('')}</p>
-      <p class="small muted">You know <b>${canRead}</b> of its ${han.length} characters; the ones you don't are dimmed.</p>`;
+        <span class="han">${zh(c)}</span><small>+${pp1(F[c])}</small></a>`).join('')}</div>`;
     stWire(read);
     stCountUp(read);
   }
@@ -3990,7 +3922,7 @@ async function stReading(d) {
   for (const [k, it] of Object.entries(d.items)) {
     if (!(it.stage >= 1)) continue;
     const when = it.learnt || it.joined || it.added;
-    if ((it.kind || 'char') === 'char') note(k, when);
+    if ((it.kind || 'char') === 'char') { if (known.has(k)) note(k, when); }
     else if (it.kind === 'word') for (const c of k) if (known.has(c)) note(c, when);
   }
   const undated = [...known].filter(c => !at.has(c)).length;      // marked known: there from the start
@@ -4048,8 +3980,8 @@ async function stReading(d) {
         <rect class="st-hit" x="${L}" y="0" width="${W - L - Rm}" height="${H}"/>
       </svg></div>
     <p class="small muted">${goalDate ? `At this pace you'd know <b>${goal[1].toLocaleString()}</b> characters, as many as HSK 1${goal[0] > 1 ? `–${goal[0]}` : ''},
-      by <b>${goalDate}</b>.` : goal ? 'Learn some new characters to see when you would reach the next HSK level.' : 'You know as many characters as all of HSK 1–6.'}
-      The dashed lines are the size of each HSK level; the dotted one is your pace carried on.</p>`;
+      by <b>${goalDate}</b>.` : goal ? 'Learn some characters to see when you reach the next HSK level.' : 'You know as many characters as all of HSK 1–6.'}
+      Dashed: HSK levels. Dotted: your pace.</p>`;
   stCrosshair(grow.querySelector('svg'), { W, L, R: Rm, n, x, y: i => y(proj(i)),
     html: i => `<b>${i === past ? 'Today' : fmt(i, { weekday: 'short', day: 'numeric', month: 'short' })}</b>${i <= past
       ? `<span>${proj(i).toLocaleString()} characters known</span>` : `<span>About ${proj(i).toLocaleString()} at this pace</span>`}` });
@@ -4082,7 +4014,7 @@ document.addEventListener('keydown', e => {
   const t = e.target;
   if (t.closest && t.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"], dialog[open]')) return;
   if (document.querySelector('dialog[open]') || document.body.classList.contains('nav-open')) return;
-  const tile = document.querySelector(`.lx-tile.${k === 'l' ? 'lessons' : 'reviews'}:not(.idle)`);
+  const tile = document.querySelector(`.tb-tile.${k === 'l' ? 'lessons' : 'reviews'}[aria-keyshortcuts]`);
   if (!tile) return;
   e.preventDefault();
   location.hash = tile.getAttribute('href');

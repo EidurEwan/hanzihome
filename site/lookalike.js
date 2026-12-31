@@ -96,7 +96,7 @@ function drawLookalike() {
   const s = laState;
   if (!s || !s.qs.length) {
     app.innerHTML = '<h1 class="page-title">Look-alikes</h1>' + withRail(`<section class="card">
-      <p class="empty">No look-alikes to practise yet: you need to have learned two characters that look alike, in lessons or marked Known.</p><p><a class="btn quiet" href="#/practice">Back to practice</a></p></section>`, true);
+      <p class="empty">Nothing to practise yet. Learn two characters that look alike first.</p><p><a class="btn quiet" href="#/practice">Back to practice</a></p></section>`, true);
     return;
   }
   if (s.i >= s.qs.length) return s.onDone ? s.onDone(s) : laDone();
@@ -110,7 +110,7 @@ function drawLookalike() {
         aria-label="Option ${n + 1}"><span class="han">${zhOne(c)}</span><small>${n + 1}</small></button>`).join('')}</div>`;
   } else {
     ask = `<div class="dk la-dk"><div class="dk-card"><div class="la-glyph han">${zhOne(q.t)}</div></div>
-      <div class="dk-foot"><span>What does it <b>mean</b>?</span></div></div>
+      <div class="dk-foot">${miAsk('book', 'Meaning')}</div></div>
       <div class="la-means">${q.opts.map((c, n) => `<button class="la-mean${state(c)}" data-c="${esc(c)}" ${a ? 'disabled' : ''}>
         <small>${n + 1}</small><b>${esc(laPin(c))}</b> ${esc(laMean(c))}</button>`).join('')}</div>`;
   }
@@ -204,6 +204,6 @@ function lookalikeSection(ch) {
       <div class="chips">${like.map(c => chip(c)).join('')}</div>
       ${laKnownLike(ch, laKnown()).length && laKnown().has(ch)
         ? `<p style="margin-top:12px"><a class="btn quiet" href="#/lookalikes/${encodeURIComponent(ch)}">Practise telling them apart</a></p>`
-        : '<p class="small muted" style="margin-top:12px">You can practise these once you have learned this character and one of them.</p>'}
+        : '<p class="small muted" style="margin-top:12px">Learn this and one of them to practise the pair.</p>'}
     </div>`;
 }

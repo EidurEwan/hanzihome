@@ -138,7 +138,8 @@ function orderUnskip(k) {
 function orderItem(k, kind, n, extra = '') {
   const it = Store.item(k), skipped = skipList().includes(k), info = orderInfo(k, kind);
   const mark = skipped ? 'skip' : it && it.prio ? 'prio' : '';
-  const label = `${k}, ${info.pin}${mark === 'prio' ? ', prioritised' : mark === 'skip' ? ', skipped' : ''}`;
+  const lv = n ? ordLevelOf(kind, k) : 0;      // (written in its corner)
+  const label = `${k}, ${info.pin}${lv ? `, ${hskName(lv)}` : ''}${mark === 'prio' ? ', prioritised' : mark === 'skip' ? ', skipped' : ''}`;
   // the quick actions: learn it next (or not), skip it (or bring it back)
   const acts = skipped
     ? `<button type="button" class="ord-act back" data-a="unskip" title="Bring it back" aria-label="Bring ${esc(k)} back">${ORD_ICO.back}</button>`
@@ -148,7 +149,7 @@ function orderItem(k, kind, n, extra = '') {
       <button type="button" class="ord-act skip" data-a="skip" title="Skip it" aria-label="Skip ${esc(k)}">${ORD_ICO.skip}</button>`;
   return `<div class="ord-item ${kind} ${mark}${extra}" data-k="${esc(k)}" data-kind="${kind}">
     <button type="button" class="ord-main" aria-label="${esc(label)}">
-      ${n ? `<small class="ord-n">${n}</small>` : ''}
+      ${n ? `<small class="ord-n">${n}</small>` : ''}${lv ? `<small class="ord-hsk">${hskName(lv)}</small>` : ''}
       <span class="ord-face"><span class="han">${zh(k)}</span><small class="ord-pin">${esc(info.pin)}</small></span>${ordMean(info.mean)}</button>
     ${mark ? `<i class="ord-mark ${mark}" aria-hidden="true">${mark === 'prio' ? ORD_ICO.up : ORD_ICO.skip}</i>` : ''}
     <span class="ord-acts">${acts}</span></div>`;
@@ -159,9 +160,7 @@ const ordMean = m => {
   return `<small class="ord-mean"${first ? ` title="${esc(m)}"` : ''}>${esc(first) || '&nbsp;'}</small>`;
 };
 const ORD_ICO = {
-  up: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/></svg>',
-  skip: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>',
-  back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h11a5 5 0 0 1 0 10H9"/><path d="M8 5 4 9l4 4"/></svg>',
+  up: mi('up'), skip: mi('close'), back: mi('undo'),
 };
 
 /* an action on one item, from its popup or its tile. The tile stays where it is and only
@@ -174,8 +173,7 @@ async function orderDo(a, k, kind) {
   const el = [...app.querySelectorAll('.ord-item[data-k]')].find(x => x.dataset.k === k && x.dataset.kind === kind);
   if (el) {
     const n = el.querySelector('.ord-n'), keys = el.contains(document.activeElement) && document.activeElement.matches(':focus-visible');
-    const extra = [...el.classList].filter(c => /^(far|hsk\d+)$/.test(c)).map(c => ' ' + c).join('');
-    el.insertAdjacentHTML('afterend', orderItem(k, kind, n && n.textContent, extra));
+    el.insertAdjacentHTML('afterend', orderItem(k, kind, n && n.textContent, el.classList.contains('far') ? ' far' : ''));
     const now = el.nextElementSibling;
     el.remove();
     orderWire(now);
@@ -210,9 +208,9 @@ function orderPopup(k, kind) {
   dlg.innerHTML = `<p class="ord-dlg-g han">${zh(k)}</p>
     <p class="ord-dlg-p"><b>${esc(info.pin)}</b></p>
     <p class="muted ord-dlg-m">${esc(info.mean)}</p>
-    ${skipped ? '<p class="small muted">Skipped: you won\'t learn this.</p>' : prio ? '<p class="small muted">Prioritised: you\'ll learn this before the rest of the queue.</p>' : ''}
+    ${skipped ? '<p class="small muted">Skipped: you won\'t learn this.</p>' : prio ? '<p class="small muted">Prioritised: next in line.</p>' : ''}
     <div class="ord-dlg-acts">
-      ${prio ? '<button class="btn quiet" data-a="unprio">Stop prioritising</button>' : '<button class="btn" data-a="prio">★ Prioritise</button>'}
+      ${prio ? '<button class="btn quiet" data-a="unprio">Stop prioritising</button>' : `<button class="btn" data-a="prio">${mi('star', 'at lead')}Prioritise</button>`}
       ${skipped ? '<button class="btn quiet" data-a="unskip">Don\'t skip</button>' : '<button class="btn quiet" data-a="skip">Skip</button>'}
     </div>
     <p class="ord-dlg-foot"><a class="small" href="${href}">Open its page</a>
@@ -279,7 +277,18 @@ function ordProgress(kind) {
   </div>`;
 }
 
-/* what you've learned already: the other side of the queue */
+/* what you've learned already: the other side of the queue. Each list folds away under its
+   heading, as on the Lists page, and the ones folded are remembered on this device. */
+const ORD_SHUT = 'hanzihome.learnedShut';
+const ordShut = () => { const v = readPref(ORD_SHUT, []); return Array.isArray(v) ? v : []; };
+function ordFoldWire() {
+  app.querySelectorAll('.ord-fold .ls-fold').forEach(b => b.addEventListener('click', () => {
+    const id = b.dataset.fold, open = b.getAttribute('aria-expanded') !== 'true';
+    b.setAttribute('aria-expanded', String(open));
+    document.getElementById('ord-l-' + id).hidden = !open;
+    setReadPref(ORD_SHUT, ordShut().filter(x => x !== id).concat(open ? [] : id));
+  }));
+}
 function ordLearnedHtml() {
   const d = Store.load();
   const of = kind => Object.keys(d.items).filter(k => d.items[k].kind === kind && d.items[k].stage >= 1)
@@ -289,10 +298,12 @@ function ordLearnedHtml() {
     return `<a class="ord-item ${kind} learned" href="${kind === 'word' ? '#/word/' : '#/character/'}${encodeURIComponent(k)}">
       <span class="ord-main"><span class="ord-face"><span class="han">${zh(k)}</span><small class="ord-pin">${esc(it.pin || '')}</small></span>${ordMean(orderInfo(k, kind).mean)}</span></a>`;
   }).join('');
-  const chars = of('char'), words = of('word');
+  const chars = of('char'), words = of('word'), shut = ordShut();
+  const list = (id, title, ks) => !ks.length ? '' : `<h2 class="sec-h ord-fold"><button type="button" class="ls-fold" data-fold="${id}"
+      aria-expanded="${!shut.includes(id)}" aria-controls="ord-l-${id}">${mi('down')}<span>${title} <span class="muted">${num(ks.length)}</span></span></button></h2>
+    <div class="ord-items" id="ord-l-${id}"${shut.includes(id) ? ' hidden' : ''}>${tiles(ks, id)}</div>`;
   return !chars.length && !words.length ? '<p class="empty">Nothing learned yet. Your first lessons are on Today.</p>'
-    : `${chars.length ? `<h2 class="sec-h">Characters <span class="muted">${chars.length}</span></h2><div class="ord-items">${tiles(chars, 'char')}</div>` : ''}
-       ${words.length ? `<h2 class="sec-h">Words <span class="muted">${words.length}</span></h2><div class="ord-items">${tiles(words, 'word')}</div>` : ''}`;
+    : list('char', 'Characters', chars) + list('word', 'Words', words);
 }
 
 async function pageQueue(tab, count) {
@@ -312,8 +323,9 @@ async function pageQueue(tab, count) {
     </div>`;
   if (tab === 'learned') {
     app.innerHTML = `<h1 class="page-title">Upcoming</h1>
-      <p class="lede">What you've learned so far, in the order you learned it. Tap one for its page.</p>
+      <p class="lede">In the order you learned them.</p>
       ${tabs}${ordProgress('char')}${ordLearnedHtml()}`;
+    ordFoldWire();
     return;
   }
   const cfg = Store.cfg(), kind = tab === 'words' ? 'word' : 'char', n = count * ORDER_STEP;
@@ -373,27 +385,25 @@ async function pageQueue(tab, count) {
         last = when;
       }
     }
-    const lv = ordLevelOf(kind, k);
-    html += orderItem(k, kind, i + 1, `${dated && dayOf(i) >= 28 ? ' far' : ''}${lv ? ` hsk${lv}` : ''}`);
+    html += orderItem(k, kind, i + 1, dated && dayOf(i) >= 28 ? ' far' : '');
     for (const [l, all] of doneAfter.get(i) || []) {
       html += `<p class="ord-mile"><b>${hskName(l)} complete</b><span>All ${all} of its ${kind === 'char' ? 'characters' : 'words'}${dated ? `, ${ordWhen(dayOf(i)).toLowerCase()}` : ''}</span></p>`;
     }
   }
   app.innerHTML = `<h1 class="page-title">Upcoming</h1>
-    <p class="lede">What you'll learn, in order. <span class="ord-hint-hover">Use <span class="ord-key">${ORD_ICO.up}</span> to learn one next, or
-      <span class="ord-key">${ORD_ICO.skip}</span> to skip it, so you never learn it. Click one for more.</span><span class="ord-hint-touch">Tap one to learn it
-      next, skip it, or open its page.</span></p>
+    <div class="ord-hint-hover">${miNotes([['up', 'Learn it next'], ['close', 'Skip it for good'], ['tap', 'Click one for more']])}</div>
+    <div class="ord-hint-touch">${miNotes([['tap', 'Tap one to move or skip it']])}</div>
     ${tabs}
     ${ordProgress(kind)}
     <p class="small muted">${off ? 'Your learning path is off, so this shows only what you added.'
-      : tab === 'words' ? `Learning path: ${pathName}, ${dailyLine(cfg)}. ${split.words ? `Up to ${split.words} word${split.words === 1 ? '' : 's'} a day.` : 'No words a day: set how many in Settings.'}`
-      : `Learning path: ${pathName}, ${dailyLine(cfg)}. Characters bring their new components, which count too.`}
-      <a href="#/settings">Change</a>${tab === 'words' && !off ? '<br>Each word comes after you have learned all its characters.' : ''}</p>
+      : tab === 'words' ? `${pathName}, ${dailyLine(cfg)}.`
+      : `${pathName}, ${dailyLine(cfg)}.`}
+      <a href="#/settings">Change</a>${tab === 'words' && !off ? '<br>A word comes after its characters.' : ''}</p>
     ${shown.length ? `<div class="ord-items${dated ? ' dated' : ''}">${html}</div>`
       : `<p class="empty">${off ? 'Nothing here yet. Turn on a learning path in Settings, or add some yourself.' : 'Nothing to come.'}</p>`}
     ${list.length > n ? `<p class="ord-more"><a class="btn quiet" href="#/queue/${tab}/${count + 1}">Show more</a></p>` : ''}
     ${skipped.length ? `<h2 class="sec-h">${inline.size ? 'Also skipped' : 'Skipped'} (${skipped.length})</h2>
-      <p class="small muted">You won't learn these${inline.size ? ' (the ones above stay where they would have come)' : ''}. Use ${ORD_ICO.back.replace('<svg', '<svg class="ord-inline"')} to bring one back.</p>
+      <p class="small muted">${mi('undo', 'ord-inline')} brings one back.</p>
       <div class="ord-items">${skipped.map(k => orderItem(k, kind)).join('')}</div>` : ''}`;
   app.querySelectorAll('.ord-item').forEach(orderWire);
 }

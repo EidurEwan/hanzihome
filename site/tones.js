@@ -21,9 +21,9 @@
 const TN_ROUND = 10;
 const TN_NAMES = { 1: 'first', 2: 'second', 3: 'third', 4: 'fourth', 5: 'neutral' };
 const TN_KINDS = {
-  single: { title: 'One syllable', note: 'Hear a syllable and pick its tone.', colour: 'pink', glyph: '<path d="M5 12h3l2-6 4 12 2-6h3"/>' },
-  pairs: { title: 'Two syllables', note: 'Hear a word and pick both tones, the neutral one included.', colour: 'mint', glyph: '<path d="M4 15c2-6 4-6 6 0M14 9c2 6 4 6 6 0"/>' },
-  changes: { title: 'Tone changes', note: 'Words that aren\'t said as they\'re written, like 你好 and 不是.', colour: 'sky', glyph: '<path d="M4 8h13l-3-3M20 16H7l3 3"/>' },
+  single: { title: 'One syllable', note: 'Hear a syllable and pick its tone.', colour: 'pink', glyph: 'tone' },
+  pairs: { title: 'Two syllables', note: 'Hear a word and pick both tones, the neutral one included.', colour: 'mint', glyph: 'tonepair' },
+  changes: { title: 'Tone changes', note: 'Words that aren\'t said as they\'re written, like 你好 and 不是.', colour: 'sky', glyph: 'tonechange' },
 };
 /* the shape of each tone's pitch: high and level, rising, dipping, falling; neutral is a light dot */
 const TN_SHAPE = {
@@ -170,8 +170,8 @@ function tnRun(kind, round, crumb, finish, opts = {}) {
         <div class="dk tn-dk"><div class="dk-card"><div class="tn-band">
           <span class="dk-stage">Listen again · R</span>
           <div class="tn-slots" id="tn-slots"></div>
-          <button type="button" class="tn-play" id="tn-play" aria-label="Listen again"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.5-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5z"/></svg></button>
-        </div></div><div class="dk-foot"><span>Which ${two ? '<b>two tones</b>' : '<b>tone</b>'}?</span></div></div>
+          <button type="button" class="tn-play" id="tn-play" aria-label="Listen again">${mi('play')}</button>
+        </div></div><div class="dk-foot">${miAsk(two ? 'curves' : 'curve', two ? 'Two tones' : 'Tone')}</div></div>
         <p class="small tn-fail" id="tn-fail" hidden>That recording didn't load. If you run HanziHome from your computer, check start-hanzihome.bat is still open; otherwise check your connection.</p>
         <div id="tn-buttons">${tnButtons(two)}</div>
         <div id="gr-result" hidden aria-live="polite"></div>
@@ -220,8 +220,8 @@ function tnRun(kind, round, crumb, finish, opts = {}) {
       const canCompare = !ok && got.every(t => t !== 5);
       box.innerHTML = `<p class="gr-verdict">${ok ? 'Right' : `Not quite. You picked ${esc(picked)}.`}</p>${heard}
         ${q.rule ? `<p class="small muted">${esc(TN_RULES[q.rule])}</p>` : ''}
-        ${ok ? '' : `<p class="tn-compare"><button type="button" class="btn quiet" id="tn-hear-it">▶ ${esc(said)}</button>
-          ${canCompare ? `<button type="button" class="btn quiet" id="tn-hear-you">▶ ${esc(picked)} (yours)</button>` : ''}</p>`}
+        ${ok ? '' : `<p class="tn-compare"><button type="button" class="btn quiet" id="tn-hear-it">${mi('play', 'at lead')}${esc(said)}</button>
+          ${canCompare ? `<button type="button" class="btn quiet" id="tn-hear-you">${mi('play', 'at lead')}${esc(picked)} (yours)</button>` : ''}</p>`}
         ${two ? '' : pracWhen('t:' + q.tones[0])}
         <p><button type="button" class="btn" id="gr-next">${at + 1 < round.length ? 'Next' : opts.last || 'Finish'}</button></p>`;
       const it = document.getElementById('tn-hear-it'), you = document.getElementById('tn-hear-you');
@@ -312,6 +312,15 @@ function tnEarCard() {
     ${ptTile('Rounds done', `<b class="pt-big">${runs}</b><span class="pt-note">in all</span>`)}</div>`;
 }
 
+/* what to practise next, and where it is (the Tones page, and the Practice page's card) */
+function tnNext() {
+  const d = Store.load().tones, tried = Object.keys(TN_KINDS).filter(k => d[k] && d[k].runs);
+  // where to start: one syllable, then two, then the changes; once all are tried, the one done least lately
+  const pick = !tried.includes('single') ? 'single' : !tried.includes('pairs') ? 'pairs' : !tried.includes('changes') ? 'changes'
+    : Object.keys(TN_KINDS).sort((a, b) => (d[a].last || 0) - (d[b].last || 0))[0];
+  return { pick, tried, href: pick === 'changes' && !tried.includes('changes') ? '/tones/changes' : `/tones/${pick}${pick === 'changes' ? '/go' : ''}` };
+}
+
 function tnHome() {
   const S = (HZ.sounds && HZ.sounds.tones) || {};
   const syl = { 1: 'mā', 2: 'má', 3: 'mǎ', 4: 'mà', 5: 'ma' };
@@ -320,23 +329,20 @@ function tnHome() {
     const r = Store.load().tones[k];
     return r && r.runs ? `Best ${r.best} of ${r.of}` : TN_KINDS[k].note;
   };
-  const d = Store.load().tones, tried = Object.keys(TN_KINDS).filter(k => d[k] && d[k].runs);
-  // where to start: one syllable, then two, then the changes; once all are tried, the one done least lately
-  const pick = !tried.includes('single') ? 'single' : !tried.includes('pairs') ? 'pairs' : !tried.includes('changes') ? 'changes'
-    : Object.keys(TN_KINDS).sort((a, b) => (d[a].last || 0) - (d[b].last || 0))[0];
+  const d = Store.load().tones, { pick, tried, href } = tnNext();
   const what = { single: ['Which tone is it?', `${TN_ROUND} syllables`], pairs: ['Which two tones?', `${TN_ROUND} words`],
     changes: ['What do you actually hear?', `${TN_ROUND} words that change`] }[pick];
   const shape = t => `<svg viewBox="0 0 40 28" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${TN_SHAPE[t]}</svg>`;
   app.innerHTML = `<h1 class="page-title">Tones</h1>
-    <p class="lede">Train your ear to tell the tones apart. It asks about sounds, not characters, so you can start any time. It never adds to your reviews.</p>
+    ${miNotes([['sound', `Sounds only, no characters needed`], ['lock', `Separate from your reviews`]])}
     ${heroCard({ kind: 'sound', eyebrow: `${tried.length ? 'Suggested' : 'Start here'} · ${TN_KINDS[pick].title}`, chips: [1, 2, 3, 4].map(shape),
       title: what[0], sub: `${what[1]} · about 2 minutes${d[pick] && d[pick].runs ? ` · best ${d[pick].best} of ${d[pick].of}` : ''}`,
-      go: 'Start', href: pick === 'changes' && !tried.includes('changes') ? '#/tones/changes' : `#/tones/${pick}${pick === 'changes' ? '/go' : ''}` })}
+      go: 'Start', href: '#' + href })}
     ${ptTile('Hear each tone', `<div class="tn-meet">${[1, 2, 3, 4, 5].map(t => `<button type="button" class="tn-tone" data-t="${t}" aria-label="Hear ${syl[t]}, ${t === 5 ? 'the neutral tone' : `tone ${t}`}">${tnShape(t)}<b>${syl[t]}</b>
         <small>${how[t]}</small>${S[t] ? `<small class="tn-place">${esc(S[t][0])}</small>` : ''}</button>`).join('')}</div>
-      ${S[1] ? '<span class="pt-note">Tap one to hear it. The tag is its room in your mnemonics.</span>' : '<span class="pt-note">Tap one to hear it.</span>'}`, 'tn-meet-tile')}
+      ${S[1] ? miNotes([['tap', 'Tap one to hear it'], ['door', 'Its room in your mnemonics']]) : miNotes([['tap', 'Tap one to hear it']])}`, 'tn-meet-tile')}
     <div class="pt-label"><h2>Ways to practise</h2></div>
-    <div class="pt-grid three">${Object.entries(TN_KINDS).map(([k, K]) => `<a class="pt-tile pt-item" href="#/tones/${k}"><span class="ico ${K.colour}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${K.glyph}</svg></span>
+    <div class="pt-grid three">${Object.entries(TN_KINDS).map(([k, K]) => `<a class="pt-tile pt-item" href="#/tones/${k}">${miPic(K.glyph, K.colour)}
       <span class="pt-text"><b>${K.title}</b><small>${esc(K.note)}</small><small class="pt-meta">${d[k] && d[k].runs ? `Best: <b>${d[k].best} of ${d[k].of}</b>` : k === 'changes' ? 'Starts with a short read' : 'Not tried yet'}</small></span></a>`).join('')}</div>
     ${tnEarCard()}`;
   tnWatch();
@@ -349,18 +355,18 @@ function tnHome() {
 
 /* the changes are explained first, each with a few to hear */
 function tnChanges() {
-  const heard = (w, written, said, files) => `<button type="button" class="btn quiet tn-eg" data-files="${esc(files || `w/${w}`)}"><span class="han">${zhOne(w)}</span> ▶ <s>${esc(written)}</s> <b>${esc(said)}</b></button>`;
+  const heard = (w, written, said, files) => `<button type="button" class="btn quiet tn-eg" data-files="${esc(files || `w/${w}`)}"><span class="han">${zhOne(w)}</span> ${mi('play', 'at')} <s>${esc(written)}</s> <b>${esc(said)}</b></button>`;
   app.innerHTML = `<p class="crumb"><a href="#/tones">Tones</a> / Tone changes</p>
     <section class="card tn-rules"><h1>Tone changes</h1>
-      <p class="muted">Some tones change when another comes after them, and pinyin usually keeps the original spelling. Three rules cover nearly all of it. Here you say what you actually hear.</p>
+      <p class="muted">Some tones change before another, but the pinyin stays the same. Answer with what you hear.</p>
       <h3>Third tone, then third tone</h3>
-      <p>The first one rises, as a second tone does. Two low dips in a row are hard to say.</p>
+      <p>The first one rises, like a second tone.</p>
       <p class="tn-egs">${heard('你好', 'nǐ hǎo', 'ní hǎo', 's/ni2 s/hao3')}${heard('可以', 'kě yǐ', 'ké yǐ')}${heard('水果', 'shuǐ guǒ', 'shuí guǒ')}</p>
       <h3>不, then fourth tone</h3>
-      <p>不 is fourth tone, but rises to second before another fourth tone.</p>
+      <p>不 rises to second tone.</p>
       <p class="tn-egs">${heard('不是', 'bù shì', 'bú shì')}${heard('不要', 'bù yào', 'bú yào')}</p>
       <h3>一, before anything</h3>
-      <p>Alone, or counting, 一 is first tone. Before a fourth tone it rises to second; before the others it falls to fourth.</p>
+      <p>一 rises to second before a fourth tone, and falls to fourth before the others. Alone or counting, it stays first.</p>
       <p class="tn-egs">${heard('一定', 'yī dìng', 'yí dìng')}${heard('一起', 'yī qǐ', 'yì qǐ')}</p>
       <p class="gr-actions"><a class="btn" href="#/tones/changes/go">Practise</a></p>
     </section>`;

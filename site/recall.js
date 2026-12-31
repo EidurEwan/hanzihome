@@ -128,7 +128,7 @@ function rcGo(first = []) {
   rcNext();
 }
 
-const RC_X = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+const RC_X = mi('close');
 /* the best run is kept however you leave */
 function rcBest(s) {
   const d = Store.load(), before = (d.prac._recall || {}).best || 0;
@@ -171,7 +171,7 @@ function rcNext() {
     <section class="rc" aria-label="Question ${s.res.length + 1}">
       ${deck(`<div class="lx-band ${kind(k)} rc-band"><h1 class="rc-en${senses[0].length > 22 ? ' long' : ''}">${esc(senses[0])}</h1>
           ${senses.length > 1 ? `<p class="rc-also">${esc(senses.slice(1).join(' · '))}</p>` : ''}<div id="rc-slots">${rcSlots(k, it.pin, '')}</div></div>`,
-        behind, '<span id="rc-foot">How do you say it in <b>Chinese</b>?</span>', `<span class="dk-stage">${n === 1 ? '1 character' : `${n} characters`}</span>`)}
+        behind, `<span id="rc-foot">${miAsk('words', 'Chinese')}</span>`, `<span class="dk-stage">${n === 1 ? '1 character' : `${n} characters`}</span>`)}
       <form class="rc-form" id="rc-form" autocomplete="off">
         <input id="rc-in" class="rv-input" type="text" lang="zh" enterkeyhint="go" spellcheck="false" autocorrect="off" autocapitalize="off" placeholder="Characters or pinyin" aria-label="Your answer, in characters or pinyin">
         <p class="rc-note" id="rc-note" aria-live="polite">${RC_TONES}</p><div id="rc-said" aria-live="polite"></div>
@@ -215,7 +215,7 @@ function rcNext() {
     paint(ok);
     note.textContent = ok ? '' : near ? 'Right sounds, wrong tones. It comes round again soon.' : v ? 'Not that one. It comes round again soon.' : 'It comes round again soon.';
     note.className = `rc-note${near ? ' near' : ''}`;
-    el('rc-acts').innerHTML = `<button type="button" class="btn quiet" id="rc-hear" aria-label="Hear it">▶ Hear it</button>
+    el('rc-acts').innerHTML = `<button type="button" class="btn quiet" id="rc-hear" aria-label="Hear it">${mi('play', 'at lead')}Hear it</button>
       ${!ok && v ? '<button type="button" class="btn quiet" id="rc-mine">Mine was right too</button>' : ''}<button type="submit" class="btn">Next</button>`;
     el('rc-hear').addEventListener('click', say);
     const mine = el('rc-mine');
@@ -286,7 +286,7 @@ function rcDone() {
   const last = k => s.log.filter(x => x.k === k).pop(), item = k => d.items[k] || {};
   const good = [...new Set(s.log.filter(x => x.ok).map(x => x.k))].filter(k => !s.missed.has(k));
   const fresh = s.log.filter(x => x.fresh && x.ok).length, record = s.best > before && s.best > 1;
-  const stat = (ico, colour, big, small) => `<div class="dp-tile dp-sum">${prIco(ico, colour)}<span><b>${big}</b><small>${small}</small></span></div>`;
+  const stat = (ico, colour, big, small) => `<div class="dp-tile dp-sum">${miPic(ico, colour)}<span><b>${big}</b><small>${small}</small></span></div>`;
   /* the one pressed: what it is, each try, and what you said instead */
   const detail = k => {
     const x = last(k), it = item(k), log = s.log.filter(y => y.k === k), e = d.prac['r:' + k];
@@ -295,7 +295,7 @@ function rcDone() {
       <div class="rc-d-text"><h3>${esc(x.senses[0])}</h3>${x.senses.length > 1 ? `<p>${esc(x.senses.slice(1).join('; '))}</p>` : ''}
         ${said.map(m => `<p class="rc-d-said">You said <span class="han">${m.none ? esc(m.k) : zhOne(m.k)}</span>${m.none ? '' : ` ${esc(m.pin)}, ${esc(m.mean)}`}</p>`).join('')}
         <p class="rc-d-tries">${log.map(y => `<i class="${y.ok ? 'ok' : 'bad'}">${y.ok ? 'Right' : 'Missed'}</i>`).join('')}${e ? `<span>Back ${Prac.when(e.due, Date.now())}</span>` : ''}</p></div>
-      <div class="rc-d-acts"><button type="button" class="btn quiet" data-rc="${esc(k)}">▶ Hear it</button><a class="btn quiet" href="${itemHref(k)}">Open its page</a></div></div>`;
+      <div class="rc-d-acts"><button type="button" class="btn quiet" data-rc="${esc(k)}">${mi('play', 'at lead')}Hear it</button><a class="btn quiet" href="${itemHref(k)}">Open its page</a></div></div>`;
   };
   const asked = [...new Set(s.log.map(x => x.k))].filter(k => d.items[k]), gone = missed.filter(k => d.items[k]);
   const since = gone.filter(k => last(k).ok), still = gone.filter(k => !last(k).ok), can = good.filter(k => d.items[k]);
@@ -331,7 +331,7 @@ function rcHome() {
   const due = asked.filter(k => prac['r:' + k].due <= Date.now()).length, stuck = asked.filter(k => prac['r:' + k].n > 0).length, best = (prac._recall || {}).best || 0;
   const chips = ['EN', '→', '<span class="han">中</span>'];
   app.innerHTML = `<h1 class="page-title">Recall</h1>
-    <p class="lede">Reviews the other way round: see the English, give the Chinese. It never changes your reviews.</p>
+    ${miNotes([['swap', `See the English, give the Chinese`], ['lock', `Separate from your reviews`]])}
     ${heroCard(rcReady(pool) ? { kind: 'word', eyebrow: 'English to Chinese', chips, title: 'How do you say it?', sub: 'It keeps going until you stop', go: 'Start', href: '#/recall/go' }
       : { kind: 'word', eyebrow: 'Opens soon', chips, title: 'Learn a few items first', sub: 'It asks for the characters and words you have learned.', go: 'Go to Today', href: '#/study' })}
     <div class="pt-grid three">

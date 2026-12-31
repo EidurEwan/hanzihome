@@ -8,7 +8,8 @@
  *   Use         sentences to write: with what you just learned, then with older points.
  * The questions are the exercises of each kind's own page, asked one at a time.
  *
- * The page has today's session at the top and every kind of practice under it, by skill.
+ * The page has today's session at the top and a card for every kind of practice under it
+ * (pictures: practiceart.js). A card opens to fill the screen (#/practice/recall), and starts from there.
  *
  * Today's session so far is Store.data.prac._day = {day, kind, b, u, keys, learned, part, miss,
  * secs, fin}: b and u are [right first time, asked] in Bring back and Use; kind is what was
@@ -211,7 +212,7 @@ function dpHead(stage) {
   if (s.again) return practiceHead('The ones you missed', s.at, s.of, s.res, '#/practice');
   const parts = [['Bring back', r.b[1], r.b[1] + s.back.length], ['Learn', stage > 1 ? 1 : 0, s.learn || r.learned.length ? 1 : 0], ['Use', r.u[1], r.u[1] + s.use.length]];
   const all = parts.reduce((n, p) => n + p[2], 0), at = parts.reduce((n, p) => n + p[1], 0);
-  return `<div class="dp-head"><a class="rv-icon" href="#/practice" aria-label="Leave. What you've done is kept" title="Leave. What you've done is kept"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></a>
+  return `<div class="dp-head"><a class="rv-icon" href="#/practice" aria-label="Leave. What you've done is kept" title="Leave. What you've done is kept">${mi('close')}</a>
     <div class="dp-parts" role="img" aria-label="${parts[stage][0]}. Step ${Math.min(all, at + 1)} of ${all}">${parts.map(([name, done, of], i) => !of ? '' : `<div class="dp-part${i === stage ? ' on' : ''}" style="--n:${of === 1 ? 1.8 : of}">
       <div>${Array.from({ length: of }, (_, k) => `<i class="${k < done ? 'done' : k === done && i === stage ? 'now' : ''}"></i>`).join('')}</div><span>${name}</span></div>`).join('')}</div></div>`;
 }
@@ -290,10 +291,7 @@ function dpLearn() {
       each: u => { const r = dpDay(); r.part = [...r.part, 'p:' + u.id]; dpSave(r); } });
   }
   app.innerHTML = `${head}
-    <div class="grl">${deck(`<div class="lx-band grammar">${grTitle(p)}<span class="lx-kind">Grammar</span></div>`, '',
-      `<span class="dp-foot">Point ${HZ.gpoints.indexOf(p) + 1} of ${HZ.gpoints.length}</span>`, '<span class="dk-stage">New today</span>')}</div>
-    <div class="lx-body"><div class="lx-main lt-tiles">${grTiles(p)}
-      <p class="gr-actions lt-after"><button type="button" class="btn" id="dp-use">${s.use.length ? 'Now use it' : 'Got it'} ›</button></p></div></div>`;
+    ${grExplain(p, { eyebrow: `New today · ${grPlace(p)}`, act: grGo(s.use.length ? 'Now use it' : 'Got it', { id: 'dp-use' }) })}`;
   grWireSay();
   const on = document.getElementById('dp-use');
   on.addEventListener('click', () => {
@@ -307,17 +305,6 @@ function dpLearn() {
 
 const dpMins = secs => { const n = Math.max(1, Math.round(secs / 60)); return `${n} minute${n > 1 ? 's' : ''}`; };
 const dpCount = n => ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'][n] || String(n);
-const PR_SVG = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
-const PR_ICO = {
-  back: '<path d="M4 12a8 8 0 1 0 2.5-5.8M4 4v4.500h4.500"/>', learn: '<path d="M12 5v14M5 12h14"/>', check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
-  write: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>', build: '<path d="M4 7h7v4H4zM13 7h7v4h-7zM8 15h8v4H8z"/>',
-  listen: '<path d="M4 14v-2a8 8 0 0 1 16 0v2M4 14h3v6H5.5A1.5 1.5 0 0 1 4 18.5zM20 14h-3v6h1.5a1.5 1.5 0 0 0 1.5-1.5z"/>',
-  apart: '<rect x="3.5" y="3.5" width="11" height="11" rx="2"/><path d="M9.5 18.5v.5a1.5 1.5 0 0 0 1.5 1.5h8a1.5 1.5 0 0 0 1.5-1.5v-8A1.5 1.5 0 0 0 19 9.500h-.5"/>',
-  sentence: '<path d="M4 6h16M8 12h12M12 18h8"/><path d="M4 6v6h4M8 12v6h4"/>',
-  recall: '<path d="M4 8h13l-3-3M20 16H7l3 3"/>',
-  go: '<path d="m9 5 7 7-7 7"/>',
-};
-const prIco = (name, colour) => `<span class="ico ${colour}">${PR_SVG(PR_ICO[name])}</span>`;
 
 /* what a key is, in a few characters, for a chip */
 function dpChip(key) {
@@ -333,7 +320,7 @@ function dpChip(key) {
   else if (key[0] === 't') body = tnShape(+id);
   else if (key[0] === 'r') { const m = primary(Store.load().items[id] || {}); body = esc(m.length > 16 ? m.slice(0, 15).trim() + '…' : m); }
   else if (key[0] === 'b' || key[0] === 'm') body = esc((stFrame(id) || {}).short || '');
-  else if (key[0] === 's') body = `${PR_SVG(PR_ICO.listen)}Listen`;       // (neither shows the Chinese: that would give it away)
+  else if (key[0] === 's') body = `${mi('listen')}Listen`;       // (neither shows the Chinese: that would give it away)
   else body = `<span class="han">${itemHtml(id)}</span>`;
   return `<span class="dp-chip k-${key[0]}">${body}</span>`;
 }
@@ -342,7 +329,7 @@ function dpChip(key) {
 function dpDone() {
   const r = dpDay(), now = Date.now(), right = r.b[0] + r.u[0], of = r.b[1] + r.u[1];
   const dues = [...new Set([...r.keys, ...r.learned])].map(pracGet).filter(Boolean).map(e => e.due), rows = Prac.spread(dues, now), top = Math.max(...rows.map(x => x[1]));
-  const part = (ico, colour, big, small) => `<div class="dp-tile dp-sum">${prIco(ico, colour)}<span><b>${big}</b><small>${small}</small></span></div>`;
+  const part = (ico, colour, big, small) => `<div class="dp-tile dp-sum">${miPic(ico, colour)}<span><b>${big}</b><small>${small}</small></span></div>`;
   const kind = r.learned[0] && r.learned[0][0], point = kind === 'g' && HZ.gpoints.find(p => p.id === r.learned[0].slice(2));
   app.innerHTML = `<div class="dp-wrap"><div class="dp-title"><h1>That's today's practice</h1>
       <p>${of ? `${right} of ${of} right first time, in ${dpMins(r.secs)}` : 'All done'}</p></div>
@@ -380,101 +367,104 @@ async function pageDaily() {
 
 /* ---- the page ---- */
 
-async function pagePractice() {
+/* the wall of cards, or one of them opened (#/practice/recall) */
+async function pagePractice(key) {
   const _live = stillHere();
   app.innerHTML = LOADING;
   await dpNeed();
-  if (_live()) drawPractice();
+  if (!_live()) return;
+  const cards = prCards(), at = cards.findIndex(c => c.key === key);
+  if (key && at < 0) {
+    app.innerHTML = `<div class="card"><h1>Not found</h1><p class="empty">No such practice.</p><p><a href="#/practice">All practice</a></p></div>`;
+    return;
+  }
+  if (key) drawPrCard(cards, at); else drawPractice(cards);
 }
 
-/* the days this week you practised anything: from when each thing was last asked, a point
-   read, a phrase learned, a sentence written */
-function practiceWeek() {
-  const d = Store.load(), now = new Date(), dow = (now.getDay() + 6) % 7, monday = Prac.inDays(+now, -dow), week = Array(7).fill(false);
-  const times = [...Object.entries(d.prac).filter(([k]) => k[0] !== '_').map(([, e]) => e.t),
-    ...Object.entries(d.grammar).filter(([k]) => k[0] !== '_').flatMap(([, v]) => [v.last, v.read]),
-    ...Object.values(d.phrases).flatMap(v => [v.last, v.learned]), ...Object.values(d.tones).map(v => v && v.last), ...Object.values(d.weak),
-    ...Object.values(laStats()).map(x => x[2]), ...Object.values(nsStats()).map(x => x[2]), ...wrLog().map(x => x.at)];
-  for (const t of times) { const i = t ? Prac.daysTo(t, monday) : -1; if (i >= 0 && i < 7) week[i] = true; }
-  return { week, dow, days: week.filter(Boolean).length };
-}
-
-/* today's session, at the top: how long, and what it has in it */
+/* today's session, at the top: how long it is, and the steps it goes up */
 function prToday() {
   const r = dpDay(), len = dpLen();
-  if (r.fin) return `<section class="dp-today" aria-labelledby="dp-h"><div class="dp-side"><div class="dp-main done">
-      <span class="dp-tick">${PR_SVG(PR_ICO.check)}</span><h2 id="dp-h">Done for today</h2><p>${r.b[0] + r.u[0]} of ${r.b[1] + r.u[1]} right first time</p></div>
-      <a class="dp-start" href="#/practice/today">See how it went</a></div>
-    <div class="dp-side dp-more"><h3>Fancy more?</h3><p class="muted">Pick a skill below, or do another round, with different things in it.</p>
-      <p><button type="button" class="btn quiet" id="dp-another">Another round</button></p></div></section>`;
-  const p = dpPlan(len), done = r.b[1] + r.u[1], left = p.back.length + p.use.length, now = Date.now();
-  // (shorter than chosen when there is too little yet to fill it)
-  const mins = Math.max(1, Math.round(len * Math.min(1, (left + (p.learn ? 2 : 0)) / (DP_SIZE[len][0] + DP_SIZE[len][1] + (p.learn ? 2 : 0)))));
-  const due = p.back.filter(k => { const e = pracGet(k); return k[0] === 'k' || (e && e.due <= now); }).length;
-  const step = (ico, colour, name, count, line, chips) => `<li>${prIco(ico, colour)}<div><b>${name}<span>${count}</span></b><p>${line}</p>${chips ? `<div class="dp-chips">${chips}</div>` : ''}</div></li>`;
-  const L = p.learn && p.learn.pattern ? { ...p.learn, units: [p.learn.pattern] } : p.learn, one = L && L.units && L.units.length === 1;
-  // (one of each kind, for the chips)
-  const kinds = p.back.filter((k, i) => p.back.findIndex(x => x[0] === k[0]) === i).slice(0, 5);
-  return `<section class="dp-today" aria-labelledby="dp-h"><div class="dp-side"><div class="dp-main">
+  const count = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
+  const step = (cls, ch, name, line, done) => `<li class="${cls}"><span class="dp-face han" aria-hidden="true">${done ? mi('tick') : zhOne(ch)}</span><b>${name}</b><span>${line}</span></li>`;
+  const back = (line, done) => step('back', '回', 'Bring back', line, done), learn = (line, done) => step('learn', '学', 'Learn', line, done), use = (line, done) => step('use', '用', 'Use', line, done);
+  const right = ([ok, of]) => `${ok} of ${of} right`;
+  if (r.fin) return `<section class="dp-today done" aria-labelledby="dp-h"><div class="dp-main">
+      <h2 id="dp-h">Done for today</h2><p>${r.b[0] + r.u[0]} of ${r.b[1] + r.u[1]} right first time</p>
+      <a class="dp-start" href="#/practice/today">See how it went</a>
+      <button type="button" class="dp-again" id="dp-another">Another round</button></div>
+    <ol class="dp-steps">${r.b[1] ? back(right(r.b), true) : ''}${r.learned.length ? learn(`${r.learned.length} new`, true) : ''}${r.u[1] ? use(right(r.u), true) : ''}</ol></section>`;
+  const p = dpPlan(len), begun = r.b[1] + r.u[1] || r.learned.length, left = p.back.length + p.use.length;
+  // (shorter than chosen when there is too little yet to fill it: then it says how long)
+  const size = DP_SIZE[len][0] + DP_SIZE[len][1] + (p.learn ? 2 : 0), mins = Math.max(1, Math.round(len * Math.min(1, (left + (p.learn ? 2 : 0)) / size)));
+  return `<section class="dp-today" aria-labelledby="dp-h"><div class="dp-main">
       <h2 id="dp-h">Today's practice</h2>
-      <p>${done || r.learned.length ? `${left} question${left === 1 ? '' : 's'} to go` : `${left} questions${L ? ' and something new' : ''}, about ${dpMins(mins * 60)}`}</p>
-      <div class="dp-len" role="group" aria-label="How long">${Object.keys(DP_SIZE).map(n => `<button type="button" data-len="${n}" aria-pressed="${+n === len}">${n} min</button>`).join('')}</div></div>
-      <a class="dp-start hero-go" href="#/practice/today">${done || r.learned.length ? 'Carry on' : 'Start'}</a></div>
-    <ol class="dp-side dp-steps">
-      ${p.back.length ? step('back', 'sky', 'Bring back', due === p.back.length ? `${due} due` : `${p.back.length} question${p.back.length > 1 ? 's' : ''}`,
-        due ? 'Things you practised before, mixed together' : 'A mix to start your practice off', kinds.map(dpChip).join(''))
-        : r.b[1] ? step('check', 'mint', 'Bring back', 'Done', `${r.b[0]} of ${r.b[1]} right`) : ''}
-      ${L ? step('learn', 'mint', 'Learn', L.point ? '1 new' : `${L.units.length} new`, L.point ? `<span class="han">${esc(L.point.title)}</span>` : L.pattern ? `Pattern: ${esc(L.pattern.name)}` : `Phrase${one ? '' : 's'}: ${esc(L.cat.title)}`,
-        L.point ? `<span class="dp-chip k-g"><span class="han">${zhOne(phZh(L.point.ex[0]))}</span></span>` : L.units.slice(0, 3).map(u => dpChip('p:' + u.id)).join(''))
-        : r.learned.length ? step('check', 'mint', 'Learn', 'Done', r.learned[0][0] === 'g' ? 'One grammar point' : `${r.learned.length} phrase${r.learned.length > 1 ? 's' : ''}`) : ''}
-      ${p.use.length ? step('write', 'pink', 'Use', `${p.use.length} sentence${p.use.length > 1 ? 's' : ''}`, 'Say it in Chinese, with what you know') : ''}
+      <p>${begun ? `${count(left, 'question')} to go` : `${count(left, 'question')}${p.learn ? ' and something new' : ''}${mins < len ? `, about ${dpMins(mins * 60)}` : ''}`}</p>
+      <div class="dp-len" role="group" aria-label="How long">${Object.keys(DP_SIZE).map(n => `<button type="button" data-len="${n}" aria-pressed="${+n === len}">${n} min</button>`).join('')}</div>
+      <a class="dp-start hero-go" href="#/practice/today">${begun ? 'Carry on' : 'Start'}</a></div>
+    <ol class="dp-steps">
+      ${p.back.length ? back(count(p.back.length, 'question')) : r.b[1] ? back(right(r.b), true) : ''}
+      ${p.learn ? learn(`${p.learn.units ? p.learn.units.length : 1} new`) : r.learned.length ? learn(`${r.learned.length} new`, true) : ''}
+      ${p.use.length ? use(count(p.use.length, 'sentence')) : r.u[1] ? use(right(r.u), true) : ''}
     </ol></section>`;
 }
 
-/* every kind of practice, by skill, with how many are due and where you are in it */
-function prSkills() {
+/* every kind of practice, a card each, small to large: remember and hear; words and patterns;
+   whole sentences (on a phone each row is a pair).
+     line   under its name on the wall         about, fact   on the opened card
+     due    how many are due                   go            [where Start leads, what it says]
+     more   [where, what]: everything of its kind, from the opened card
+   One that can't be practised yet says what opens it, and its button leads there. */
+function prCards() {
   const d = Store.load(), now = Date.now(), kinds = dpKinds(), known = laKnown(), la = laStats();
-  const due = k => { const n = kinds[k].filter(x => x.e && x.e.due <= now).length; return n ? `<span class="pr-due">${n > 9 ? '9+' : n} due</span>` : ''; };
-  const row = (href, name, line, pill = '') => `<a class="pr-row" href="${href}"><span><b>${name}</b><small>${line}</small></span>${pill}${PR_SVG(PR_ICO.go)}</a>`;
-  const skill = (ico, colour, name, what, rows, cls = '') => `<section class="dp-tile pr-skill${cls}" aria-label="${name}"><div class="pr-skill-top">${prIco(ico, colour)}<div><h3>${name}</h3><p>${what}</p></div></div>${rows}</section>`;
-  const han = t => `<span class="han">${zhOne(t)}</span>`;
+  const due = k => kinds[k].filter(x => x.e && x.e.due <= now).length;
+  const han = t => `<span class="han">${zhOne(t)}</span>`, TODAY = ['/study', 'Go to Today'];
   let right = 0, heard = 0;
   for (const t of [1, 2, 3, 4]) { const e = d.tones['ear:' + t]; if (e) { right += e[0]; heard += e[1]; } }
   const heard1 = kinds.s.filter(x => x.e).length, said = kinds.r.filter(x => x.e && x.e.n > 0).length;
-  const mixed = kinds.l.map(x => x.key.slice(2)).sort((a, b) => ((la[b] || [])[1] || 0) - ((la[a] || [])[1] || 0))[0];
+  const mixed = kinds.l.map(x => x.key.slice(2)).sort((a, b) => ((la[b] || [])[1] || 0) - ((la[a] || [])[1] || 0))[0], other = mixed && laKnownLike(mixed, known)[0];
   const pts = HZ.gpoints || [], seen = pts.filter(p => dpSeen(p) || (d.grammar[p.id] && d.grammar[p.id].read)).length;
-  const units = HZ.phrases ? phUnits() : [], words = kinds.w.length ? nsSet(kinds.w[0].key.slice(2)) : (HZ.nearsyn || [])[0];
-  return `<h2 class="pr-h">Pick a skill</h2><p class="muted pr-sub">Whatever you do here counts, so it won't come up again too soon.</p>
-    <div class="pr-skills">
-    ${skill('recall', 'yellow', 'Recall', 'Reviews the other way round', row('#/recall', 'English to Chinese',
-      !kinds.r.length ? 'Opens once you have learned a few items' : said ? `You can say ${said} of ${kinds.r.length}` : 'See the English, give the Chinese', due('r')), ' wide')}
-    ${skill('listen', 'sky', 'Listen', 'Catch it by ear', row('#/tones', 'Tones', heard >= 6 ? `You hear ${Math.round(100 * right / heard)}% right` : 'Hear the four tones apart', due('t'))
-      + row('#/listen', 'Sentences', kinds.s.length ? (heard1 ? `${heard1} heard so far` : 'Hear one, say what it means') : 'Opens once you know a few phrases', due('s')))}
-    ${skill('apart', 'purple', 'Tell apart', 'Things that are easy to mix up',
-      row('#/lookalikes', 'Look-alikes', mixed ? `${la[mixed] && la[mixed][1] ? 'You mix up' : 'Tell apart'} ${han(mixed)} and ${han(laKnownLike(mixed, known)[0])}` : 'Opens once you know two that look alike', due('l'))
-      + row('#/writing/choose', 'Choose the word', words ? `${words.w.slice(0, 2).map(x => han(x[0])).join(' or ')}?` : 'Words that mean nearly the same', due('w')))}
-    ${skill('sentence', 'yellow', 'Sentences', 'How long ones fit together',
-      row('#/sentences/read', 'Read long sentences', kinds.b.length ? 'Take one apart to see how it works' : 'Opens once you know more characters', due('b'))
-      + row('#/sentences/make', 'Make long sentences', kinds.b.length ? 'From the English, as hard as you like' : 'Opens once you know more characters', due('m')))}
-    ${skill('build', 'mint', 'Build', 'Patterns and phrases to use',
-      row('#/grammar', 'Grammar', `${seen} of ${pts.length} points seen`, due('g')) + row('#/phrases', 'Phrases', `${units.filter(phLearned).length} of ${units.length} learned`, due('p')))}
-    ${skill('write', 'pink', 'Read and write', 'Use it for something real',
-      row('#/writing/write', 'Write a sentence', 'Your own, with a word you know') + row('#/writing/talk', 'Talk about a topic', 'Write or speak, as much as you can'), ' wide three')}
-    </div>`;
+  const units = HZ.phrases ? phUnits() : [], got = units.filter(phLearned).length, next = (HZ.phrases || []).find(c => c.units.some(u => !phLearned(u)));
+  const words = kinds.w.length ? nsSet(kinds.w[0].key.slice(2)) : (HZ.nearsyn || [])[0], pair = words && words.w.slice(0, 2).map(x => han(x[0])).join(' or ') + '?';
+  const soon = (about, go = TODAY) => ({ line: 'Opens soon', about, fact: '', go });
+  const list = [
+    { key: 'recall', name: 'Recall', kind: 'English to Chinese', wide: true, due: due('r'), about: 'See the English, give the Chinese', more: ['/recall', 'How you are doing'],
+      ...(kinds.r.length ? { line: said ? `You can say ${num(said)} of ${num(kinds.r.length)}` : 'See the English, say the Chinese', fact: said ? `${num(said)} of ${num(kinds.r.length)} so far` : '', go: ['/recall/go'] }
+        : soon('Opens once you have learned a few items')) },
+    { key: 'tones', name: 'Tones', kind: 'Listen', due: due('t'), line: heard >= 6 ? `You hear ${Math.round(100 * right / heard)}% right` : 'All four, by ear',
+      about: 'Hear the four tones apart', fact: `${TN_ROUND} to hear, about 2 minutes`, go: [tnNext().href], more: ['/tones', 'All tone practice'] },
+    { key: 'listen', name: 'Listening', kind: 'Listen', due: due('s'), about: 'Hear a sentence, say what it means', more: ['/listen', 'Speed and progress'],
+      ...(!Sound.canSay() ? soon('This device has no Chinese voice. Choose recordings in Settings instead', ['/settings', 'Open Settings'])
+        : kinds.s.length ? { line: heard1 ? `${num(heard1)} heard so far` : 'Whole sentences', fact: heard1 ? `${num(heard1)} heard so far` : '', go: ['/listen/go'] }
+          : soon('Opens once you know a few phrases', ['/phrases', 'Learn phrases'])) },
+    { key: 'look', name: 'Look-alikes', kind: 'Tell apart', due: due('l'), ...(other ? { line: `${han(mixed)} or ${han(other)}?`,
+      about: `${la[mixed] && la[mixed][1] ? 'You mix up' : 'Tell apart'} ${han(mixed)} and ${han(other)}`, fact: '', go: ['/lookalikes'] } : soon('Opens once you know two that look alike')) },
+    { key: 'choose', name: 'Choose the word', kind: 'Tell apart', due: due('w'), line: pair || 'Close in meaning', about: 'Only one word fits the gap', fact: `${NS_ROUND} questions, about 3 minutes`,
+      go: ['/writing/choose'], more: ['/writing', 'All word sets'] },
+    { key: 'grammar', name: 'Grammar', kind: 'Build', due: due('g'), line: `${seen} of ${pts.length} points seen`, about: 'Patterns to build with', fact: `${seen} of ${pts.length} points seen`,
+      go: ['/grammar/daily'], more: ['/grammar', 'All grammar'] },
+    // (what is due, or else the next few to learn)
+    { key: 'phrases', name: 'Phrases', kind: 'Build', due: due('p'), line: `${got} of ${units.length} learned`, about: 'Ready-made things to say', fact: `${got} of ${units.length} learned`,
+      go: got >= 3 && (due('p') || !next) ? ['/phrases/all'] : next ? [`/phrases/${next.id}/learn`, 'Learn some'] : ['/phrases'], more: ['/phrases', 'All phrases'] },
+    { key: 'read', name: 'Read long sentences', kind: 'Sentences', due: due('b'), more: ['/sentences', 'All the structures'],
+      ...(kinds.b.length ? { line: 'Take one apart', about: 'Take one apart to see how it works', fact: '', go: ['/sentences/read'] } : soon('Opens once you know more characters')) },
+    { key: 'make', name: 'Make long sentences', kind: 'Sentences', due: due('m'), more: ['/sentences', 'All the structures'],
+      ...(kinds.b.length ? { line: 'From the English', about: 'From the English, as hard as you like', fact: '', go: ['/sentences/make'] } : soon('Opens once you know more characters')) },
+    { key: 'write', name: 'Write a sentence', kind: 'Read and write', due: 0, line: 'Your own words', about: 'Your own, with a word you know', fact: '', go: ['/writing/write'], more: ['/writing', 'All writing'] },
+    { key: 'talk', name: 'Talk about a topic', kind: 'Read and write', due: 0, line: 'Write or speak', about: 'Write or speak, as much as you can', fact: '', go: ['/writing/talk', 'Pick a topic'], more: ['/writing', 'All writing'] },
+  ];
+  return list;
 }
+const prDue = n => n ? `<span class="pr-due">${n > 9 ? '9+' : n} due</span>` : '';
 
-function prWeek() {
-  const w = practiceWeek(), now = Date.now(), names = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
-  const next = Object.entries(Store.load().prac).filter(([k, e]) => k[0] !== '_' && Prac.daysTo(e.due, now) === 1).length;
-  return `<section class="dp-tile pr-week" aria-labelledby="pr-week-h"><div><h2 id="pr-week-h">This week</h2>
-      <p class="muted">${w.days ? `${w.days} day${w.days > 1 ? 's' : ''} so far.` : 'Nothing yet this week.'}${next ? ` ${next} thing${next > 1 ? 's come' : ' comes'} back tomorrow.` : ''}</p></div>
-    <ol class="pr-days">${w.week.map((on, i) => `<li class="${on ? 'on' : ''}${i === w.dow ? ' today' : ''}" aria-label="${names[i]}${i === w.dow ? ', today' : ''}: ${on ? 'practised' : i > w.dow ? 'to come' : 'no practice'}">
-      <span aria-hidden="true">${on ? PR_SVG(PR_ICO.check) : ''}</span><b aria-hidden="true">${'MTWTFSS'[i]}</b></li>`).join('')}</ol></section>`;
-}
+/* the opened card you came back from: the wall shows it again, not the top of the page */
+let prFrom = null;   // {key, gen}: gen is app.js's _renderGen when it was drawn
 
-function drawPractice() {
-  app.innerHTML = `<div class="dp-wrap"><h1 class="page-title">Practice</h1><p class="lede">A few minutes a day on what your reviews don't cover.</p>
-    ${prToday()}${prSkills()}${prWeek()}</div>`;
+function drawPractice(cards) {
+  app.innerHTML = `<div class="pr-wrap"><h1 class="page-title">Practice</h1>
+    ${prToday()}
+    <h2 class="pr-h">Pick a skill</h2>
+    <div class="pr-wall">${cards.map(c => `<a class="pr-card k-${c.key}${c.wide ? ' wide' : ''}" href="#/practice/${c.key}" data-key="${c.key}">
+      <span class="pr-in"><span class="pr-pic">${prArt(c.key)}</span><b>${c.name}</b><small>${c.line}</small>${prDue(c.due)}</span></a>`).join('')}</div></div>`;
   const lengths = () => app.querySelectorAll('[data-len]').forEach(b => b.addEventListener('click', () => {
     ls.set(DP_LEN, +b.dataset.len);
     app.querySelector('.dp-today').outerHTML = prToday();
@@ -489,14 +479,58 @@ function drawPractice() {
     dpSave({ day: r.day, kind: r.kind, b: [0, 0], u: [0, 0], keys: [...r.keys, ...r.learned], learned: [], part: [], miss: [], secs: 0 });
     go('/practice/today');
   });
+  const was = prFrom && prFrom.gen === _renderGen - 1 && app.querySelector(`[data-key="${prFrom.key}"]`);
+  prFrom = null;
+  if (was) { was.scrollIntoView({ block: 'center' }); was.focus({ preventScroll: true }); }
 }
 
-/* the daily practice on Today: one tile, quiet while lessons or reviews wait */
-function practiceTile(quiet) {
+/* one card opened: it fills the screen (body.pr-open), with a button to start and
+   the cards either side of it. Those take its place in the history, so Back is always the wall. */
+function drawPrCard(cards, at) {
+  const c = cards[at], side = (step, icon, says) => {
+    const o = cards[(at + step + cards.length) % cards.length];
+    return `<a class="pr-side" href="#/practice/${o.key}" data-side="${step}" aria-label="${says}: ${o.name}" title="${o.name}">${mi(icon)}</a>`;
+  };
+  // (from the card beside it: the same place on the page, and the same arrow for the keyboard)
+  const step = prFrom && prFrom.gen === _renderGen - 1 ? prFrom : null;
+  prFrom = { key: c.key, gen: _renderGen };
+  document.body.classList.add('pr-open');   // (no top bar and no menu; app.js render takes it off again)
+  app.innerHTML = `<section class="pr-full k-${c.key}${step ? ' step' : ''}" aria-labelledby="pr-name">
+    <div class="pr-top"><a class="pr-back" href="#/practice">${mi('prev')}All practice</a>${prDue(c.due)}</div>
+    <div class="pr-pic">${prArt(c.key)}</div>
+    <p class="pr-kind">${c.kind}</p>
+    <h1 id="pr-name">${c.name}</h1>
+    <p class="pr-about">${c.about}${c.fact ? `<br>${c.fact}` : ''}</p>
+    <div class="pr-go">${side(-1, 'prev', 'Back to')}<a class="pr-start hero-go" href="#${c.go[0]}">${c.go[1] || 'Start'}</a>${side(1, 'next', 'On to')}</div>
+    ${c.more ? `<a class="pr-more" href="#${c.more[0]}">${c.more[1]}</a>` : '<span class="pr-more"></span>'}</section>`;
+  if (step) {
+    app.classList.remove('rising');
+    window.scrollTo(0, step.y || 0);
+    if (step.side) app.querySelector(`[data-side="${step.side}"]`).focus({ preventScroll: true });
+  }
+  app.querySelectorAll('.pr-side').forEach(a => a.addEventListener('click', e => {
+    if (e.ctrlKey || e.metaKey || e.shiftKey) return;
+    e.preventDefault();
+    prFrom.y = window.scrollY;
+    prFrom.side = !e.detail && document.activeElement === a ? a.dataset.side : '';
+    location.replace(a.getAttribute('href'));
+  }));
+}
+/* the opened card from the keyboard: the arrows go to the cards either side, Escape back to the wall
+   (Enter starts it, as every .hero-go) */
+document.addEventListener('keydown', e => {
+  const card = document.querySelector('#app > .pr-full');
+  if (!card || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.repeat || document.querySelector('dialog[open]')) return;
+  const to = { ArrowLeft: '[data-side="-1"]', ArrowRight: '[data-side="1"]', Escape: '.pr-back' }[e.key];
+  if (to) { e.preventDefault(); card.querySelector(to).click(); }
+});
+
+/* a small tile on Today: a picture, a name and a line under it */
+const smallTile = (href, art, name, line, title = '') => `<a class="card tb-small" href="${href}"${title ? ` title="${title}"` : ''}>${tdArt(art)}${mi('next')}
+  <span><b>${name}</b><small>${line}</small></span></a>`;
+/* the daily practice, on Today */
+function practiceTile() {
   const r = Store.load().prac._day || {}, on = r.day === today(), done = on && r.fin;
-  const line = done ? 'Done for today' : on && (r.keys.length || r.learned.length) ? 'Carry on where you left off' : `About ${dpLen()} minutes: grammar, phrases, listening and recall`;
-  return `<section class="xs${quiet ? ' quiet' : ''}" aria-labelledby="xs-h">
-    <h2 class="sec-h xs-head" id="xs-h">Practice <a class="small" href="#/practice">All practice →</a></h2>
-    <div class="xs-grid"><a class="xs-tile daily${done ? ' done' : ''}" href="#/practice/today"><span class="ico white">${PR_SVG(PR_ICO[done ? 'check' : 'build'])}</span>
-      <span class="xs-text"><b>Today's practice</b><small>${line}</small></span></a></div></section>`;
+  return smallTile('#/practice/today', 'blocks', 'Practice', done ? `<span class="tb-ok">${mi('tick')}Done</span>`
+    : on && (r.keys.length || r.learned.length) ? 'Carry on' : `${dpLen()} min`, 'Grammar, phrases, listening and recall');
 }

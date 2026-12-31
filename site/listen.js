@@ -83,7 +83,7 @@ function lsRound(pool) {
 function lsGo() {
   const pool = lsPool(), round = lsReady(pool) ? lsRound(pool) : [];
   if (!round.length) return lsHome();
-  const crumb = '<a href="#/listen">Listening</a> / Sentences';
+  const crumb = '<a href="#/listen">Listening</a> / What did you hear?';
   grRun(round, crumb, (right, missed) => {
     app.innerHTML = `<p class="crumb">${crumb}</p>
       <section class="card gr-done"><h1>${right} of ${round.length}</h1>
@@ -102,16 +102,16 @@ function lsGo() {
 
 function lsHome() {
   const pool = lsPool(), prac = Store.load().prac, heard = pool.filter(s => prac['s:' + s.id]).length, can = Sound.canSay(), ready = lsReady(pool);
-  const wave = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4"/></svg>`;
+  const wave = mi('wave');
   app.innerHTML = `<h1 class="page-title">Listening</h1>
-    <p class="lede">Whole sentences, by ear. It only uses words you know, and it never adds to your reviews.</p>
+    ${miNotes([['wave', `Whole sentences, by ear`], ['tick', `Only words you know`], ['lock', `Separate from your reviews`]])}
     ${heroCard(!can ? { kind: 'sound', chips: [wave], title: 'No Chinese voice here', sub: 'This device has none. Choose recordings in Settings instead.', go: 'Open Settings', href: '#/settings' }
-      : ready ? { kind: 'sound', eyebrow: 'Sentences', chips: [wave], title: 'What did you hear?', sub: `${Math.min(LS_ROUND, pool.length)} sentences · about 3 minutes`, go: 'Start', href: '#/listen/go' }
+      : ready ? { kind: 'sound', eyebrow: 'By ear', chips: [wave], title: 'What did you hear?', sub: `${Math.min(LS_ROUND, pool.length)} sentences · about 3 minutes`, go: 'Start', href: '#/listen/go' }
         : { kind: 'sound', eyebrow: 'Opens soon', chips: [wave], title: 'Learn a few phrases first', sub: 'Then you can practise catching them by ear.', go: 'Learn phrases', href: '#/phrases' })}
     <div class="pt-grid three">
       ${ptTile('Heard so far', `<b class="pt-big">${heard} <small>of ${pool.length}</small></b>${ptBar(pool.length ? heard / pool.length : 0, 'sound')}`)}
-      ${ptTile('Speed', `<div>${phSpeedHtml()}</div><span class="pt-note">You can hear any sentence slowly as you go, too.</span>`)}
-      ${ptTile('How it works', '<span class="pt-note">First say what it means. Next time, put it together from its words.</span>')}
+      ${ptTile('Speed', `<div>${phSpeedHtml()}</div><span class="pt-note">You can slow any sentence down.</span>`)}
+      ${ptTile('How it works', miNotes([['words', 'First, say what it means'], ['build', 'Next time, build it']], 'list'))}
     </div>`;
   phWirePlay();
 }

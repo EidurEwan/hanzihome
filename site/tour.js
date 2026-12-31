@@ -24,38 +24,30 @@ const TOUR_INTRO = [
   {
     art: '<div class="tu-tiles"><b>汉</b><b>字</b></div>',
     title: 'Welcome to HanziHome',
-    body: `<p>Learn to read Chinese characters, a few a day, with lessons, reviews, a reader and a translator, all in
-      your browser.</p>
-      <p>Three slides on how learning works here, then a quick look around the app.</p>`,
+    body: `<p>Learn to read Chinese, a few characters a day.</p>
+      <p>Three slides on how it works, then a quick look around.</p>`,
   },
   {
     art: `<div class="tu-tiles"><b>好</b><em>=</em><b class="comp">女</b><em>+</em><b class="comp">子</b></div>
       <div class="tu-tiles tu-tones"><b class="sound"><span>妈</span>mā</b><b class="sound"><span>麻</span>má</b>
       <b class="sound"><span>马</span>mǎ</b><b class="sound"><span>骂</span>mà</b></div>`,
     title: 'Parts and tones',
-    body: `<p>Most characters are a few <b>components</b> put together: 好 <i>good</i> is 女 <i>woman</i> + 子
-      <i>child</i>. Learn the parts first, and new characters stop being random strokes.</p>
-      <p>Every syllable has a <b>tone</b>, and the tone changes the word: mā is <i>mother</i>, mǎ is <i>horse</i>. You
-      type pinyin with tone numbers: ma3.</p>`,
+    body: `${miNotes([['piece', `Characters are made of <b>parts</b>: 好 <i>good</i> is 女 <i>woman</i> + 子 <i>child</i>`], ['sound', `The <b>tone</b> changes the word: mā <i>mother</i>, mǎ <i>horse</i>`], ['pencil', `You type tones as numbers: ma3`]], 'list')}`,
   },
   {
     art: `<div class="tu-bars">${[[1, 'Today'], [0.55, 'Tomorrow'], [0.3, 'In 3 days'], [0.15, 'In a week'], [0.07, 'In a month']]
       .map(([w, d]) => `<div><span>${d}</span><i style="width:${w * 100}%"></i></div>`).join('')}</div>`,
     title: 'Lessons, then reviews',
-    body: `<p><b>Lessons</b> teach a few new items at a time. Each one then comes back in <b>reviews</b>, just before
-      you would forget it: soon at first, then weeks apart as you remember.</p>
-      <p><b>20–30 minutes every day</b> beats hours at the weekend. Do your reviews first, then lessons.</p>`,
+    body: `${miNotes([['plus', `<b>Lessons</b> teach a few new items`], ['cards', `<b>Reviews</b> bring each back just before you would forget it`], ['clock', `<b>20–30 minutes a day</b> beats hours at the weekend`]], 'list')}`,
   },
   {
     art: '<div class="tu-tiles"><b class="word">加油</b></div>',
     title: 'Ready?',
-    body: `<p>Your first lessons are waiting: a handful of sounds, components and characters. First, a quick look at
-      where everything is. 加油 <i>jiāyóu</i>: you can do it!</p>`,
+    body: `<p>Your first lessons are waiting. First, a quick look at where everything is. 加油 <i>jiāyóu</i>: you can do it.</p>`,
     // (for someone with no learning path and nothing queued: the slide below, in its place)
     choose: {
       title: 'Choose your path',
-      body: `<p>Each day HanziHome fills your lessons with the next characters to learn, their components and sounds
-        first. Which order would you like? You can change it at any time in Settings.</p>`,
+      body: `<p>Which characters first? You can change it in Settings.</p>`,
     },
     last: true,
   },
@@ -66,26 +58,19 @@ const TOUR_PICTURES = [
   {
     art: '<div class="tu-tiles"><b class="comp">一</b><em>=</em><b class="word">plank</b></div>',
     title: 'Every part has a picture',
-    body: `<p>You remember a character through a little story about its parts. So each <b>component</b> gets a
-      picture name: 一 is a <i>plank</i>, 氵 is <i>water drops</i>, 女 is a <i>woman</i>.</p>
-      <p>Your first lessons teach these names, a few at a time, before the characters that use them.</p>`,
+    body: `<p>A little story about its parts makes a character stick. So each part has a picture name: 一 is a <i>plank</i>, 氵 is <i>water drops</i>.</p>
+      <p>Your first lessons teach these names.</p>`,
   },
   {
     art: `<div class="tu-tiles tu-path"><b class="sound">b-</b><em>+</em><b class="sound">-an</b><em>+</em><b class="sound">4</b></div>`,
     title: 'Sounds have pictures too',
-    body: `<p>A syllable has a beginning, an ending and a tone, and each is a picture:</p>
-      <ul class="tu-list"><li>the beginning is a <b>figure</b>: b- is Batman, y- is Yoshi</li>
-        <li>the ending is a <b>place</b>: -an is the Mansion, -i is the Beach</li>
-        <li>the tone is <b>where at that place</b>: 1 in Front, 2 Inside, 3 the Basement, 4 the Bathroom, and the
-          neutral tone on the Roof</li></ul>`,
+    body: `${miNotes([['person', `The beginning is a <b>person</b>: b- is Batman`], ['house', `The ending is a <b>place</b>: -an is the Mansion`], ['door', `The tone is a <b>room</b>: 1 Front, 2 Inside, 3 Basement, 4 Bathroom, neutral Roof`]], 'list')}`,
   },
   {
     art: '<div class="tu-tiles"><b>半</b><em>=</em><b class="sound">bàn</b></div>',
     title: 'One scene holds it all',
-    body: `<p>半 <i>bàn</i>, half: <b>Batman</b> (b-) is in the <b>Bathroom</b> (tone 4) of the <b>Mansion</b> (-an), doing
-      something with the character's parts. Picture the scene and the meaning, the sound and the tone come back together.</p>
-      <p>There are only a few dozen sounds, and each is learned once. They are quick, and don't count towards your
-      daily lesson limit, which is why your first days have more lessons than later ones.</p>`,
+    body: `<p>半 <i>bàn</i>, half: <b>Batman</b> (b-) is in the <b>Bathroom</b> (tone 4) of the <b>Mansion</b> (-an), doing something with the character's parts.</p>
+      <p>Sounds are quick and don't count towards your daily lessons, so your first days have a few more.</p>`,
     last: true,
   },
 ];
@@ -102,10 +87,7 @@ const TOUR_SYNC = [
       <span class="tu-dev sheet"><i></i><i></i><i></i><i></i><i></i><i></i></span><span class="tu-link"></span>
       <span class="tu-dev laptop">字</span></div>`,
     title: 'Sync your progress',
-    body: `<p>Sync keeps your lessons, reviews, marked characters, lists and notes the same on every device: your phone,
-      laptop and the desktop app.</p>
-      <p>It is free and private: your progress is saved in a <b>Google Sheet you own</b>, through a small script in your
-      own Google account. Setting it up takes about 5 minutes, once. After that each device only needs a link.</p>`,
+    body: `${miNotes([['device', `The same progress on your phone, laptop and the desktop app`], ['lock', `Free and private: saved in a <b>Google Sheet you own</b>`], ['clock', `About 5 minutes, once. Then each device only needs a link`]], 'list')}`,
   },
   {
     art: mock('sheets.new', `<div class="tu-menu"><b>Extensions</b><span class="on">Apps Script</span><span>Add-ons</span></div>
@@ -161,10 +143,7 @@ const TOUR_API = [
   {
     art: `<div class="tu-tiles"><b class="word">你好</b><em>→</em><b class="sound tu-en">Hello</b></div>`,
     title: 'Translate with Gemini',
-    body: `<p>With a free key from <b>Google AI Studio</b>, the translator uses Google's Gemini: it translates whole
-      sentences either way, turns pinyin into characters and explains the grammar.</p>
-      <p>Without one it still works offline, word by word. Getting a key takes about 2 minutes and needs a Google
-      account.</p>`,
+    body: `${miNotes([['talk', `With a free <b>Google AI Studio</b> key: whole sentences, both ways, and the grammar`], ['book', `Without one: word by word, offline`], ['clock', `About 2 minutes, with a Google account`]], 'list')}`,
   },
   {
     art: mock('aistudio.google.com', `<div class="tu-form"><span>Sign in with Google</span>
@@ -300,7 +279,7 @@ function showTour(at = 0, name = 'intro') {
     const s = choosing ? { ...TOUR[i], ...TOUR[i].choose } : TOUR[i];
     dlg._at = i;
     dlg.innerHTML = `<div class="tour-card">
-      <button class="tour-x" data-tour="skip" aria-label="Close the guide">×</button>
+      <button class="tour-x" data-tour="skip" aria-label="Close the guide">${mi('close', 'at')}</button>
       <div class="tour-art" aria-hidden="true">${s.art}</div>
       <div class="tour-body">
         <p class="tour-n">${i + 1} of ${TOUR.length}</p>
@@ -370,7 +349,7 @@ function picturesSeen() {
    is left out. Esc, Skip or the last step's Done ends it. */
 const SPOT_WIDE = '(min-width: 901px)';
 const SPOT_STEPS = [
-  { at: ['#app .lx-hub'], title: 'Start here, every day',
+  { at: ['#app .tb-hub'], title: 'Start here, every day',
     text: 'Today has your lessons and your reviews. Reviews first, then lessons if you have time.' },
   { at: ['#sidebar nav a[data-nav="/practice"]'], wide: true, title: 'Practice',
     text: 'A few minutes a day on what your reviews don’t cover: grammar, phrases, listening, look-alikes, and saying it from the English. It never adds to your reviews.' },
@@ -384,7 +363,7 @@ const SPOT_STEPS = [
   { at: ['#search-form'], title: 'Search',
     text: 'Look up any character or word: type it, its pinyin (with tones or without) or its English.' },
   { at: ['.topbar .player'], wide: true, title: 'Your progress',
-    text: 'Your week streak, the characters and words you know, and how far through your HSK level you are.' },
+    text: 'Your day streak, the characters and words you know, and how far through your HSK level you are.' },
   { at: ['#sidebar nav a[data-nav="/settings"]'], wide: true, title: 'Settings',
     text: 'Your learning path and daily limits, the voice, colours, sync between devices and the translator key. You can take this tour again from there.' },
 ];
@@ -397,7 +376,7 @@ async function spotlight() {
   const moved = currentPath() !== '/study';
   if (moved) location.hash = '#/study';
   const ready = () => currentPath() === '/study' && (!moved || !was || !was.isConnected)
-    && document.querySelector('#app .lx-hub, #app h1');
+    && document.querySelector('#app .tb-hub, #app h1');
   for (let i = 0; i < 40 && !ready(); i++) {
     await new Promise(r => setTimeout(r, 75));
   }
