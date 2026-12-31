@@ -280,10 +280,9 @@ function phLearn(c, opts = {}) {
     app.innerHTML = `${opts.head || practiceHead(`Phrases · ${esc(c.title)}`, at, batch.length, [], `#/phrases/${c.id}`)}
       <section class="ph-learn hide-en${u.answers ? ' ph-learn-qa' : ''}" id="ph-card">
         <p class="ph-recall small muted" id="ph-recall" hidden></p>
-        ${u.answers ? `<p class="la-band ph-band">${ask}</p><div class="pt-tile">${phChatHtml(u, true)}</div>`
-          : `<div class="dk ph-dk"><div class="dk-card"><div class="ph-band-card"><span class="dk-stage">New phrase</span>
-            <div class="ph-answer"><div class="example ph-big">${exampleHtml(u.ex, '')}</div>${phSayBtn(phZh(u.ex))}</div></div></div>
-            <div class="dk-foot">${ask}</div></div>
+        ${u.answers ? deck(`<div class="lx-band phrase ph-band-card ph-band-chat">${phChatHtml(u, true)}<span class="lx-kind">New phrase</span></div>`, '', ask, '', 'rk')
+          : `${deck(`<div class="lx-band phrase ph-band-card">
+            <div class="ph-answer"><div class="example ph-big">${exampleHtml(u.ex, '')}</div>${phSayBtn(phZh(u.ex))}</div><span class="lx-kind">New phrase</span></div>`, '', ask, '', 'rk')}
             ${u.note ? `<p class="muted ph-note">${esc(u.note)}</p>` : ''}`}
         <p class="gr-actions"><button type="button" class="btn" id="ph-next">Show the meaning <kbd class="gr-key in-btn" aria-hidden="true">Enter</kbd></button>
           ${Sound.canSay() ? '<span class="ph-keys small muted"><kbd class="gr-key">Space</kbd> hear it again</span>' : ''}</p>

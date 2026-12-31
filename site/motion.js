@@ -177,6 +177,61 @@ const Motion = (() => {
     requestAnimationFrame(frame);
   }
 
+  /* Practice's picture cards lean towards the mouse (style.css, .m-tilt). Each frame these go a little
+     closer to where they are heading, so the CSS needs no transition on them:
+       --tx, --ty  where the mouse is on the card, -1 to 1 across and down; level (0) once it leaves
+       --gx        the glint, on the same scale: in from the side nearest the mouse, out by it too
+       --up        0 to 1, how far the card has lifted (its shadow)
+     Not for touch, which has no hover. */
+  const LEAN = '.pr-card', OFF = 2.1, tilts = new Map();   // (OFF: clear of the card)
+  let over = null, tilting = 0, last = 0, mouse = null, scrolled = 0;
+  const side = v => v < 0 ? -OFF : OFF;
+  function lean(target) {
+    const el = mouse && target && target.closest && !reduced() ? target.closest(LEAN) : null;
+    if (over && over !== el) {
+      const t = tilts.get(over);
+      if (t) Object.assign(t, { gx: side(t.tx), tx: 0, ty: 0, up: 0 });
+    }
+    over = el;
+    if (el) {
+      const r = el.getBoundingClientRect(), at = (v, from, size) => Math.max(-1, Math.min(1, (v - from) / size * 2 - 1));
+      const tx = at(mouse.x, r.left, r.width), ty = at(mouse.y, r.top, r.height);
+      const t = tilts.get(el) || { now: { tx: 0, ty: 0, gx: side(tx), up: 0 } };
+      tilts.set(el, Object.assign(t, { tx, ty, gx: tx, up: 1 }));
+    }
+    if (tilts.size && !tilting) { last = performance.now(); tilting = requestAnimationFrame(settle); }
+  }
+  function settle(time) {
+    const k = 1 - Math.exp(-Math.max(0, Math.min(50, time - last)) / 90);   // (the same speed on any screen)
+    last = time;
+    let moving = false;
+    for (const [el, t] of tilts) {
+      let off = 0;
+      for (const v in t.now) { t.now[v] += (t[v] - t.now[v]) * k; off = Math.max(off, Math.abs(t[v] - t.now[v])); }
+      const still = off < .004;
+      if (!el.isConnected || (still && el !== over)) {
+        el.classList.remove('m-tilt');
+        for (const v in t.now) el.style.removeProperty('--' + v);
+        tilts.delete(el);
+        continue;
+      }
+      for (const v in t.now) el.style.setProperty('--' + v, t.now[v].toFixed(3));
+      el.classList.add('m-tilt');
+      if (!still) moving = true;
+    }
+    tilting = moving ? requestAnimationFrame(settle) : 0;
+  }
+  document.addEventListener('pointermove', e => {
+    mouse = e.pointerType === 'mouse' ? { x: e.clientX, y: e.clientY } : null;
+    lean(e.target);
+  }, { passive: true });
+  document.documentElement.addEventListener('pointerleave', () => { mouse = null; lean(null); });
+  // (scrolling moves the cards under a mouse that stays put, which sends no pointermove)
+  addEventListener('scroll', () => {
+    if (!mouse || scrolled || !(over || document.querySelector(LEAN))) return;
+    scrolled = requestAnimationFrame(() => { scrolled = 0; if (mouse) lean(document.elementFromPoint(mouse.x, mouse.y)); });
+  }, { passive: true, capture: true });
+
   return { page, enter, countUp, play, confetti, reduced };
 })();
 

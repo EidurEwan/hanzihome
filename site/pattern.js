@@ -173,7 +173,7 @@ function pnExercises(u) {
 
 /* grRun's opts for a question on a card of the phrases' colour: tag(x) at its corner, foot under it */
 const pnCard = (tag, foot) => ({
-  top: x => `<div class="grl dp-card">${deck('<div class="lx-band phrase"><div class="grl-q"></div><span class="lx-kind">Phrases</span></div>', '', `<span class="dp-foot">${foot}</span>`, `<span class="dk-stage">${tag(x)}</span>`)}</div>`,
+  top: x => `<div class="grl dp-card">${deck('<div class="lx-band phrase"><div class="grl-q"></div><span class="lx-kind">Phrases</span></div>', '', `<span class="dp-foot">${foot}</span>`, `<span class="dk-stage">${tag(x)}</span>`, 'rk')}</div>`,
   drawn: () => app.querySelector('.grl-q').append(...app.querySelectorAll('.gr-ex :is(.gr-en, .gr-sentence, .grd-what, .grd-frame)')),
   last: 'Next',
 });
@@ -197,7 +197,7 @@ function pnLesson(u, opts = {}) {
 
   const meet = () => {
     app.innerHTML = `${head(0, 0)}
-      <div class="grl">${deck(`<div class="lx-band phrase pn-meet"><h1>${esc(u.en)}</h1>${pnBand(u)}<span class="lx-kind">Pattern</span></div>`, '', `<span class="dp-foot">${foot(0)}</span>`, `<span class="dk-stage">${before ? 'Again' : 'New pattern'}</span>`)}</div>
+      <div class="grl">${deck(`<div class="lx-band phrase pn-meet"><h1>${esc(u.en)}</h1>${pnBand(u)}<span class="lx-kind">Pattern</span></div>`, '', `<span class="dp-foot">${foot(0)}</span>`, `<span class="dk-stage">${before ? 'Again' : 'New pattern'}</span>`, 'rk')}</div>
       <div class="lx-body"><div class="lx-main lt-tiles">
         ${lxTile('What people say with it', u.s.slice(0, 2).map(x => `<div class="example gr-example"><div>${pnEx(x)}</div>${phSayBtn(phZh(x.ex))}</div>`).join(''), 'span2')}
         ${lxTile('When to use it', `<p>${esc(u.use)}</p><h3 class="pn-h">Word by word</h3><dl class="pn-words">${u.words.map(([w, en]) => `<dt class="han">${zhOne(w)}</dt><dd>${esc(en)}</dd>`).join('')}</dl>`)}
@@ -220,7 +220,7 @@ function pnLesson(u, opts = {}) {
     if (opts.done) return opts.done(ok);
     const next = pnNext();
     app.innerHTML = `<div class="pn-end"><div class="grl">${deck(`<div class="lx-band ${ok ? 'grammar' : 'phrase'} pn-meet"><h1>${ok ? esc(u.name) : 'Not learned yet'}</h1>${pnBand(u)}
-          <p>${ok ? `Comes back ${Prac.when(pracGet('p:' + u.id).due, Date.now())} in your daily practice.` : 'It counts once you have typed a sentence with it right.'}</p></div>`, '', `<span class="dp-foot">${esc(topic.title)}</span>`, `<span class="dk-stage">${ok ? before ? 'Practised' : 'Pattern learned' : 'Nearly'}</span>`)}</div>
+          <p>${ok ? `Comes back ${Prac.when(pracGet('p:' + u.id).due, Date.now())} in your daily practice.` : 'It counts once you have typed a sentence with it right.'}</p><span class="lx-kind">Pattern</span></div>`, '', `<span class="dp-foot">${esc(topic.title)}</span>`, `<span class="dk-stage">${ok ? before ? 'Practised' : 'Pattern learned' : 'Nearly'}</span>`, 'rk')}</div>
       <section class="card pn-list"><h2>${skipped ? 'You said' : 'What you said'}</h2>${rows.map(([x, yes]) => `<div class="pn-row"><span class="pn-tick ${yes ? 'ok' : 'no'}">${yes ? PH_TICK : mi('close')}<span class="sr-only">${yes ? 'Right' : 'Missed'}</span></span>
         <div class="pn-main"><span class="han">${zhOne(phZh(x.ex))}</span><small>${esc(x.ex[2])}</small></div>${phSayBtn(phZh(x.ex))}</div>`).join('')}</section>
       <p class="gr-actions">${ok ? next ? `<a class="btn" href="${pnHref(next)}">Next pattern</a>` : '' : '<button type="button" class="btn" id="pn-again">Try again</button>'}

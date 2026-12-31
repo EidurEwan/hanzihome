@@ -170,8 +170,8 @@ function rcNext() {
   app.innerHTML = `${rcHead(s)}
     <section class="rc" aria-label="Question ${s.res.length + 1}">
       ${deck(`<div class="lx-band ${kind(k)} rc-band"><h1 class="rc-en${senses[0].length > 22 ? ' long' : ''}">${esc(senses[0])}</h1>
-          ${senses.length > 1 ? `<p class="rc-also">${esc(senses.slice(1).join(' · '))}</p>` : ''}<div id="rc-slots">${rcSlots(k, it.pin, '')}</div></div>`,
-        behind, `<span id="rc-foot">${miAsk('words', 'Chinese')}</span>`, `<span class="dk-stage">${n === 1 ? '1 character' : `${n} characters`}</span>`)}
+          ${senses.length > 1 ? `<p class="rc-also">${esc(senses.slice(1).join(' · '))}</p>` : ''}<div id="rc-slots">${rcSlots(k, it.pin, '')}</div><span class="lx-kind">${kindName(it)}</span></div>`,
+        behind, `<span id="rc-foot">${miAsk('words', 'Chinese')}</span>`, `<span class="dk-stage">${n === 1 ? '1 character' : `${n} characters`}</span>`, 'rk')}
       <form class="rc-form" id="rc-form" autocomplete="off">
         <input id="rc-in" class="rv-input" type="text" lang="zh" enterkeyhint="go" spellcheck="false" autocorrect="off" autocapitalize="off" placeholder="Characters or pinyin" aria-label="Your answer, in characters or pinyin">
         <p class="rc-note" id="rc-note" aria-live="polite">${RC_TONES}</p><div id="rc-said" aria-live="polite"></div>
