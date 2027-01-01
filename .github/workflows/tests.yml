@@ -31,6 +31,7 @@ jobs:
       - run: node test/phrases.js
       - run: node test/prac.js
       - run: node test/structures.js
+      - run: node test/recallex.js
       - run: node test/tones.js
       - run: node test/pinyin.js
       - run: node test/sync.js

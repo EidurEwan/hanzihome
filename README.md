@@ -306,7 +306,10 @@ recordings of its words.
 **Recall** (`#/recall`, `site/recall.js`) — reviews the other way round: the English of a character or word you have
 learned, and you type the Chinese, in characters or pinyin. It keeps going until you stop: what is due first,
 and one you miss comes round again a few questions later. Another word that means the same gets you a second go.
-Tones count. A wrong answer shows the word you did say, and Wrap up ends with what you missed and what you can say.
+Tones count. It asks in a Chinese sentence with the word's English where the word goes (我很[to like]你), or, if
+you choose, the word by itself. The sentences (`site/recallex.js`) are those written for words, characters, grammar and phrases, used
+only where the word stands by itself and the translation says the sense shown; words without one are left to the other way
+of asking. A wrong answer shows the word you did say, and Wrap up ends with what you missed and what you can say.
 
 **Sentences** (`#/sentences`, `site/structure.js`) — for knowing the words but not how they fit together. 16 ways Chinese
 builds a sentence differently from English, from time and place before the verb to 把 and 被. Reading takes a sentence
@@ -503,6 +506,7 @@ site/tour.js            the first-visit tutorial
 site/lookalike.js       look-alike practice
 site/listen.js          listening to whole sentences
 site/recall.js          English to Chinese
+site/recallex.js        the sentences Recall can ask in
 site/structure.js       long sentences: reading and making them
 site/pattern.js         phrases with a gap to fill: their lesson and questions
 site/icons.js           every icon the pages draw (the menu's are in index.html)
@@ -511,6 +515,7 @@ test/pinyin.js          checks pinyin.js
 test/grammar.js         checks grammar.js
 test/gpoints.js         checks the Grammar page's points, exercises and drills, and how a typed answer is checked
 test/phrases.js         checks the phrases
+test/recallex.js        checks Recall's sentences: none gives its word away, each has the sense shown
 test/structures.js      checks the Sentences page's structures, and where each part may go
 test/tones.js           checks the tone trainer's words, recordings and rounds, and which tones are weak
 test/charex.js          checks the characters' example sentences

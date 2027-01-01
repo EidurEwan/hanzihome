@@ -7038,3 +7038,14 @@ section.pp-sheet { padding: 22px 24px; } .pp ~ section.pp-sheet { margin-top: 16
   .wr-page { grid-template-columns: minmax(0, 1fr); gap: 20px; } .wr-card .pq-body { padding-bottom: 24px; } .wr-card .pq-body .han { font-size: 84px; } .wr-paper { --row: 48px; } #app .wr-paper textarea { height: calc(var(--row) * 4); padding: 0 16px; font-size: 24px; }
 }
 @media (prefers-reduced-motion: reduce) { #app .pp-tile, .tn-voice, #app .ph-topics > a { transition: none; } #app .pp-tile:hover, #app .ph-topics > a:hover { translate: none; } }
+
+/* Recall in a sentence: the word's English stands where the word goes */
+.rc:has(.rc-in-s), .rc:has(.rc-in-s) .rc-form, .rc .dk:has(.rc-in-s) { max-width: 540px; }
+.rc-sent { margin: 0; font-size: 30px; font-weight: 500; line-height: 1.75; letter-spacing: 0; color: inherit; text-wrap: balance; }
+.rc-sent rt { font: 400 13px var(--ui); color: var(--ink-2); }
+.rc-gap { display: inline-block; margin: 0 5px; padding: 1px 12px 2px; border: 2px dashed var(--k); border-radius: 12px; background: var(--panel); font: 600 .68em/1.5 var(--ui); vertical-align: .1em; overflow-wrap: anywhere; }
+.rc-gap.full { padding-inline: 8px; border-style: solid; font: inherit; line-height: 1.35; vertical-align: baseline; }
+.k-recall .pp-far p { flex-wrap: wrap; gap: 2px 18px; } .k-recall .pp-far span { white-space: nowrap; }
+.rc-how-at { display: flex; justify-content: center; margin-top: 22px; } .rc-how-at .ph-speed button { min-height: 40px; padding: 0 16px; }
+html.kb-open .rc-how-at { display: none; } html.kb-open .rc-sent { font-size: 22px; line-height: 1.6; }
+@container (max-width: 660px) { .rc-sent { font-size: 25px; } }
