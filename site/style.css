@@ -5280,7 +5280,7 @@ a.pt-tile.pt-item:focus-visible { outline: 3px solid var(--accent); outline-offs
 /* next up, and the days ahead */
 .lx-next, .tb-coming { display: flex; flex-direction: column; justify-content: space-between; gap: 16px; }
 .lx-next .lx-queue { flex: 1; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); align-content: start; gap: 13px 10px; }
-.lx-next .fc-chip.word.l3 .g { font-size: 17px; } .lx-next .fc-chip.word.l4 .g { font-size: 14px; } .lx-next .fc-chip.word.l5 .g { font-size: 12px; }
+:is(.lx-next, .tb-weak) .fc-chip.word.l3 .g { font-size: 17px; } :is(.lx-next, .tb-weak) .fc-chip.word.l4 .g { font-size: 14px; } :is(.lx-next, .tb-weak) .fc-chip.word.l5 .g { font-size: 12px; }
 .lx-more { display: grid; place-items: center; font-size: 16px; font-weight: 600; color: var(--ink-2); }
 .tb-week { flex: 1; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 12px; min-height: 170px; margin: 0; padding: 0; list-style: none; }
 .tb-week li { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 5px; min-height: 0; font-size: 13.5px; line-height: 1.2; color: var(--ink-2); }
@@ -5321,10 +5321,10 @@ a.pt-tile.pt-item:focus-visible { outline: 3px solid var(--accent); outline-offs
 .tb .rail-pager button { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border-radius: 50%; }
 
 /* the last of an HSK level (its own page has this card too) */
-.card.hsk-push { display: flex; align-items: center; gap: 32px; padding: 24px; border-radius: 24px; }
+.card.hsk-push, .tb .card.tb-weak { display: flex; align-items: center; gap: 32px; padding: 24px; border-radius: 24px; }
 .tp-side { flex: none; width: 258px; display: grid; gap: 16px; }
 .tp-head { display: flex; align-items: center; gap: 18px; } .tp-head .td-art { width: 76px; height: auto; }
-#app .hsk-push h2 { margin: 0; font-size: 26px; font-weight: 600; line-height: 1.25; }
+#app :is(.hsk-push, .tb-weak) h2 { margin: 0; font-size: 26px; font-weight: 600; line-height: 1.25; }
 .tp-head p { margin: 1px 0 0; font-size: 15px; line-height: 1.4; color: var(--ink-2); }
 .tp-bar { display: block; height: 12px; border-radius: 99px; background: var(--panel-2); overflow: hidden; }
 .tp-bar i { display: block; height: 100%; border-radius: inherit; background: var(--green); }
@@ -5529,20 +5529,21 @@ a.pt-tile.pt-item:focus-visible { outline: 3px solid var(--accent); outline-offs
 
 /* Today's Next up, and the last of an HSK level (.tp-char): cards like the Characters page's (.tile),
    each kind in its own colour, with the item's card on hover */
-.lx-next { position: relative; }
-:is(.lx-next .fc-chip, .tp-char) { --c: var(--lx-char); --edge: var(--char-edge); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+.lx-next, .tb .card.tb-weak { position: relative; }
+.tb-weak .n i { font-style: normal; } .tb .tb-weak .fc-chip.sound .g { font-size: 19px; line-height: 27.6px; white-space: nowrap; }
+:is(:is(.lx-next, .tb-weak) .fc-chip, .tp-char) { --c: var(--lx-char); --edge: var(--char-edge); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
   min-width: 0; height: 60px; box-sizing: border-box; padding: 2px; border: 2px solid var(--c); border-radius: 10px;
   background: color-mix(in srgb, var(--c) 15%, var(--panel)); color: var(--ink); box-shadow: 0 3px 0 var(--edge);
   transition: transform .12s var(--m-ease), box-shadow .12s ease; }
-.lx-next .fc-chip.word { --c: var(--lx-word); --edge: var(--word-edge); border: 2px solid var(--c); }
-.lx-next .fc-chip.comp { --c: var(--lx-comp); --edge: var(--comp-edge); }
-.lx-next .fc-chip.sound { --c: var(--lx-sound); --edge: var(--sound-edge); }
-:is(.lx-next .fc-chip, .tp-char) .g { font-size: 24px; line-height: 1.15; }
-.lx-next .fc-chip.word .g { font-size: 20px; line-height: 27.6px; white-space: nowrap; }   /* (as tall as a character's, so the numbers line up) */
-:is(.lx-next .fc-chip, .tp-char) .n { font: 11px/1.2 var(--ui); color: var(--ink-2); font-variant-numeric: tabular-nums; }
-@media (hover: hover) { :is(.lx-next .fc-chip, .tp-char):hover { transform: translateY(3px); box-shadow: 0 0 0 transparent; } }
-@media (hover: none) { .lx-next .fc-chip:hover { transform: none; } }
-:is(.lx-next .fc-chip, .tp-char):active { transform: translateY(3px); box-shadow: 0 0 0 transparent; }
+:is(.lx-next, .tb-weak) .fc-chip.word { --c: var(--lx-word); --edge: var(--word-edge); border: 2px solid var(--c); }
+:is(.lx-next, .tb-weak) .fc-chip.comp { --c: var(--lx-comp); --edge: var(--comp-edge); }
+:is(.lx-next, .tb-weak) .fc-chip.sound { --c: var(--lx-sound); --edge: var(--sound-edge); }
+:is(:is(.lx-next, .tb-weak) .fc-chip, .tp-char) .g { font-size: 24px; line-height: 1.15; }
+:is(.lx-next, .tb-weak) .fc-chip.word .g { font-size: 20px; line-height: 27.6px; white-space: nowrap; }   /* (as tall as a character's, so the numbers line up) */
+:is(:is(.lx-next, .tb-weak) .fc-chip, .tp-char) .n { font: 11px/1.2 var(--ui); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+@media (hover: hover) { :is(:is(.lx-next, .tb-weak) .fc-chip, .tp-char):hover { transform: translateY(3px); box-shadow: 0 0 0 transparent; } }
+@media (hover: none) { :is(.lx-next, .tb-weak) .fc-chip:hover { transform: none; } }
+:is(:is(.lx-next, .tb-weak) .fc-chip, .tp-char):active { transform: translateY(3px); box-shadow: 0 0 0 transparent; }
 
 /* A new page appears where it will stay: nothing on it rises, slides or springs in as it opens
    (that read as a jitter between pages). Bars still fill and numbers still count. */
@@ -6504,7 +6505,7 @@ a.pn-main:hover .han { color: var(--accent); }
   .tb .card { padding: 18px 16px 20px; } .tb .card.tb-small { padding: 18px 16px; }
   .lx-next .lx-queue { gap: 12px 7px; } .tb-week { gap: 8px; }
   .tb .card.tb-cover { gap: 14px; } .donut { width: 92px; height: 92px; }
-  .card.hsk-push { gap: 20px; } .tp-side { width: 190px; } .tp-chars { gap: 12px 7px; }
+  .card.hsk-push, .tb .card.tb-weak { gap: 20px; } #app .tb-weak h2 { font-size: 20px; } .tb-weak .tp-head { gap: 12px; } .tb-weak .tp-head .td-art { width: 56px; } .tp-side { width: 190px; } .tp-chars { gap: 12px 7px; }
   #study-next { grid-template-columns: minmax(0, 1fr); }
 }
 /* a phone: one column, but lessons beside reviews and practice beside sorting */
@@ -6520,9 +6521,10 @@ a.pn-main:hover .han { color: var(--accent); }
   .tb-small .td-art { height: 62px; } .tb-small b { font-size: 17px; } .tb-small > .mi { right: 12px; top: 16px; }
   .tb-week { min-height: 150px; }
   .tb .card.tb-cover { gap: 16px; } .donut { width: 100px; height: 100px; }
-  .card.hsk-push { flex-direction: column; align-items: stretch; gap: 16px; } .tp-side { width: auto; }
-  .tp-head { gap: 14px; } .tp-head .td-art { width: 54px; } #app .hsk-push h2 { font-size: 20px; } .tp-chars { gap: 12px 6px; } :is(.lx-next .fc-chip, .tp-chars .tp-char) { height: 54px; }
-  .lx-next .fc-chip.word .g { font-size: 18px; } .lx-next .fc-chip.word.l3 .g { font-size: 14px; } .lx-next .fc-chip.word.l4 .g { font-size: 11.5px; }
+  .tb-weak .n i { display: none; } .tb .tb-weak .fc-chip.sound .g { font-size: 16px; }
+  .card.hsk-push, .tb .card.tb-weak { flex-direction: column; align-items: stretch; gap: 16px; } .tp-side { width: auto; }
+  .tp-head { gap: 14px; } .tp-head .td-art { width: 54px; } #app :is(.hsk-push, .tb-weak) h2 { font-size: 20px; } .tp-chars { gap: 12px 6px; } :is(.lx-next .fc-chip, .tb-weak .fc-chip, .tp-chars .tp-char) { height: 54px; }
+  :is(.lx-next, .tb-weak) .fc-chip.word .g { font-size: 18px; } :is(.lx-next, .tb-weak) .fc-chip.word.l3 .g { font-size: 14px; } :is(.lx-next, .tb-weak) .fc-chip.word.l4 .g { font-size: 11.5px; }
 }
 
 /* ---- Known, wherever it is a button: the pale green and green line of a known tile (.tile.learned) ---- */

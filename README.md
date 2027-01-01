@@ -139,6 +139,7 @@ starts with the choice of a learning path, with nothing else to start until it i
 * **Practice** (today's session) and **Sort characters** (those you marked Known but haven't been tested on).
 * **Reading coverage** — what share of ordinary running text your known characters account for, using
   real corpus frequencies, and how far you are towards your character goal (Settings).
+* **Weak spots** — what keeps slipping, if anything does, and a short round on it (`weakCard` in `site/weak.js`).
 * An **HSK level** close to complete — the characters left, and a button to learn them next.
 * **Add extras** (or *Study next*) — suggestions picked because *you already know both parts* of a
   character, or because it buys the most reading coverage.
@@ -153,7 +154,7 @@ Characters & lists → Most Common.
 
 **Practice pages** — each opens with one card in its own colour, its picture beside Start, and under it what there is to practise, as tiles coloured as on the Characters page: green for what you can do, blue for what is in progress, white for new. The card, pictures, pills and question cards they share are in `site/practiceart.js` (`ppHero`, `ppScene`, `ppPills`, `ppAsk`), their look at the end of `site/style.css` (`.pp`, `.pq`).
 
-**Weak spots** (`#/weak`, `site/weak.js`) — one short round on what you keep missing: the characters, words, components and sounds that keep slipping (`Learn.weakItems`), the look-alikes you mix up, and the tone your ear is worst at with the one it hears it as. Extra study: it doesn't change when reviews come back. It replaces Today's Recent mistakes, which are part of it.
+**Weak spots** (`#/weak`, `site/weak.js`) — one short round on what you keep missing: the characters, words, components and sounds that keep slipping (`Learn.weakItems`), the look-alikes you mix up, and the tone your ear is worst at with the one it hears it as. Extra study: it doesn't change when reviews come back. Today has a card for it whenever there is something to mend.
 
 **Learned today** (`#/learned`, also the end of a lesson quiz) shows every character, word, component and sound that had its lesson today, just as it looks; each opens its page in a new tab. Today links to it.
 

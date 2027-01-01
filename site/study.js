@@ -1063,6 +1063,8 @@ function pageStudy() {
     if ((n || changed) && currentPath() === '/study') drawStudy();
   }));
   // (the HSK lists, for the button that finishes a level)
+  // (the look-alikes, if you have mixed any up: Weak spots counts them)
+  if (!HZ.lookalike && Object.keys(laStats()).length) optional(laNeed()).then(() => { if (HZ.lookalike && currentPath() === '/study' && wkLooks().length) drawStudy(); });
   if (!HZ.hskChars) optional(need.hskChars()).then(() => { if (HZ.hskChars && currentPath() === '/study') drawStudy(); });
 }
 
@@ -1097,7 +1099,7 @@ const cardHead = (id, name, to, all) => `<div class="tb-head"><h2 id="${id}">${n
 
 /* Today, the home page, a grid of cards. Lessons and reviews first, two equal tiles in solid
    colour (green once done); under each what is coming; then practice, sorting and your reading;
-   then finishing an HSK level, and extras. (How to start comes first for a newcomer, and
+   then what keeps slipping (Weak spots), finishing an HSK level, and extras. (How to start comes first for a newcomer, and
    something to read once the day is done.) How it has gone so far is Statistics'. */
 function drawStudy() {
   const d = Store.load(), cfg = Store.cfg(), items = Object.entries(d.items), now = Date.now();
@@ -1222,6 +1224,7 @@ function drawStudy() {
     <div class="tb-row">${todo}${coverageCard()}</div>`}`}
     ${fresh && !p.vacation ? firstSteps() : ''}
     ${fresh ? todo : ''}
+    ${fresh || p.vacation ? '' : weakCard()}
     ${push}
     ${leechCard(d, now)}
     ${fresh ? '' : studyNextCard()}
@@ -1241,6 +1244,8 @@ function drawStudy() {
   // Next up's chips: the item's card on hover or focus, as in Statistics
   const nextEl = app.querySelector('.lx-next');
   if (nextEl) fcPopover(nextEl);
+  const weakEl = app.querySelector('.tb-weak');
+  if (weakEl) fcPopover(weakEl, '.fc-chip[data-k]');
   // (off a learning path the words' order may not be loaded yet: their numbers go in when it is)
   if (nextEl && !HZ.wordorder && nextEl.querySelector('.fc-chip.word')) need.wordorder().then(() => {
     for (const el of nextEl.querySelectorAll('.fc-chip.word')) el.querySelector('.n').textContent = rank(el.dataset.k, 'word') || '\u00a0';

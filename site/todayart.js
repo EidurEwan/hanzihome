@@ -1,6 +1,6 @@
 /* todayart.js — the pictures on Today (study.js drawStudy): the gift (lessons: open while there are
  * some, shut and green once they're done), the hourglass (reviews), the blocks (practice), sorting,
- * and the star (an HSK level). Flat shapes; only character tiles are raised, on a solid darker edge.
+ * a cracked tile with a plaster on (weak spots), and the star (an HSK level). Flat shapes; only character tiles are raised, on a solid darker edge.
  *
  * tdArt(key) gives one as markup; the CSS sets its size. */
 
@@ -31,6 +31,8 @@ const ART = {
     + B(42.8, 43, 2.4, 22, 1.2, Y) + F('M23 74C27 64 37 62 44 62S61 64 65 74z', Y) + F('M50 63C56 64.500 62 68 65 74H58C57.500 69 54 65.500 50 63z', YD)
     + B(8, 3, 72, 10, 5, '#1f4c9c') + B(8, 73, 72, 10, 5, '#1f4c9c') + eye(35.9, 24, 4.24, 7.64) + eye(52.1, 24, 4.24, 7.64)],
   blocks: ['60 38 180 188', () => [[105, 175, '说'], [195, 175, '写'], [150, 84, '听']].map(([x, y, s]) => tile(x, y, 84, 82, s, 50, '#ffc53d', '#b07c08')).join('')],
+  weak: ['68 36 176 176', () => tile(150, 120, 128, 124, '月', 80, '#ff9a9c', '#b8474d', -8) + L('M190 62 178 82 189 93 175 108', INK, 5)
+    + G('translate(186 86) rotate(38)', B(-46, -14, 92, 28, 14, Y) + B(-17, -14, 34, 28, 0, '#fff0a8') + [-8, 0, 8].map(x => `<circle cx="${x}" cy="-5" r="2.2" fill="${YD}"></circle><circle cx="${x}" cy="5" r="2.2" fill="${YD}"></circle>`).join(''))],
   sort: ['50 30 196 190', () => tile(105, 84, 92, 88, '字', 54, '#6db8ff', '#3a86d4', -8)
     + G('rotate(6 188 160)', B(142, 124, 92, 88, 17, '#1c7d58') + B(142, 116, 92, 88, 17, '#2ea87a') + L('M167 161L183 177L211 146', '#ffffff', 11))],
 };
