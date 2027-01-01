@@ -25,14 +25,12 @@ function pathChars(n, withSkipped) {
   // a skipped one was taken out of the queue, so only the path's order says where it was)
   const taken = c => !!d.items[c] && !(withSkipped && pathQueued(d.items[c]));
   const skip = c => !!(taken(c) || d.status[c] || skipped.has(c));
-  if (cfg.path === 'mix' && HZ.charorder) {
-    return Learn.pickChars(HZ.charorder, n, p => !!(d.items['c:' + p] || (d.items[p] && taken(p)) || Store.compKnown(p)), skip);
+  if ((cfg.path === 'mix' || cfg.path === 'hsk') && HZ.charorder) {
+    return Learn.pickChars(HZ.charorder, n, p => !!(d.items['c:' + p] || (d.items[p] && taken(p)) || Store.compKnown(p)), skip, cfg.path);
   }
-  const all = cfg.path === 'hsk'
-    ? Object.keys(HZ.hskChars || {}).sort((a, b) => a - b).flatMap(lv => HZ.hskChars[lv])
-    : byRank();
+  if (cfg.path === 'hsk') return [];
   const out = [];
-  for (const c of all) {
+  for (const c of byRank()) {
     if (out.length >= n) break;
     if (HZ.index[c] && !skip(c)) out.push(c);
   }

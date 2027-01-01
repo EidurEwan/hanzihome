@@ -2190,107 +2190,174 @@ a, button, summary, label, input, select, .tile, .reading-pane .w { -webkit-tap-
 /* =====================================================================
    The translator (#/translate, site/translate.js)
    ---------------------------------------------------------------------
-   The Chinese side as word cards: each word raised on its edge like the
-   character cards, coloured by how well you know it, pinyin and the
-   meaning it has here under it.
+   One card in two halves: type on the left, read on the right. The
+   Chinese is a sentence of words, each on a line that says how well you
+   know it (green Known, blue in your lessons, grey new). Under it, the
+   card of the word picked, and the grammar. On a phone, one under the
+   other.
    ===================================================================== */
 
-.tr-in textarea { min-height: 120px; font-family: var(--han); font-size: 18px; line-height: 1.6; }
-.tr-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 12px; }
-.tr-bar .btn { margin-left: auto; }
-.tr-mode { margin: 12px 0 0; }
-.tr-problem { background: color-mix(in srgb, var(--bad) 12%, transparent); color: var(--ink); border-radius: 14px;
-  padding: 10px 14px; margin: 0 0 16px; }
-.tr-result { font-size: 22px; line-height: 1.5; margin: 0 0 6px; }
-.tr-result.han { font-size: 30px; line-height: 1.5; }
-.tr-result-pin { color: var(--ink-2); font-size: 16px; margin: 0 0 6px; }
-.tr-gloss { font-size: 17px; line-height: 1.6; }
-.tr-notes { margin: 16px 0 0; padding: 10px 14px; border-radius: 12px; color: var(--ink-2);
-  background: color-mix(in srgb, var(--sky) 9%, transparent); border: 1px solid color-mix(in srgb, var(--sky) 22%, transparent); }
-.tr-notes b { display: block; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--sky); margin-bottom: 2px; }
-.tr-notes p { margin: 0; line-height: 1.5; }
-.tr-head { display: flex; align-items: center; gap: 10px; }
-.tr-head h2 { margin-bottom: 0; }
-.tr-tools { margin-left: auto; display: flex; gap: 6px; }
-.tr-tools .btn { padding: 4px 12px; font-size: 13px; }
-.tr-top .tr-head + * { margin-top: 10px; }
-/* the Chinese with each word's pinyin over it */
-.tr-ruby-line { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 4px 10px; margin: 0; }
-.tr-ruby { display: inline-flex; flex-direction: column; align-items: center; }
-.tr-ruby i { font-style: normal; font-size: 13px; font-weight: 600; color: var(--accent); line-height: 1.3; min-height: 1.3em; white-space: nowrap; }
-.tr-ruby .han { font-size: 32px; line-height: 1.3; }
-.tr-ruby-p { margin-left: -8px; }
-.tr-ruby-p .han { color: var(--ink-3); }
-/* the structure: each part with its job under it */
-.tr-sub { margin: 18px 0 8px; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); }
-.tr-struct-row { display: flex; flex-wrap: wrap; gap: 6px; }
-.tr-seg { display: flex; flex-direction: column; padding: 6px 12px; border-radius: 10px; background: var(--panel-2);
-  border-bottom: 3px solid color-mix(in srgb, var(--accent) 55%, transparent); }
-.tr-seg:nth-child(3n+2) { border-bottom-color: color-mix(in srgb, var(--sky) 70%, transparent); }
-.tr-seg:nth-child(3n) { border-bottom-color: color-mix(in srgb, var(--pink) 70%, transparent); }
-.tr-seg .han { font-size: 18px; line-height: 1.4; }
-.tr-seg small { font-size: 11.5px; color: var(--ink-2); line-height: 1.3; }
-.tr-structure { margin: 16px 0 0; color: var(--ink-2); }
-.tr-structure b { color: var(--ink); }
-/* one even grid: cards in a row share a width and a height, and a long meaning wraps inside its card */
-.tr-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 10px 8px; align-items: stretch; }
-.tr-cards .tr-card { justify-content: flex-start; max-width: none; min-width: 0; }
-.tr-cards .tr-mean { max-width: 100%; }
-.tr-cards > .muted { grid-column: 1 / -1; }
-.tr-card {
-  display: flex; flex-direction: column; align-items: center; gap: 1px; min-width: 64px; max-width: 150px;
-  padding: 8px 10px 7px; border: 2px solid var(--tile-rim); border-radius: 12px; background: var(--panel);
-  color: var(--ink); text-align: center; text-decoration: none; box-shadow: 0 3px 0 var(--tile-edge);
-  transition: transform .06s ease, box-shadow .06s ease;
-}
-.tr-card:hover { text-decoration: none; }
-.tr-card:active { transform: translateY(3px); box-shadow: 0 0 0 transparent; }
-@media (hover: hover) { .tr-card:hover { transform: translateY(3px); box-shadow: 0 0 0 transparent; } }
-.tr-card.learned { border-color: var(--green); background: var(--green-soft); box-shadow: 0 3px 0 var(--green-edge); }
-.tr-card.learning { border-color: var(--blue); background: var(--blue-soft); box-shadow: 0 3px 0 var(--blue-edge); }
-.tr-card .han { font-size: 26px; line-height: 1.25; }
-.tr-pin { font-size: 13px; font-weight: 600; color: var(--accent); }
-.tr-mean { font-size: 12px; line-height: 1.3; color: var(--ink-2); overflow-wrap: break-word; max-width: 130px; }
-.tr-punct { font-family: var(--han); font-size: 24px; color: var(--ink-3); align-self: center; padding: 0 2px; }
-.tr-cards > .tr-punct { display: none; }   /* (the sentence above has the punctuation; here it only adds a gap) */
-.tr-acts { margin: 18px 0 0; }
-.tr-lookup { display: grid; grid-template-columns: 110px 1fr; gap: 10px; align-items: center; padding: 10px 0;
-  border-top: 1px solid var(--line); }
-.tr-lookup:first-of-type { border-top: 0; }
-.tr-gram { padding: 14px 0; border-top: 1px solid var(--line); }
-.tr-gram:first-of-type { border-top: 0; padding-top: 4px; }
-.tr-gram h3 { display: flex; align-items: center; gap: 10px; text-transform: none; letter-spacing: 0; font-size: 16px; color: var(--ink); margin: 0 0 8px; }
-.tr-gram-n { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 7px; font-size: 12px;
-  font-weight: 700; background: var(--accent-soft); color: var(--accent); }
-.tr-gram-line { font-size: 21px; line-height: 1.6; margin: 0; padding: 6px 12px; border-radius: 10px; background: var(--panel-2); color: var(--ink-3); }
-.tr-gram-line mark { background: none; color: var(--ink); font-weight: 500; border-radius: 4px;
-  box-shadow: inset 0 -3px 0 color-mix(in srgb, var(--yellow) 75%, transparent); }
-.tr-gram p { margin: 8px 0 0; }
-.tr-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.tr-chip { font-size: 18px; padding: 2px 10px; border-radius: 10px; background: var(--accent-soft); }
-.tr-key-row input { flex: 1 1 220px; min-width: 0; padding: 10px 14px; }
-@media (max-width: 600px) {
-  /* four directions: two by two */
-  .tr-bar .seg { width: 100%; display: grid; grid-template-columns: 1fr 1fr; border-radius: 18px; }
-  .tr-bar .seg button { padding-inline: 4px; font-size: 12.5px; white-space: nowrap; }
-  .tr-bar .btn { width: 100%; }
-  .tr-lookup { grid-template-columns: 1fr; gap: 6px; }
-  .tr-card { min-width: 56px; padding: 7px 8px 6px; }
-  .tr-card .han { font-size: 22px; }
-}
-@media (prefers-reduced-motion: reduce) { .tr-card { transition: none; } }
+.tr-page { --tr-gap: 16px; container-type: inline-size; }
+.tr-main { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); margin: 0; padding: 0; overflow: hidden; }
+.tr-type { display: flex; flex-direction: column; gap: 14px; padding: 20px 26px 24px; background: var(--panel-2); }
+.tr-dirs { display: flex; margin: 0 -10px; padding: 0; background: none; }
+.tr-dirs button { flex: 1 1 auto; min-height: 36px; padding: 4px 10px; font-size: 14px; white-space: nowrap; }
+#app .tr-type textarea { flex: 1; width: 100%; min-height: 120px; max-height: 420px; padding: 4px 0; border: 0; border-radius: 4px; outline-offset: 6px;
+  background: none; color: var(--ink); resize: none; field-sizing: content; font-family: var(--ui), var(--han); font-size: 20px; line-height: 1.5; }
+.tr-type textarea::placeholder { color: var(--ink-2); opacity: 1; }
+.tr-go { display: flex; align-items: center; gap: 12px; }
+.tr-go .btn { margin-left: auto; }
+.tr-go .linkish { display: inline-flex; align-items: center; gap: 6px; min-height: 38px; color: var(--ink-2); font-size: 14px; font-weight: 600; text-decoration: none; }
+.tr-go .linkish:hover { text-decoration: underline; }
+.tr-go .linkish[hidden] { display: none; }
 
-/* the translator's pinyin, read offline: the characters, each word that could be another
-   a picker (a native select, so a phone shows its own chooser) */
-.tr-py-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 2px; font-size: 28px; line-height: 1.5; margin: 0 0 10px; }
-.tr-pick {
-  -webkit-appearance: none; appearance: none; font-family: var(--han); font-size: 28px; line-height: 1.3; color: var(--ink);
-  padding: 2px 24px 2px 8px; margin: 0 2px; border: 2px solid var(--yellow-edge); border-radius: 12px; cursor: pointer;
-  background: var(--accent-soft) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%238a6c00' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E") right 7px center / 10px no-repeat;
+.tr-read { display: flex; flex-direction: column; min-width: 0; min-height: 348px; padding: 20px 26px 24px; }
+.tr-read h2, .tr-low h2 { margin: 0; font-size: 17px; font-weight: 600; }
+.tr-problem { background: color-mix(in srgb, var(--bad) 12%, transparent); color: var(--ink); border-radius: 12px; padding: 10px 14px; margin: 0 0 14px; font-size: 14.5px; }
+.tr-head { display: flex; align-items: center; gap: 10px; min-height: 36px; }
+.tr-head h2 { font-size: 14px; color: var(--ink-2); }
+.tr-under { margin-left: auto; padding: 3px; }
+.tr-under button { min-height: 30px; padding: 2px 14px; font-size: 13px; }
+.tr-under button.on, .tr-under button.on:hover { background: var(--panel); color: var(--ink); }
+.tr-en { margin: 10px 0 0; font-size: 24px; font-weight: 600; line-height: 1.35; }
+.tr-whole { margin: 10px 0 4px; font-size: 32px; line-height: 1.5; }
+.tr-plain { margin: 8px 0 0; }
+
+/* the sentence */
+.tr-lines { display: flex; flex-direction: column; gap: 10px; margin: 12px -5px 0; }
+.tr-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px 2px; }
+.tr-c { display: inline-flex; align-items: flex-start; }
+.tr-w { display: block; padding: 4px 5px 5px; border: 0; border-radius: 10px; background: none; color: var(--ink); text-align: center; cursor: pointer;
+  --known: color-mix(in srgb, var(--ink-3) 62%, var(--panel)); transition: opacity .18s ease, background-color .15s ease; }
+.tr-w.learned { --known: var(--green); }
+.tr-w.learning { --known: var(--blue); }
+.tr-w i { display: block; min-height: 1.4em; font-size: 13px; font-style: normal; font-weight: 500; line-height: 1.4; color: var(--accent); white-space: nowrap; }
+.tr-w b { display: block; width: fit-content; margin: 0 auto; padding-bottom: 3px; border-bottom: 3px solid var(--known); font-size: 34px; font-weight: 400; line-height: 1.3; }
+.tr-mean { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; max-width: 88px; margin: 4px auto 0; font-size: 12px; line-height: 1.35; color: var(--ink-2); text-wrap: balance; overflow-wrap: break-word; }
+.tr-w.on { background: var(--accent-soft); }
+@media (hover: hover) { .tr-w:hover { background: var(--accent-soft); } }
+.tr-w:focus-visible, .tr-tile:focus-visible, .tr-mini:focus-visible, .tr-gram button:focus-visible, .tr-tries button:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
+.tr-p { margin-top: 22px; font-size: 34px; line-height: 1.3; color: var(--ink-2); }
+.tr-p.plain { padding: 0 5px; font-size: 28px; line-height: 1.6; color: var(--ink); }
+.tr-lines.lit .tr-w:not(.on), .tr-lines.lit .tr-p { opacity: .38; }
+/* under each word, its meaning; or, under the words that share one, their job in the sentence */
+.tr-g, .tr-gw { display: contents; }
+.tr-job { display: none; }
+.tr-lines[data-under="job"] .tr-mean { display: none; }
+.tr-lines[data-under="job"] .tr-g { display: inline-flex; flex-direction: column; }
+.tr-lines[data-under="job"] .tr-gw { display: flex; flex-wrap: wrap; justify-content: center; }
+.tr-lines[data-under="job"] .tr-job { display: block; width: min-content; min-width: 100%; padding: 0 5px; font-size: 12px; line-height: 1.35; text-align: center; color: var(--ink-2); }
+
+.tr-note { display: flex; align-items: flex-start; gap: 9px; margin: 14px 0 0; font-size: 14px; line-height: 1.5; color: var(--ink-2); }
+.tr-note .mi { flex: none; width: 19px; height: 19px; margin-top: 1px; color: var(--accent); }
+.tr-tools { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; padding-top: 18px; }
+.tr-page .btn { min-height: 38px; padding: 7px 17px; font-size: 14px; }
+.tr-page .btn.quiet { padding: 5.5px 15.5px; }
+.tr-page .btn[hidden] { display: none; }
+
+/* before anything is translated */
+.tr-tries { margin-top: 6px; }
+.tr-tries button { display: flex; align-items: center; justify-content: space-between; gap: 14px; width: 100%; min-height: 66px; padding: 10px 0; border: 0;
+  background: none; color: var(--ink); font-family: var(--ui), var(--han); font-size: 17px; line-height: 1.5; text-align: left; cursor: pointer; }
+.tr-tries button + button { border-top: 1px solid var(--line); }
+.tr-tries .mi { color: var(--accent); transition: transform .15s ease; }
+@media (hover: hover) { .tr-tries button:hover .mi { transform: translateX(4px); } }
+.tr-how { margin: auto 0 0; padding-top: 14px; }
+
+/* without a translation: the dictionary's words for each English word */
+.tr-look { margin-top: 6px; }
+.tr-look .tr-row { align-items: center; gap: 2px 10px; padding: 7px 0; }
+.tr-look .tr-row + .tr-row { border-top: 1px solid var(--line); }
+.tr-look .tr-row > span { flex: 0 0 104px; font-size: 16px; overflow-wrap: anywhere; }
+.tr-look .tr-w i { font-size: 12px; }
+.tr-look .tr-w b { padding-bottom: 2px; font-size: 25px; }
+
+/* under it: the word picked (in the column under the typing), and the grammar */
+.tr-low { display: grid; grid-template-columns: calc(40% - var(--tr-gap) / 2) minmax(0, 1fr); gap: var(--tr-gap); margin-top: var(--tr-gap); }
+.tr-low:empty { display: none; }
+.tr-low > :only-child, .tr-low.long > * { grid-column: 1 / -1; }
+.tr-side { display: flex; flex-direction: column; gap: var(--tr-gap); min-width: 0; }
+.tr-side > :first-child { flex: 1; }
+.tr-low .card { margin: 0; padding: 22px 26px 24px; }
+.tr-word { min-width: 0; }
+.tr-low > .tr-word { align-self: start; position: sticky; top: calc(var(--topbar-h) + 14px); }   /* (beside a long grammar list it stays in sight) */
+.tr-word[hidden] { display: none; }
+.tr-read .tr-word { margin: 4px 5px 8px; padding: 16px; max-width: 420px; box-shadow: none; animation: m-fade-up .2s var(--m-ease); }
+.tr-id { display: flex; align-items: center; gap: 18px; }
+.tr-id > div { min-width: 0; }
+.tr-id > div b { display: block; font-size: 22px; line-height: 1.35; color: var(--accent); }
+.tr-id > div span { display: block; font-size: 16px; line-height: 1.45; overflow-wrap: break-word; }
+.tr-tile { flex: none; display: grid; place-items: center; min-width: 104px; height: 104px; margin-bottom: 5px; padding: 0 12px; border: 2px solid var(--tile-rim);
+  border-radius: 14px; background: var(--panel); box-shadow: 0 5px 0 var(--tile-edge); color: var(--ink); }
+.tr-tile.learned { border-color: var(--green); background: var(--green-soft); box-shadow: 0 5px 0 var(--green-edge); }
+.tr-tile.learning { border-color: var(--blue); background: var(--blue-soft); box-shadow: 0 5px 0 var(--blue-edge); }
+.tr-tile span { font-size: 46px; line-height: 1.2; white-space: nowrap; }
+.tr-tile span.many { font-size: 30px; }
+.tr-parts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-top: 16px; }
+.tr-parts > span { margin-right: 4px; font-size: 13px; color: var(--ink-2); }
+.tr-mini { display: block; min-width: 62px; max-width: 112px; margin-bottom: 3px; padding: 4px 8px 5px; border: 2px solid var(--tile-rim); border-radius: 10px;
+  background: var(--panel); box-shadow: 0 3px 0 var(--tile-edge); color: var(--ink); text-align: center; cursor: pointer; }
+.tr-mini b { display: block; font-size: 22px; font-weight: 400; line-height: 1.3; }
+.tr-mini i { display: block; font-size: 12px; font-style: normal; font-weight: 500; line-height: 1.4; color: var(--accent); }
+.tr-mini small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 12px; line-height: 1.35; color: var(--ink-2); }
+.tr-tile, .tr-mini { transition: transform .12s var(--m-ease), box-shadow .12s ease; }
+.tr-tile:hover, .tr-mini:hover { text-decoration: none; }
+.tr-tile:active { transform: translateY(5px); box-shadow: 0 0 0 transparent; }
+.tr-mini:active { transform: translateY(3px); box-shadow: 0 0 0 transparent; }
+.tr-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+.tr-acts .btn { flex: 1 1 auto; }
+.tr-in, .tr-in:hover { background: var(--blue-soft); color: var(--accent); }
+
+.tr-low .tr-grams { padding-bottom: 12px; }
+.tr-gram + .tr-gram { border-top: 1px solid var(--line); }
+.tr-gram button { display: flex; align-items: center; justify-content: space-between; gap: 14px; width: 100%; min-height: 62px; padding: 10px 0; border: 0;
+  background: none; color: var(--ink); text-align: left; cursor: pointer; }
+.tr-gram button > span { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 14px; min-width: 0; }
+.tr-gram button b { min-width: 190px; font-family: var(--ui), var(--han); font-size: 19px; font-weight: 500; line-height: 1.45; color: var(--accent); }
+.tr-gram button span span { font-size: 15px; line-height: 1.45; }
+.tr-gram .mi { color: var(--ink-2); transition: transform .18s ease; }
+.tr-gram button[aria-expanded="true"] .mi { transform: rotate(180deg); }
+.tr-gram div { margin: -2px 34px 16px 0; }
+.tr-gram p { margin: 0; line-height: 1.55; color: var(--ink-2); }
+/* (the sentence again, only where the one above is out of sight) */
+.tr-ex { display: none; margin-bottom: 6px; font-size: 20px; line-height: 1.6; color: var(--ink-2); }
+.tr-low.long .tr-ex { display: block; }
+.tr-ex mark { padding: 1px 3px; border-radius: 5px; background: var(--accent-soft); color: var(--ink); }
+.tr-found { margin: 8px 0 6px; }
+.tr-key { display: flex; gap: 16px; padding: 22px 26px; border-radius: var(--radius); background: var(--accent-soft); }
+.tr-key > .mi { flex: none; width: 28px; height: 28px; color: var(--accent); }
+.tr-key p { margin: 2px 0 0; }
+.tr-key .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.tr-side > .tr-key:not(:first-child) { flex: none; }
+
+.tr-key-row input { flex: 1 1 220px; min-width: 0; padding: 10px 14px; }   /* (the key's field, in Settings) */
+
+@container (max-width: 860px) {
+  .tr-main, .tr-low { grid-template-columns: minmax(0, 1fr); }
+  .tr-read { min-height: 0; }
+  #app .tr-type textarea { min-height: 84px; }
+  .tr-ex { display: block; }
+  .tr-low > .tr-word { position: static; }
 }
-.tr-pick:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
-.tr-result.tr-from-py { margin-bottom: 4px; }
-@media (max-width: 600px) { .tr-py-line, .tr-pick { font-size: 24px; } }
+@container (max-width: 560px) {
+  .tr-page > * { --tr-gap: 12px; }
+  .tr-type, .tr-read { padding: 14px; }
+  .tr-low .card, .tr-key { padding: 16px 14px; }
+  .tr-low .tr-grams { padding-bottom: 4px; }
+  .tr-dirs { margin: -4px -4px 0; }
+  #app .tr-page .tr-dirs button { min-height: 44px; }
+  .tr-page .btn, .tr-go .linkish { min-height: 44px; }
+  .tr-page .btn.quiet { padding-inline: 13px; }
+  #app .tr-page .tr-under button { min-height: 38px; }
+  .tr-en { font-size: 21px; }
+  .tr-lines { margin-inline: -4px; }
+  .tr-w { padding-inline: 4px; }
+  .tr-w b, .tr-p { font-size: 30px; }
+  .tr-whole { font-size: 28px; }
+  .tr-gram button b { min-width: 0; }
+  .tr-look .tr-row > span { flex-basis: 84px; font-size: 15px; }
+}
+@media (prefers-reduced-motion: reduce) { .tr-w, .tr-tile, .tr-mini, .tr-gram .mi, .tr-tries .mi { transition: none; } .tr-read .tr-word { animation: none; } }
 
 /* ---- the study page's chart of items learned (drawLearnedChart in study.js) ---- */
 .lc-sound { --c: var(--lx-sound); } .lc-comp { --c: var(--lx-comp); } .lc-char { --c: var(--lx-char); }
@@ -2462,8 +2529,8 @@ a, button, summary, label, input, select, .tile, .reading-pane .w { -webkit-tap-
 @media (hover: hover) and (pointer: fine) {
   .btn:not(:disabled):not(.topbar .btn):hover { transform: translateY(-1px); box-shadow: 0 calc(var(--edge) + 1px) 0 var(--rim); }
   .btn:not(:disabled):active { transform: translateY(var(--edge)); box-shadow: 0 0 0 var(--rim); }
-  .rs-item, .tr-card, a.chip, .lx-chip { transition: transform .15s var(--m-ease), box-shadow .15s var(--m-ease), border-color .12s ease; }
-  .rs-item:hover, .tr-card:hover, a.chip:hover, .lx-chip:hover { transform: translateY(-2px); }
+  .rs-item, a.chip, .lx-chip { transition: transform .15s var(--m-ease), box-shadow .15s var(--m-ease), border-color .12s ease; }
+  .rs-item:hover, a.chip:hover, .lx-chip:hover { transform: translateY(-2px); }
   .tile { transition: transform .12s var(--m-ease), box-shadow .12s ease, background-color .12s ease, border-color .12s ease; }
 }
 
@@ -2480,11 +2547,8 @@ a, button, summary, label, input, select, .tile, .reading-pane .w { -webkit-tap-
 .rs-item:nth-child(4) { animation-delay: 120ms; } .rs-item:nth-child(n+5) { animation-delay: 160ms; }
 
 /* a new translation: its word cards come in one by one */
-.m-stagger .tr-cards > * { animation: m-rise .4s var(--m-ease) backwards; }
-.m-stagger .tr-cards > :nth-child(2) { animation-delay: 50ms; } .m-stagger .tr-cards > :nth-child(3) { animation-delay: 100ms; }
-.m-stagger .tr-cards > :nth-child(4) { animation-delay: 150ms; } .m-stagger .tr-cards > :nth-child(5) { animation-delay: 200ms; }
-.m-stagger .tr-cards > :nth-child(6) { animation-delay: 250ms; } .m-stagger .tr-cards > :nth-child(n+7) { animation-delay: 300ms; }
-.m-stagger .tr-gram, .m-stagger .tr-result { animation: m-rise .45s .12s var(--m-ease) backwards; }
+.m-stagger :is(.tr-row, .tr-en) { animation: m-rise .4s var(--m-ease) backwards; }
+.m-stagger .tr-row:nth-child(2) { animation-delay: 60ms; } .m-stagger .tr-row:nth-child(3) { animation-delay: 120ms; } .m-stagger .tr-row:nth-child(n+4) { animation-delay: 180ms; }
 
 /* the tutorial: the card rises once, then slides turn */
 .tour-card.turning { animation: none; }
@@ -2567,7 +2631,7 @@ a, button, summary, label, input, select, .tile, .reading-pane .w { -webkit-tap-
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; }
-  .btn:not(:disabled):hover, .rs-item:hover, .tr-card:hover, a.chip:hover, .lx-chip:hover { transform: none; }
+  .btn:not(:disabled):hover, .rs-item:hover, a.chip:hover, .lx-chip:hover { transform: none; }
 }
 
 /* ---- the setup guides' pictures (tour.js: sync, api) ---- */
@@ -3211,12 +3275,12 @@ html.vt-recolour::view-transition-new(root) { animation: m-fade .25s ease both; 
 ::view-transition-old(hz-tabs) { display: none; }
 ::view-transition-new(hz-tabs) { animation: none; opacity: 1; }
 
-.btn, .xs-tile, .tn-tone, .tn-play, .ls-tile, .tile, .cb-grade, .rv-tool, .gr-tile, .gr-spot, .rs-item, .tr-card, a.chip, .lx-chip, .filters button, .filters a, .tn-slot {
+.btn, .xs-tile, .tn-tone, .tn-play, .ls-tile, .tile, .cb-grade, .rv-tool, .gr-tile, .gr-spot, .rs-item, a.chip, .lx-chip, .filters button, .filters a, .tn-slot {
   transition: transform .18s var(--m-ease), box-shadow .18s var(--m-ease), filter .15s ease,
     background-color .15s ease, border-color .15s ease, color .15s ease, opacity .15s ease;
 }
 .btn:active, .xs-tile:active, .tn-tone:active, .tn-play:active, .ls-tile:active, .tile:active, .cb-grade:active, .rv-tool:active, .gr-tile:active, .gr-spot:active,
-.rs-item:active, .tr-card:active, a.chip:active, .lx-chip:active, .filters button:active, .filters a:active { transition-duration: .05s; }
+.rs-item:active, a.chip:active, .lx-chip:active, .filters button:active, .filters a:active { transition-duration: .05s; }
 a { transition: color .12s ease; }
 
 
@@ -3234,7 +3298,7 @@ a { transition: color .12s ease; }
 
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-new(root), ::view-transition-group(*) { animation: none !important; }
-  .btn, .xs-tile, .tn-tone, .tn-play, .ls-tile, .tile, .cb-grade, .rv-tool, .gr-tile, .gr-spot, .rs-item, .tr-card, a.chip, .lx-chip, .filters button, .filters a, .tn-slot,
+  .btn, .xs-tile, .tn-tone, .tn-play, .ls-tile, .tile, .cb-grade, .rv-tool, .gr-tile, .gr-spot, .rs-item, a.chip, .lx-chip, .filters button, .filters a, .tn-slot,
   body::after, details::details-content { transition: none; }
 }
 
@@ -5047,21 +5111,18 @@ a.pt-tile.pt-item:focus-visible { outline: 3px solid var(--accent); outline-offs
 .ph-band-chat .ph-chat { width: 100%; } .ph-band-chat .example { text-align: left; } .ph-band-chat .ph-big .ex-zh { font-size: 26px; }
 
 /* ======================================================================
-   Words, redrawn (2026-11): one white tile. The lists as a segmented bar, then the status
-   filter and a filter box; the words in two columns of short rows, each word a card as the
-   character lists' are, its pinyin and meaning on one line, its status one button.
+   Lists in one white tile: a segmented bar of lists, the status filter and a filter box. An
+   HSK level's vocabulary, under its characters, is words in two columns of short rows: each a
+   card as the character lists' are, its pinyin and meaning on one line, its status one button.
    ====================================================================== */
 .wd-list { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 2px 4px rgb(60 50 30 / .04); overflow: hidden; }
 .wd-bar { display: grid; gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--line); }
 .wd-src { display: flex; gap: 2px; padding: 3px; border-radius: 99px; background: var(--bg); overflow-x: auto; scrollbar-width: none; }
-.wd-src a, .wd-filters a { flex: none; padding: 7px 14px; border-radius: 99px; font-size: 13px; font-weight: 600; color: var(--ink-2); white-space: nowrap; }
+.wd-src a { flex: none; padding: 7px 14px; border-radius: 99px; font-size: 13px; font-weight: 600; color: var(--ink-2); white-space: nowrap; }
 /* (the lists share the bar's whole width between them; more than fit, and it scrolls) */
 .wd-src a { flex: 1 0 auto; text-align: center; }
-.wd-src a:hover, .wd-filters a:hover { text-decoration: none; color: var(--ink); }
+.wd-src a:hover { text-decoration: none; color: var(--ink); }
 .wd-src a.on { background: var(--pick); color: var(--pick-ink); }
-.wd-filters { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
-.wd-filters a { padding: 6px 12px; }
-.wd-filters a.on { background: var(--pick); color: var(--pick-ink); }
 .wd-q { flex: 1; min-width: 180px; display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; border-radius: 99px; background: var(--bg); color: var(--ink-3); }
 .wd-q svg { width: 14px; height: 14px; flex: none; }
 .wd-q input { flex: 1; min-width: 0; border: 0; background: none; font: inherit; font-size: 13px; color: var(--ink); outline: none; padding: 0; }
@@ -5094,15 +5155,12 @@ a.pt-tile.pt-item:focus-visible { outline: 3px solid var(--accent); outline-offs
 .wd-add svg { width: 15px; height: 15px; }
 .wd-add-gap { flex: none; width: 30px; }
 .wd-st:focus-visible, .wd-add:focus-visible, .wd-text:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
-.wd-foot { border-top: 1px solid var(--line); padding: 10px 16px; }
-.wd-foot .pager { margin: 0; }
 /* the pager: Previous at the left, the page in the middle, Next at the right */
 .pager { display: grid; grid-template-columns: 1fr auto 1fr; }
 .pager > :first-child { justify-self: start; }
 .pager > :nth-child(2) { justify-self: center; }
 .pager > :last-child { justify-self: end; }
 .pager > * { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; }
-.wd-foot > .muted { display: block; padding: 10px 0; text-align: center; }
 .wd-empty { padding: 24px 16px; margin: 0; }
 .wd-row[hidden] { display: none; }
 .hsk-vocab .wd-list { margin-top: 14px; }
@@ -6261,10 +6319,9 @@ a.pn-main:hover .han { color: var(--accent); }
 /* ---- the filters over a list: which list, then which status, then the filter box ---- */
 @media (max-width: 600px) {
   .wd-bar { padding: 12px; }
-  .wd-filters, .cb-filters { gap: 8px 4px; }
-  .wd-filters a, .cb-filters button { padding-inline: 10px; }
-  .wd-filters .wd-q, .cb-filters .wd-q { flex: 1 1 150px; min-width: 150px; height: 40px; }
-  .wd-filters .wd-q { flex-basis: 100%; }
+  .cb-filters { gap: 8px 4px; }
+  .cb-filters button { padding-inline: 10px; }
+  .cb-filters .wd-q { flex: 1 1 150px; min-width: 150px; height: 40px; }
   #app .wd-q input { font-size: 16px; }               /* (under 16px, iOS zooms the page in on it) */
 }
 
@@ -6272,7 +6329,7 @@ a.pn-main:hover .han { color: var(--accent); }
 @media (max-width: 900px), (pointer: coarse) {
   .wd-st { height: 36px; }
   .wd-add { width: 36px; height: 36px; } .wd-add-gap { width: 36px; }
-  .wd-src a, .wd-filters a, .cb-filters button { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; box-sizing: border-box; }
+  .wd-src a, .cb-filters button { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; box-sizing: border-box; }
   .ph-speed button, .lc-key, .pn-open, .ph-bar-acts .btn.small, #app .seg button { min-height: 36px; }
   .tabs:not(.hub-tabs) a { display: inline-flex; align-items: center; min-height: 40px; box-sizing: border-box; }
   /* small links beside a heading: their reach grows, the line they are on doesn't */
@@ -6282,7 +6339,7 @@ a.pn-main:hover .han { color: var(--accent); }
 #app .ord-bar small, #app .tbox small { font-size: 11px; }
 /* the smallest phones: the three statuses still on one line */
 @media (max-width: 359px) {
-  .wd-filters a, .cb-filters button { padding-inline: 7px; font-size: 12.5px; }
+  .cb-filters button { padding-inline: 7px; font-size: 12.5px; }
   .cb-filters .wd-q { min-width: 130px; flex-basis: 130px; }
 }
 
@@ -6717,3 +6774,32 @@ html.kb-open .ln-acts { display: none; }
 .rk .ns-sent { margin: 0 0 8px; } .rk .ns-en { margin: 0; } .rk .ns-py { color: inherit; }
 .rk .ns-gap { border-color: var(--k); }
 .rk .ns-gap.ok { color: var(--ok-ink); border-color: var(--green); } .rk .ns-gap.bad { color: var(--bad); border-color: var(--bad); }
+
+/* ======================================================================
+   The Words page: the Characters page's board, its tiles wide enough for a word. A long
+   word is written smaller, and past five characters on two lines.
+   ====================================================================== */
+.tilegrid.words { grid-template-columns: repeat(auto-fill, minmax(86px, 1fr)); justify-content: stretch; gap: 8px 6px; }
+.tilegrid.words .tile { width: 100%; box-sizing: border-box; }
+.tilegrid.words .tile.learning { --blue-edge: color-mix(in srgb, var(--blue) 76%, #000); }   /* (in lessons: blue on blue) */
+.tilegrid.words .g { white-space: nowrap; }
+.tilegrid.words .g3 { font-size: 22px; line-height: 27.6px; }
+.tilegrid.words .g4 { font-size: 18px; line-height: 27.6px; }
+.tilegrid.words .g5 { font-size: 14px; line-height: 27.6px; }
+.tilegrid.words .g6 { max-width: 100%; font-size: 12px; line-height: 14px; white-space: normal; word-break: break-all; text-wrap: balance; }
+@media (max-width: 600px) {
+  .tilegrid.words { grid-template-columns: repeat(auto-fill, minmax(74px, 1fr)); gap: 8px 4px; }
+  .tilegrid.words .g3 { font-size: 21px; } .tilegrid.words .g4 { font-size: 16.5px; } .tilegrid.words .g5 { font-size: 13px; }
+  .tilegrid.words .g6 { font-size: 11px; line-height: 13px; }
+}
+/* its menu says what the word is, over the ways to mark it */
+#tile-menu:has(b) { gap: 6px; box-sizing: border-box; width: 216px; padding: 11px 10px 10px; border: 1px solid var(--line); text-align: center; }
+#tile-menu b { font-size: 15px; font-weight: 600; line-height: 1.35; color: var(--ink); }
+#tile-menu span { margin: -4px 0 3px; font-size: 13px; line-height: 1.4; color: var(--ink-2); }
+#tile-menu:has(b) button, #tile-menu a { box-sizing: border-box; display: flex; align-items: center; justify-content: center; gap: 7px; width: 100%; height: 32px;
+  border: 1px solid var(--line-2); border-radius: 999px; font-size: 13px; font-weight: 600; line-height: 1; }
+#tile-menu:has(b) button[data-s="learned"] { border-color: var(--green); }
+#tile-menu button.add, #tile-menu a { border-color: var(--blue); color: var(--accent); }
+#tile-menu a { background: var(--blue-soft); text-decoration: none; }
+#tile-menu a svg { width: 16px; height: 16px; }
+@media (max-width: 900px), (pointer: coarse) { #tile-menu:has(b) button, #tile-menu a { height: 40px; } }

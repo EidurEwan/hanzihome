@@ -1,10 +1,12 @@
 /* translate.js — a translator between English and Chinese (#/translate).
  *
  * Type or paste either language, or Chinese written in pinyin (with tone marks, tone
- * numbers or none). The Chinese side, whichever it is, comes back as
- * word cards: each word with its pinyin and the meaning it has in this sentence,
- * coloured by how well you know it, opening its word or character page. Under them,
- * the grammar the sentence uses, explained.
+ * numbers or none), on the left; read it on the right. The Chinese side, whichever it
+ * is, is a sentence of words, each with its pinyin over it and, under it, the meaning it
+ * has here or its job in the sentence, on a line that says how well you know it. One
+ * word at a time is explained on the word card below, which marks it Known or puts it in
+ * your lessons. Beside the card, the grammar the sentence uses, a row a point: an open
+ * one shows its words in the sentence.
  *
  * Two ways to get there:
  *   - With a Google AI Studio key (Settings → Translator; the free ones work), Google's
@@ -55,7 +57,8 @@ function looksLikePinyin(text) {
 }
 
 /* kept while the app is open, so a word's page and back finds the translation again */
-const trState = { text: '', dir: 'auto', result: null, busy: false };
+const trState = { text: '', dir: 'auto', result: null, busy: false, under: 'mean',   // under each word: 'mean' or 'job'
+  sel: -1, open: -1 };                       // the word on the card, and the grammar point that is open
 
 // ------------------------------------------------------------------- Gemini
 
@@ -370,38 +373,80 @@ async function translateOffline(text, dir) {
 
 // --------------------------------------------------------------------- page
 
-async function pageTranslate() {
-  const _live = stillHere();   // (a newer page drawn meanwhile: this one stops)
-  const key = !!trKey();
-  app.innerHTML = `<h1 class="page-title">Translate</h1>
-    <section class="card tr-in">
-      <textarea id="tr-text" maxlength="${TR_MAX}" placeholder="Type or paste English, Chinese, or pinyin (ni3 hao3, nǐ hǎo or ni hao)…" lang="zh-CN"
-        autocapitalize="off" spellcheck="false">${esc(trState.text)}</textarea>
-      <div class="tr-bar">
-        <div class="seg" id="tr-dir" role="group" aria-label="Direction">
-          ${[['auto', 'Auto'], ['en-zh', 'English → 中文'], ['zh-en', '中文 → English'], ['py-en', 'Pinyin → English']].map(([v, l]) =>
-            `<button data-dir="${v}" class="${trState.dir === v ? 'on' : ''}">${l}</button>`).join('')}
-        </div>
-        <span class="small muted" id="tr-count"></span>
-        <button class="btn" id="tr-go">Translate</button>
-      </div>
-      ${miNotes(key ? [['talk', 'Translated by Gemini: the text is sent to Google'], ['book', 'Offline once the free limit is reached']]
-        : [['book', 'Offline, word by word'], ['talk', '<a href="#/settings">Add a free Google AI key</a> for whole sentences']], 'tr-mode')}
-    </section>
-    <div id="tr-out"></div>`;
+const TR_TRY = ['Although it was raining, we still walked to the restaurant.', '你把我的书放在哪儿了？', 'wo men yi qi qu chi fan'];
 
-  const ta = document.getElementById('tr-text'), count = document.getElementById('tr-count');
-  const showCount = () => { count.textContent = ta.value.length > TR_MAX * 0.8 ? `${ta.value.length} / ${TR_MAX}` : ''; };
-  ta.addEventListener('input', () => { trState.text = ta.value; showCount(); });
+async function pageTranslate() {
+  app.innerHTML = `<h1 class="page-title">Translate</h1>
+    <div class="tr-page">
+      <section class="card tr-main">
+        <div class="tr-type">
+          <div class="seg tr-dirs" id="tr-dir" role="group" aria-label="What you are typing">
+            ${[['auto', 'Auto', 'Find the language by itself'], ['en-zh', 'English', 'English to Chinese'], ['zh-en', '中文', 'Chinese to English'], ['py-en', 'Pinyin', 'Pinyin to English']].map(([v, l, t]) =>
+              `<button type="button" data-dir="${v}" title="${t}" aria-pressed="${trState.dir === v}" class="${trState.dir === v ? 'on' : ''}">${l}</button>`).join('')}
+          </div>
+          <textarea id="tr-text" maxlength="${TR_MAX}" aria-label="Text to translate" placeholder="Type English, Chinese or pinyin" lang="zh-CN"
+            autocapitalize="off" spellcheck="false">${esc(trState.text)}</textarea>
+          <div class="tr-go">
+            <button type="button" class="linkish" id="tr-clear">${mi('close', 'at')}Clear</button>
+            <span class="small muted" id="tr-count"></span>
+            <button type="button" class="btn" id="tr-go">Translate</button>
+          </div>
+        </div>
+        <div class="tr-read" id="tr-out"></div>
+      </section>
+      <div class="tr-low" id="tr-low"></div>
+    </div>`;
+
+  const ta = document.getElementById('tr-text'), count = document.getElementById('tr-count'), clear = document.getElementById('tr-clear');
+  const typed = () => {
+    count.textContent = ta.value.length > TR_MAX * 0.8 ? `${ta.value.length} / ${TR_MAX}` : '';
+    clear.hidden = !ta.value;
+  };
+  const direction = d => {
+    trState.dir = d;
+    document.querySelectorAll('#tr-dir button').forEach(x => {
+      x.classList.toggle('on', x.dataset.dir === d);
+      x.setAttribute('aria-pressed', x.dataset.dir === d);
+    });
+  };
+  ta.addEventListener('input', () => { trState.text = ta.value; typed(); });
   ta.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); runTranslate(); } });
-  showCount();
-  document.querySelectorAll('#tr-dir button').forEach(b => b.addEventListener('click', () => {
-    trState.dir = b.dataset.dir;
-    document.querySelectorAll('#tr-dir button').forEach(x => x.classList.toggle('on', x === b));
-  }));
+  typed();
+  document.querySelectorAll('#tr-dir button').forEach(b => b.addEventListener('click', () => direction(b.dataset.dir)));
   document.getElementById('tr-go').addEventListener('click', runTranslate);
+  clear.addEventListener('click', () => {
+    if (trState.busy) return;
+    trState.text = ta.value = '';
+    trState.result = null;
+    typed();
+    drawStart();
+    ta.focus({ preventScroll: true });
+  });
+  document.getElementById('tr-out').addEventListener('click', e => {
+    const b = e.target.closest('button[data-try]');
+    if (!b) return;
+    trState.text = ta.value = TR_TRY[+b.dataset.try];
+    typed();
+    direction('auto');
+    runTranslate();
+  });
   if (trState.result) drawTranslation(trState.result);
-  else if (!trState.text) ta.focus({ preventScroll: true });
+  else {
+    drawStart();
+    if (!trState.text) ta.focus({ preventScroll: true });
+  }
+}
+
+/* before anything is translated: three to try, and how it will be done */
+function drawStart() {
+  const out = document.getElementById('tr-out');
+  if (!out) return;
+  out.className = 'tr-read';
+  out.innerHTML = `<h2>Try one</h2>
+    <div class="tr-tries">${TR_TRY.map((t, i) => `<button type="button" data-try="${i}"><span>${zhOne(t)}</span>${mi('next', 'at')}</button>`).join('')}</div>
+    <p class="small muted tr-how">${trKey() ? 'Gemini translates it: the text is sent to Google.'
+      : 'Word by word, offline. <a href="#/settings">Add a free Google AI key</a> for whole sentences.'}</p>`;
+  document.getElementById('tr-low').innerHTML = '';
 }
 
 async function runTranslate() {
@@ -412,8 +457,10 @@ async function runTranslate() {
   trState.busy = true;
   btn.disabled = true;
   btn.textContent = 'Translating…';
-  out.innerHTML = `<section class="card m-skeleton" aria-busy="true"><p class="m-loading" id="tr-wait" role="status"><span>Translating</span><i></i><i></i><i></i></p>
-    <b></b><b></b><b class="short"></b><div class="m-skel-cards">${'<i></i>'.repeat(5)}</div></section>`;
+  out.className = 'tr-read';
+  out.innerHTML = `<div class="m-skeleton" aria-busy="true"><p class="m-loading" id="tr-wait" role="status"><span>Translating</span><i></i><i></i><i></i></p>
+    <b></b><b></b><b class="short"></b></div>`;
+  document.getElementById('tr-low').innerHTML = '';
   const note = msg => { const el = document.querySelector('#tr-wait span'); if (el) el.textContent = msg.replace(/…$/, ''); };
   let result, problem = '';
   try {
@@ -439,9 +486,10 @@ async function runTranslate() {
   await optional(need.words());                // to know which words have a page of their own
   if (result) result.problem = problem;
   trState.result = result;
+  trState.sel = trState.open = -1;
   if (currentPath() === '/translate') {
     drawTranslation(trState.result);
-    Motion.play(document.getElementById('tr-out'), 'm-stagger');   // a new translation: its cards come in one by one
+    Motion.play(document.getElementById('tr-out'), 'm-stagger');   // a new translation: its lines come in one by one
   }
 }
 
@@ -453,144 +501,307 @@ function trHref(w) {
   return '#/search/' + encodeURIComponent(k);
 }
 
-function trCard(x) {
-  if (!hasHan(x.text)) return `<span class="tr-punct">${esc(x.text)}</span>`;
-  return `<a class="tr-card ${wordState(learnKey(x.text))}" href="${trHref(x.text)}">
-    <span class="han">${zhOne(x.text)}</span><span class="tr-pin">${esc(x.pinyin || '')}</span>
-    <span class="tr-mean">${esc(x.meaning || '').replace(/\//g, '/<wbr>')}</span></a>`;
+/* Known, in your lessons, or neither: as the word's tile on the Words page says */
+const trStatus = x => WORD_BOARD.state(learnKey(x.text));
+
+/* each word's job in the sentence, from Gemini's line ("我 (subject) · 昨天 (time) · …"):
+   [the part it belongs to, the part's label] a word, or null when the line doesn't follow the
+   words (then it is shown as it is) */
+function trJobs(structure, words) {
+  const parts = String(structure || '').trim().replace(/[.。]$/, '').split(/\s*[·;；]\s*/).filter(Boolean).map(p => p.match(/^(.+?)\s*[(（](.+)[)）]$/));
+  if (parts.length < 2 || parts.some(p => !p)) return null;
+  const han = s => [...s].filter(isHan).join('');
+  const text = words.map(x => han(x.text)).join(''), jobs = words.map(() => null);
+  let from = 0;
+  parts.forEach(([, part, label], n) => {
+    const p = han(part), at = p ? text.indexOf(p, from) : -1;
+    if (at < 0) return;
+    from = at + p.length;
+    let i = 0;
+    words.forEach((x, k) => { const w = han(x.text); if (w && i >= at && i < from) jobs[k] = [n, label]; i += w.length; });
+  });
+  return new Set(jobs.filter(Boolean).map(j => j[0])).size > 1 ? jobs : null;
+}
+
+/* a grammar point's pattern and what it means: "了 after the verb: completed action" */
+function trPoint(g) {
+  const title = String(g.title || ''), up = s => s.charAt(0).toUpperCase() + s.slice(1);
+  const m = title.match(/^(.{1,40}?)\s*[:：]\s*(.+)$/);
+  if (m && hasHan(m[1])) return [m[1], up(m[2])];
+  const ws = [...new Set((g.words || []).filter(w => w && hasHan(w)))];
+  return ws.length && ws.length < 4 && ws.join('').length < 11 ? [ws.join(' … '), up(title)] : ['', up(title)];
+}
+
+/* what a character of a word is on its own: [character, pinyin (as the word has it), meaning] */
+function trParts(w) {
+  const k = learnKey(w), cs = [...k].filter(c => isHan(c) && HZ.index[c]);
+  if (cs.length < 2 || cs.length > 4) return [];
+  const e = HZ.words && wordEntries(k)[0], pins = e ? String(e[2]).split(/\s+/) : [];
+  return cs.map((c, i) => [c, pins.length === cs.length ? pins[i].toLowerCase() : HZ.index[c][2],
+    String(HZ.index[c][3] || '').split(/[;,]\s*/)[0]]);
 }
 
 function drawTranslation(r) {
-  const out = document.getElementById('tr-out');
+  const out = document.getElementById('tr-out'), low = document.getElementById('tr-low');
   if (!out) return;
-  const zhText = (r.words || []).map(x => x.text).join('');
-  const fresh = (r.words || []).filter(x => hasHan(x.text) && wordState(learnKey(x.text)) === 'new'
-    && !Store.item(learnKey(x.text)));
-  const unique = [...new Map(fresh.map(x => [learnKey(x.text), x])).values()];
-  const chips = ws => ws.filter(Boolean).map(w => `<span class="tr-chip han">${zhOne(w)}</span>`).join('');
-  const squash = s => String(s || '').replace(/\s+/g, '');
-  // the words line up with the translation: each word's pinyin can sit over it
-  const lined = r.dir === 'en-zh' && (r.words || []).length && squash(zhText) === squash(r.translation);
-  /* the sentence with a grammar point's words marked in it: the pattern where it is, not on its own */
-  const marked = ws => {
-    const on = new Array(zhText.length).fill(false);
-    let any = false;
-    ws.filter(Boolean).forEach(w => {
-      for (let i = zhText.indexOf(w); i >= 0; i = zhText.indexOf(w, i + w.length)) {
-        for (let j = i; j < i + w.length; j++) on[j] = true;
-        any = true;
+  const words = r.words || [], zhText = words.map(x => x.text).join('');
+  // the words that can be tapped: the sentence's, or the dictionary's for each English word
+  const picks = (r.lookup || []).length ? r.lookup.flatMap(l => l.hits) : words;
+  const jobs = r.structure ? trJobs(r.structure, words) : null;
+  const api = r.source === 'api', english = api && r.dir !== 'en-zh' ? r.translation : '';
+  const spoken = zhText || (r.dir === 'en-zh' ? r.translation : '');
+
+  const wordBtn = (x, i) => `<button type="button" class="tr-w ${trStatus(x)}" data-i="${i}" aria-pressed="false">
+    <i>${esc(x.pinyin || '')}</i><b class="han" lang="zh-CN">${zhOne(x.text)}</b>${r.lookup ? '' : `<small class="tr-mean">${esc(x.meaning || '').replace(/\//g, '/<wbr>')}</small>`}</button>`;
+
+  /* the sentence, a clause a line: words, each with the punctuation after it (or an opening
+     bracket before it), in the groups that share a job */
+  const sentence = () => {
+    const rows = [[]];
+    let before = '';
+    const mark = t => {
+      const row = rows[rows.length - 1], last = row[row.length - 1] || (rows[rows.length - 2] || []).slice(-1)[0];
+      if (/[“‘「『《〈（(【[]/.test(t) || !last) { before += t; return; }
+      last.after += t;                                        // (a quote closed after its full stop goes up to it too)
+      if (row.length && /[，。！？；：…,.!?;:]/.test(t)) rows.push([]);
+    };
+    const put = (x, i) => { rows[rows.length - 1].push({ x, i, before, after: '', job: jobs && jobs[i] }); before = ''; };
+    words.forEach((x, i) => {
+      if (hasHan(x.text)) { put(x, i); return; }
+      // between the words: punctuation, and now and then a number or a name in letters
+      for (const t of x.text.match(/[\p{L}\p{N}]+(?:[.,:'’%-]*[\p{L}\p{N}]+)*%?|\S/gu) || []) {
+        if (/[\p{L}\p{N}]/u.test(t)) put({ text: t }, i); else mark(t);
       }
     });
-    if (!any) return '';
-    let html = '', run = '', state = on[0];
-    const flush = () => { if (run) html += state ? `<mark>${esc(run)}</mark>` : esc(run); run = ''; };
-    [...zhText].forEach((c, i) => { if (on[i] !== state) { flush(); state = on[i]; } run += c; });
-    flush();
-    return `<p class="tr-gram-line han">${html}</p>`;
-  };
-  // "生活 (subject) · 就像 (verb)": each part as a block with its job under it
-  const structure = s => {
-    const parts = String(s).trim().replace(/[.。]$/, '').split(/\s*[·;；]\s*/).filter(Boolean).map(p => p.match(/^(.+?)\s*[(（]([^)）]+)[)）]$/));
-    if (parts.length < 2 || parts.some(p => !p)) return `<p class="tr-structure"><b>Structure:</b> ${esc(s)}</p>`;
-    return `<div class="tr-struct"><h3 class="tr-sub">Structure</h3><div class="tr-struct-row">${parts.map(p =>
-      `<span class="tr-seg"><span class="han">${zhOne(p[1])}</span><small>${esc(p[2])}</small></span>`).join('')}</div></div>`;
+    const punct = t => (t ? `<span class="tr-p han" lang="zh-CN">${esc(t)}</span>` : '');
+    const cell = c => `<span class="tr-c">${punct(c.before)}${hasHan(c.x.text) ? wordBtn(c.x, c.i) : `<span class="tr-p plain">${esc(c.x.text)}</span>`}${punct(c.after)}</span>`;
+    return rows.filter(row => row.length).map(row => {
+      const groups = [];
+      row.forEach(c => {
+        const last = groups[groups.length - 1];
+        if (last && c.job && last.job && last.job[0] === c.job[0]) last.cells.push(c); else groups.push({ job: c.job, cells: [c] });
+      });
+      return `<div class="tr-row">${groups.map(g => `<span class="tr-g"><span class="tr-gw">${g.cells.map(cell).join('')}</span><small class="tr-job">${esc(g.job ? g.job[1] : '')}</small></span>`).join('')}</div>`;
+    }).join('');
   };
 
-  let top = '';
-  if (r.source === 'api') {
-    top = r.dir === 'en-zh'
-      ? lined
-        ? `<p class="tr-ruby-line">${r.words.map(x => hasHan(x.text)
-            ? `<span class="tr-ruby"><i>${esc(x.pinyin || '')}</i><span class="han">${zhOne(x.text)}</span></span>`
-            : `<span class="tr-ruby tr-ruby-p"><i></i><span class="han">${esc(x.text)}</span></span>`).join('')}</p>`
-        : `<p class="tr-result han">${zhOne(r.translation)}</p><p class="tr-result-pin">${esc(r.pinyin)}</p>`
-      : r.dir === 'py-en'
-        ? `<p class="tr-result han tr-from-py">${zhOne(zhText)}</p><p class="tr-result">${esc(r.translation)}</p>`
-        : `<p class="tr-result">${esc(r.translation)}</p>`;
-  } else if ((r.dir === 'zh-en' || r.dir === 'py-en') && r.gloss) {
-    top = `<p class="tr-gloss"><b>Word by word:</b> ${esc(r.gloss)}</p>
-      <p class="small muted">A reading of each word in context, not a translation. ${trKey() ? '' : '<a href="#/settings">Add a free Google AI Studio key</a> (<button class="linkish" data-guide="api">show me how</button>) for a whole translation.'}</p>`;
+  /* a grammar point's words: where they are in the sentence, and the sentence with them marked
+     (shown where the sentence itself is too far up to see) */
+  const spots = ws => {
+    const on = new Array(zhText.length).fill(false);
+    (ws || []).filter(Boolean).forEach(w => {
+      for (let i = zhText.indexOf(w); i >= 0; i = zhText.indexOf(w, i + w.length)) on.fill(true, i, i + w.length);
+    });
+    return on;
+  };
+  const litWords = on => { let at = 0; return words.map(x => { const a = at; at += x.text.length; return hasHan(x.text) && on.slice(a, at).some(Boolean); }); };
+  const marked = on => {
+    const first = on.indexOf(true);
+    if (first < 0) return '';
+    let a = first, b = first;
+    while (a > 0 && !/[。！？!?；;\n]/.test(zhText[a - 1])) a--;
+    while (b < zhText.length - 1 && !/[。！？!?；;\n]/.test(zhText[b])) b++;
+    while (/[”’」』）)]/.test(zhText[b + 1] || '')) b++;
+    let html = '';
+    for (let i = a; i <= b;) {
+      let j = i;
+      while (j <= b && on[j] === on[i]) j++;
+      html += on[i] ? `<mark>${zhOne(zhText.slice(i, j))}</mark>` : zhOne(zhText.slice(i, j));
+      i = j;
+    }
+    return `<span class="tr-ex han" lang="zh-CN">${html}</span>`;
+  };
+
+  // ---- the right-hand side
+  const pyAlts = (r.pinyinWords || []).some(x => x.alts && x.alts.length);
+  const notes = [r.notes ? esc(r.notes) : '',
+    pyAlts ? 'Wrong character? Tap it to choose another with the same sound.' : '',
+    (r.unknown || []).length ? `Not pinyin: <b>${esc(r.unknown.join(', '))}</b>.` : ''].filter(Boolean);
+  const body = zhText
+    ? `${english ? `<p class="tr-en">${esc(english)}</p>` : ''}<div class="tr-lines" data-under="${jobs ? trState.under : 'mean'}">${sentence()}</div>
+       ${r.structure && !jobs ? `<p class="small muted tr-plain">${esc(r.structure)}</p>` : ''}`
+    : r.lookup ? `<div class="tr-look">${r.lookup.length ? (n => r.lookup.map(l => `<div class="tr-row"><span>${esc(l.term)}</span>${
+        l.hits.length ? l.hits.map(x => wordBtn(x, n++)).join('') : '<small class="muted">Nothing found</small>'}</div>`).join(''))(0) : '<p class="muted">No words to look up here.</p>'}</div>`
+    : r.translation ? `<p class="${r.dir === 'en-zh' ? 'tr-whole han' : 'tr-en'}">${r.dir === 'en-zh' ? zhOne(r.translation) : esc(r.translation)}</p>
+       ${r.pinyin ? `<p class="muted">${esc(r.pinyin)}</p>` : ''}` : '';
+  out.className = 'tr-read';
+  out.innerHTML = `
+    ${r.problem ? `<p class="tr-problem" role="status">${esc(r.problem)}</p>` : ''}
+    ${r.canOffline ? `<p class="row"><button type="button" class="btn quiet" id="tr-offline">Read it offline instead</button></p>` : ''}
+    ${body ? `<div class="tr-head"><h2>${!api ? 'Word by word' : r.dir === 'en-zh' ? 'Chinese' : 'English'}</h2>
+        ${api ? `<span class="small muted" title="${esc(r.model)}">by Gemini</span>` : ''}
+        ${jobs ? `<div class="seg tr-under" role="group" aria-label="Under each word">${[['mean', 'Meaning'], ['job', 'Order']].map(([v, l]) =>
+          `<button type="button" data-under="${v}" aria-pressed="${trState.under === v}" class="${trState.under === v ? 'on' : ''}">${l}</button>`).join('')}</div>` : ''}</div>
+      ${body}
+      ${notes.length ? `<p class="tr-note">${mi('words')}<span>${notes.join('<br>')}</span></p>` : ''}
+      ${spoken ? `<div class="tr-tools">
+        <button type="button" class="btn quiet" id="tr-say">${mi('play', 'at')}Hear it</button>
+        <button type="button" class="btn quiet" id="tr-copy">${mi('copy', 'at')}<span>Copy</span></button>
+        ${zhText ? `<button type="button" class="btn quiet" id="tr-read">${mi('book', 'at')}Reader</button>` : ''}
+        <button type="button" class="btn quiet" id="tr-learn" hidden></button></div>` : ''}` : ''}`;
+
+  // ---- under it: the word card, the grammar, and the way to whole sentences
+  const grammar = (r.grammar || []).map(g => { const on = spots(g.words); return { g, lit: litWords(on), ex: marked(on) }; });
+  const noneFound = !grammar.length && r.dir !== 'en-zh' && words.length;
+  low.innerHTML = `${picks.some(x => hasHan(x.text)) ? '<section class="card tr-word" id="tr-word" aria-live="polite" aria-label="The word you picked"></section>' : ''}
+    ${grammar.length || noneFound || (!api && !trKey() && body) ? `<div class="tr-side">
+      ${grammar.length || noneFound ? `<section class="card tr-grams"><h2>Grammar</h2>
+        ${grammar.map(({ g, ex }, i) => {
+          const [form, title] = trPoint(g);
+          return `<div class="tr-gram"><button type="button" aria-expanded="false" aria-controls="tr-gram-${i}" data-g="${i}">
+            <span>${form ? `<b class="han">${esc(form)}</b>` : ''}<span>${esc(title)}</span></span>${mi('down', 'at')}</button>
+            <div id="tr-gram-${i}" hidden>${ex}<p>${esc(g.explanation)}</p></div></div>`;
+        }).join('')}
+        ${noneFound ? '<p class="muted">No common patterns found in this one.</p>' : api ? '' : '<p class="small muted tr-found">Found offline: common patterns only.</p>'}</section>` : ''}
+      ${!api && !trKey() && body ? `<section class="tr-key">${mi('talk')}<div><h2>Want the whole sentence?</h2>
+        <p>A free Google AI key translates it and explains the grammar.</p>
+        <p class="row"><a class="btn" href="#/settings">Add a key</a><button type="button" class="btn ghost" data-guide="api">Show me how</button></p></div></section>` : ''}
+    </div>` : ''}`;
+  const card = document.getElementById('tr-word'), lines = out.querySelector('.tr-lines, .tr-look');
+  const btns = [...out.querySelectorAll('.tr-w')], btnOf = i => btns.find(b => +b.dataset.i === i);
+
+  /* In a text longer than the screen the card comes up under the line of the word tapped,
+     where it can be seen; under a shorter one it has its own place, and starts on the first
+     word that is new to you. */
+  const long = !!lines && lines.offsetHeight + 300 > innerHeight;
+  out.classList.toggle('long', long);
+  low.classList.toggle('long', long);
+  if (card) card.hidden = long;
+  const offsetOf = i => words.slice(0, i).reduce((n, x) => n + x.text.length, 0);
+
+  /* the other characters a word read from pinyin could be: [[which pinyin word, {w, pin}]] */
+  const altsOf = i => {
+    if (!r.pinyinWords) return [];
+    const a = offsetOf(i), b = a + words[i].text.length, res = [];
+    let at = 0;
+    r.pinyinWords.forEach((p, n) => { if (at < b && at + p.w.length > a) (p.alts || []).forEach(x => res.push([n, x])); at += p.w.length; });
+    return res;
+  };
+
+  function paintCard() {
+    const i = trState.sel, x = picks[i];
+    if (!card || !x) return;
+    const k = learnKey(x.text), st = trStatus(x), parts = trParts(x.text), alts = altsOf(i);
+    card.innerHTML = `<div class="tr-id"><a class="tr-tile ${st}" href="${trHref(x.text)}" aria-label="${esc(x.text)}: open its page" title="Open its page"><span class="han${[...x.text].length > 3 ? ' many' : ''}" lang="zh-CN">${zhOne(x.text)}</span></a>
+        <div><b>${esc(x.pinyin || '')}</b><span>${esc(x.meaning || '')}</span></div></div>
+      ${parts.length ? `<div class="tr-parts"><span>Made of</span>${parts.map(([c, pin, mean]) =>
+        `<a class="tr-mini" href="#/character/${encodeURIComponent(c)}"><b class="han" lang="zh-CN">${zhOne(c)}</b><i>${esc(pin || '')}</i><small>${esc(mean)}</small></a>`).join('')}</div>` : ''}
+      ${alts.length ? `<div class="tr-parts alts"><span>Did you mean</span>${alts.map(([n, a], j) =>
+        `<button type="button" class="tr-mini" data-alt="${j}"><b class="han" lang="zh-CN">${zhOne(a.w)}</b><i>${esc(a.pin || '')}</i></button>`).join('')}</div>` : ''}
+      <div class="tr-acts">
+        ${st === 'learned' ? '' : st === 'learning' ? `<a class="btn tr-in" href="#/study">${mi('tick', 'at')}In your lessons</a>`
+          : `<button type="button" class="btn" data-act="add">${mi('plus', 'at')}Add to lessons</button>`}
+        <button type="button" class="btn quiet" data-act="${st === 'learned' ? 'unknown' : 'known'}">Mark as ${st === 'learned' ? 'Unknown' : 'Known'}</button></div>`;
+    card.querySelectorAll('[data-alt]').forEach(b => b.addEventListener('click', () => swap(i, alts[+b.dataset.alt])));
+    card.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click', async () => {
+      b.disabled = true;
+      if (b.dataset.act === 'add') await learnFromReader(x.text, x.pinyin, x.meaning, zhText ? sentenceOf(zhText, x.text) : '');
+      else Store.setWStatus(k, b.dataset.act === 'known' ? 'learned' : null,
+        wordEntries(k).length ? wordInfo(k) : { pin: x.pinyin || '', mean: x.meaning || '' });
+      restate();
+      const next = card.querySelector('[data-act]');      // (the keyboard stays on the card)
+      if (next) next.focus({ preventScroll: true });
+    }));
   }
 
-  // pinyin read offline: the characters, each word that could be another a choice
-  const pyCard = r.pinyinWords ? `<section class="card tr-py">
-      <h2 class="caps">In characters</h2>
-      <p class="tr-py-line han">${r.pinyinWords.map((x, i) => !x.alts || !x.alts.length ? `<span>${zhOne(x.w)}</span>`
-        : `<select class="tr-pick" data-i="${i}" aria-label="${esc(x.pin)}: other characters">
-            ${[{ w: x.w, pin: x.pin }].concat(x.alts).map(a => `<option value="${esc(a.w)}">${esc(a.w)}  ${esc(a.pin)}</option>`).join('')}
-          </select>`).join('')}</p>
-      <p class="small muted">Guessed from your pinyin${/[1-5]|[\u0300-\u036f]/.test(trState.text.normalize('NFD')) ? '' : ' without tones'}:
-        change any word with a ${mi('down', 'at')}. ${(r.unknown || []).length
-          ? `Not pinyin: <b>${esc(r.unknown.join(', '))}</b>.` : ''}</p>
-    </section>` : '';
+  /* after a word changed: its colour wherever it is, the card, and what is left to add */
+  const fresh = () => [...new Map(words.filter(x => hasHan(x.text) && !trStatus(x)).map(x => [learnKey(x.text), x])).values()];
+  function restate() {
+    btns.forEach(b => { b.classList.remove('learned', 'learning'); const s = trStatus(picks[+b.dataset.i]); if (s) b.classList.add(s); });
+    paintCard();
+    markNav(currentPath());
+    const all = document.getElementById('tr-learn'), n = fresh().length;
+    if (all) { all.hidden = n < 2; all.innerHTML = `${mi('plus', 'at')}Add all ${n} new words`; }
+  }
 
-  out.innerHTML = `
-    ${r.problem ? `<p class="tr-problem">${esc(r.problem)}</p>` : ''}
-    ${pyCard}
-    ${r.canOffline ? `<p class="row"><button class="btn quiet" id="tr-offline">Read it offline instead</button></p>` : ''}
-    ${top ? `<section class="card tr-top"><div class="tr-head"><h2 class="caps">${r.dir === 'en-zh' ? 'In Chinese' : r.dir === 'py-en' && r.source === 'api' ? 'In characters and English' : 'In English'}</h2>
-      ${zhText || r.dir === 'en-zh' ? `<span class="tr-tools">
-        <button type="button" class="btn quiet lx-say" id="tr-say" aria-label="Hear it" title="Hear it">${mi('play', 'at')}</button>
-        <button type="button" class="btn quiet" id="tr-copy">Copy</button></span>` : ''}</div>${top}
-      ${r.notes ? `<div class="tr-notes"><b>Note</b><p>${esc(r.notes)}</p></div>` : ''}
-      ${r.source === 'api' ? `<p class="small muted tr-by">Translated by Gemini (${esc(r.model)}).</p>` : ''}</section>` : ''}
-    ${(r.words || []).length ? `<section class="card">
-      <h2 class="caps">Word by word</h2>
-      <div class="tr-cards">${r.words.map(trCard).join('')}</div>
-      ${r.structure ? structure(r.structure) : ''}
-      <p class="row tr-acts">
-        ${unique.length ? `<button class="btn quiet" id="tr-learn">Add ${unique.length} new word${unique.length === 1 ? '' : 's'} to lessons</button>` : ''}
-        <button class="btn quiet" id="tr-read">Open in the reader</button></p>
-    </section>` : ''}
-    ${(r.lookup || []).length ? `<section class="card">
-      <h2 class="caps">Chinese words for each English word</h2>
-      <p class="small muted">Dictionary words, commonest first, not a translation. ${trKey() ? '' : '<a href="#/settings">Add a free Google AI key</a> (<button class="linkish" data-guide="api">show me how</button>) for whole sentences.'}</p>
-      ${r.lookup.map(l => `<div class="tr-lookup"><b>${esc(l.term)}</b>
-        <div class="tr-cards">${l.hits.length ? l.hits.map(trCard).join('') : '<span class="muted small">nothing found</span>'}</div></div>`).join('')}
-    </section>` : ''}
-    ${(r.grammar || []).length ? `<section class="card">
-      <h2 class="caps">The grammar</h2>
-      ${r.grammar.map((g, i) => `<div class="tr-gram"><h3><span class="tr-gram-n">${i + 1}</span>${esc(g.title)}</h3>
-        ${(g.words || []).length ? marked(g.words) || `<div class="tr-chips">${chips(g.words)}</div>` : ''}
-        <p>${esc(g.explanation)}</p></div>`).join('')}
-      ${r.source === 'offline' ? '<p class="small muted">Found offline: common patterns only.</p>' : ''}
-    </section>` : r.dir !== 'en-zh' && r.words && r.words.length ? `<section class="card"><h2 class="caps">The grammar</h2>
-      <p class="muted">No common patterns found in this one.</p></section>` : ''}`;
+  /* which words stand out: the open grammar point's, or else the one on the card */
+  function light() {
+    const g = grammar[trState.open], lit = g && g.lit.some(Boolean) ? g.lit : null;
+    if (lines) lines.classList.toggle('lit', !!lit);
+    btns.forEach(b => {
+      const i = +b.dataset.i;
+      b.classList.toggle('on', lit ? lit[i] : i === trState.sel);
+      b.setAttribute('aria-pressed', i === trState.sel);
+    });
+    low.querySelectorAll('[data-g]').forEach(b => {
+      const on = +b.dataset.g === trState.open;
+      b.setAttribute('aria-expanded', on);
+      document.getElementById(b.getAttribute('aria-controls')).hidden = !on;
+    });
+  }
 
-  out.querySelectorAll('.tr-pick').forEach(sel => sel.addEventListener('change', async () => {
-    const i = +sel.dataset.i, pw = r.pinyinWords, pick = [{ w: pw[i].w, pin: pw[i].pin }].concat(pw[i].alts).find(a => a.w === sel.value);
-    // the choice becomes the word; the one it replaces joins the others
-    pw[i].alts = [{ w: pw[i].w, pin: pw[i].pin }].concat(pw[i].alts).filter(a => a.w !== pick.w);
-    Object.assign(pw[i], pick);
+  function pick(i, tapped) {
+    if (long && tapped && i === trState.sel && !card.hidden) { card.hidden = true; trState.sel = -1; light(); return; }
+    trState.sel = i;
+    if (tapped) trState.open = -1;
+    if (long && i >= 0) { btnOf(i).closest('.tr-row').after(card); card.hidden = false; }
+    paintCard();
+    light();
+    if (!tapped) return;
+    // as far down as shows the whole card, and the word still
+    const by = Math.min(card.getBoundingClientRect().bottom + 14 - innerHeight,
+      btnOf(i).getBoundingClientRect().top - document.querySelector('.topbar').getBoundingClientRect().bottom - 14);
+    if (by > 0) scrollBy({ top: by, behavior: Motion.reduced() ? 'auto' : 'smooth' });
+  }
+
+  /* another character for what was typed: it becomes the word, and the one it replaces joins the others */
+  async function swap(i, [n, alt]) {
+    const at = offsetOf(i), pw = r.pinyinWords;
+    pw[n].alts = [{ w: pw[n].w, pin: pw[n].pin }].concat(pw[n].alts).filter(a => a.w !== alt.w);
+    Object.assign(pw[n], alt);
     const next = await translateOffline(pw.map(x => x.w).join(''), 'zh-en');
+    if (trState.result !== r) return;
     trState.result = Object.assign(next, { dir: 'py-en', pinyinWords: pw, unknown: r.unknown, problem: r.problem });
+    let end = 0;
+    trState.sel = next.words.findIndex(x => (end += x.text.length) > at);
+    trState.open = -1;
     drawTranslation(trState.result);
+    const b = document.querySelector('.tr-w[aria-pressed="true"]');
+    if (b) b.focus({ preventScroll: true });
+  }
+
+  btns.forEach(b => b.addEventListener('click', () => pick(+b.dataset.i, true)));
+  low.querySelectorAll('[data-g]').forEach(b => b.addEventListener('click', () => {
+    trState.open = trState.open === +b.dataset.g ? -1 : +b.dataset.g;
+    light();
   }));
+  out.querySelectorAll('.tr-under button').forEach(b => b.addEventListener('click', () => {
+    trState.under = lines.dataset.under = b.dataset.under;
+    out.querySelectorAll('.tr-under button').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); });
+  }));
+  restate();
+  if (card) {
+    const han = picks.map((x, i) => i).filter(i => hasHan(picks[i].text)), by = s => han.find(i => trStatus(picks[i]) === s);
+    if (!(trState.sel >= 0 && btnOf(trState.sel)) && !long) trState.sel = (r.lookup ? [han[0]] : [by(''), by('learning'), han[0]]).find(i => i !== undefined);
+    if (trState.sel >= 0) pick(trState.sel);
+  }
+  light();
 
   const off = document.getElementById('tr-offline');
   if (off) off.addEventListener('click', async () => {
     off.disabled = true;
-    trState.result = Object.assign(await translateOffline(r.text, r.dir), { problem: r.problem });
-    drawTranslation(trState.result);
+    const next = Object.assign(await translateOffline(r.text, r.dir), { problem: r.problem });
+    if (trState.result !== r) return;
+    trState.result = next;
+    drawTranslation(next);
   });
-
   const learn = document.getElementById('tr-learn');
   if (learn) learn.addEventListener('click', async () => {
     learn.disabled = true;
     // (each word's example is its own sentence, as the Reader gives it, not the whole text)
-    for (const x of unique) await learnFromReader(x.text, x.pinyin, x.meaning, sentenceOf(zhText, x.text));
+    for (const x of fresh()) await learnFromReader(x.text, x.pinyin, x.meaning, sentenceOf(zhText, x.text));
     Store.save();
-    markNav(currentPath());
-    learn.textContent = `Added to lessons`;
+    learn.disabled = false;
+    restate();
   });
-  const spoken = zhText || (r.dir === 'en-zh' ? r.translation : '');
   const say = document.getElementById('tr-say');
   if (say) say.addEventListener('click', () => Sound.say(spoken, true));
   const copy = document.getElementById('tr-copy');
   if (copy) copy.addEventListener('click', async () => {
-    try { await navigator.clipboard.writeText(r.dir === 'zh-en' || r.dir === 'py-en' ? r.translation || spoken : spoken); copy.textContent = 'Copied'; }
-    catch (e) { copy.textContent = 'Could not copy'; }
-    setTimeout(() => { copy.textContent = 'Copy'; }, 1500);
+    const label = copy.querySelector('span');
+    try { await navigator.clipboard.writeText(r.dir === 'zh-en' || r.dir === 'py-en' ? r.translation || spoken : spoken); label.textContent = 'Copied'; }
+    catch (e) { label.textContent = 'Could not copy'; }
+    setTimeout(() => { label.textContent = 'Copy'; }, 1500);
   });
   const read = document.getElementById('tr-read');
   if (read) read.addEventListener('click', () => { setReaderText(zhText); go('/reader/text'); });

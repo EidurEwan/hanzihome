@@ -1260,29 +1260,32 @@ function tileMenu() {
     if (!b) return;
     e.preventDefault();
     e.stopPropagation();
-    Store.setStatus(b.dataset.c, b.dataset.s || null);
+    if (b.dataset.add) _menuOf.add(b.dataset.c);
+    else _menuOf.mark(b.dataset.c, b.dataset.s || null);
     hideTileMenu();
     applyStateChange(b.dataset.c);
   });
   return _menuEl;
 }
 
-let _menuAnchor = null;
+let _menuAnchor = null, _menuOf = null;
 
-function showTileMenu(anchor, c) {
+/* of: CHAR_BOARD, or words.js's WORD_BOARD, whose menu also says the word's pinyin and meaning */
+function showTileMenu(anchor, c, of = CHAR_BOARD) {
   clearTimeout(_menuHide);
   const el = tileMenu();
+  _menuOf = of;
   // the menu is on <body>, so :hover no longer reaches the card -- hold the
   // hovered look ourselves while the pointer is over the menu
   if (_menuAnchor && _menuAnchor !== anchor) _menuAnchor.classList.remove('hot');
   _menuAnchor = anchor;
   anchor.classList.add('hot');
-  const st = Store.status(c);
-  // the button matching the card's state becomes the way to clear it
-  const btn = (state, text) => st === state
-    ? `<button type="button" class="clear" data-c="${esc(c)}" data-s="">Mark as Unknown</button>`
-    : `<button type="button" data-c="${esc(c)}" data-s="${state}">${text}</button>`;
-  el.innerHTML = btn('learned', 'Mark as Known');
+  // on a known card the button is the way to clear it
+  const known = of.known(c);
+  el.innerHTML = (of.about ? of.about(c) : '')
+    + (known ? `<button type="button" class="clear" data-c="${esc(c)}" data-s="">Mark as Unknown</button>`
+      : `<button type="button" data-c="${esc(c)}" data-s="learned">Mark as Known</button>`)
+    + (of.lesson ? of.lesson(c) : '');
   el.hidden = false;
 
   const r = anchor.getBoundingClientRect();
@@ -1444,41 +1447,55 @@ function suggestPool() {
 
 /* ---- reusable tile grid with All / Unknown / Known ---- */
 
+const bareText = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, '').toLowerCase();
+/* what a board is of: characters here, words in words.js (WORD_BOARD). How one is drawn, found
+   and marked; hits takes what is typed in the filter box: the thing itself, its pinyin (tone
+   marks or not) or its meaning */
+const CHAR_BOARD = {
+  what: 'character', cls: '',
+  known: c => Store.status(c) === 'learned',
+  state: c => Store.status(c) || '',
+  mark: (c, s) => Store.setStatus(c, s),
+  tile: c => tile(c, (HZ.index[c] || [])[0] || ''),
+  hits: (c, query) => {
+    if (query.includes(c)) return true;
+    const e = HZ.index[c] || [], q = bareText(query);
+    return (!!q && bareText(e[2]).includes(q)) || String(e[3] || '').toLowerCase().includes(query.toLowerCase());
+  },
+};
+const boardCounts = (list, of) => {
+  const learned = list.filter(of.known).length;
+  return { all: list.length, unknown: list.length - learned, learned };
+};
+
 function tileBoard(id, chars, opts) {
   opts = opts || {};
-  const d = Store.load();
-  const counts = {
-    all: chars.length,
-    unknown: chars.filter(c => !d.status[c]).length,
-    learned: chars.filter(c => d.status[c] === 'learned').length,
-  };
+  const of = opts.of || CHAR_BOARD, counts = boardCounts(chars, of);
   return `<div class="filters cb-filters" id="${id}-filters">
       ${[['all', 'All'], ['unknown', 'Unknown'], ['learned', 'Known']].map(([k, name]) =>
         `<button data-f="${k}" class="${k === 'learned' ? 'learned' : ''}${k === (opts.filter || 'all') ? ' on' : ''}">${name} ${num(counts[k])}</button>`).join('')}
       <label class="wd-q">${mi('search')}
-        <input type="search" id="${id}-q" placeholder="Filter this list" aria-label="Filter this list by character, pinyin or meaning" autocomplete="off"></label>
+        <input type="search" id="${id}-q" placeholder="Filter this list" aria-label="Filter this list by ${of.what}, pinyin or meaning" value="${esc(opts.query || '')}" autocomplete="off"></label>
       <button data-multi="1" class="multi">Select several</button>
     </div>
     <div class="selbar" id="${id}-selbar" hidden>
       <b><span id="${id}-seln">0</span> selected</b>
       <button class="btn" data-set="learned">Mark known</button>
       <button class="btn quiet" data-set="">Mark unknown</button>
+      ${of.add ? '<button class="btn quiet" data-addall="1">Add to lessons</button>' : ''}
       <button class="btn quiet" data-cancel="1">Cancel</button>
     </div>
     <div id="${id}-body"></div>`;
 }
 
 /* Set by whichever tile board is on screen. Marking one character only needs
-   that tile and the filter counts updated - rebuilding the whole grid for it
-   is both slow and what threw away the scroll position. Returns false when the
-   change could move the tile out of the current filter, so the caller falls
-   back to a full re-render. */
+   that tile and the filter counts updated - rebuilding the whole page for it
+   is slow, and threw away the scroll position and the filter you had chosen. */
 let _boardUpdate = null;
 
 function wireTileBoard(id, chars, opts) {
   opts = opts || {};
-  const band = opts.band || 250;
-  const label = opts.label || (c => (HZ.index[c] || [])[0] || '');
+  const of = opts.of || CHAR_BOARD, band = opts.band || 250;
   let filter = opts.filter || 'all', multi = false;
   let shown = opts.first || Infinity;          // a long board draws this many, then a button for more
   const picked = new Set();
@@ -1489,19 +1506,9 @@ function wireTileBoard(id, chars, opts) {
     const n = document.getElementById(id + '-seln');
     if (n) n.textContent = picked.size;
   };
-  /* the filter box: the character itself, its pinyin (tone marks or not) or its meaning */
-  let query = '';
-  const bare = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, '').toLowerCase();
-  const matches = c => {
-    if (!query) return true;
-    if (query.includes(c)) return true;
-    const e = HZ.index[c] || [], q = bare(query);
-    return (!!q && bare(e[2] || '').includes(q)) || String(e[3] || '').toLowerCase().includes(query.trim().toLowerCase());
-  };
+  let query = (opts.query || '').trim();
   const paint = () => {
-    const d = Store.load();
-    const keep = c => matches(c) && (filter === 'all' ? true
-      : filter === 'unknown' ? !d.status[c] : d.status[c] === filter);
+    const keep = c => (filter === 'all' || of.known(c) === (filter === 'learned')) && (!query || of.hits(c, query));
     const body = document.getElementById(id + '-body');
     if (!body) return;
     // group into bands of the underlying order so filtered views stay locatable
@@ -1513,8 +1520,8 @@ function wireTileBoard(id, chars, opts) {
       any = true;
       drawn += slice.length;
       html += `<p class="band">${i + 1}–${Math.min(i + band, chars.length)}</p>
-        <div class="tilegrid">${slice.map(c =>
-          tile(c, label(c)).replace('class="tile ', 'class="tile ' + (picked.has(c) ? 'sel ' : ''))
+        <div class="tilegrid${of.cls}">${slice.map(c =>
+          of.tile(c).replace('class="tile ', 'class="tile ' + (picked.has(c) ? 'sel ' : ''))
         ).join('')}</div>`;
     }
     if (more) html += `<p class="hsk-more"><button type="button" class="btn quiet" data-more="1">Show ${num(opts.first)} more</button></p>`;
@@ -1523,13 +1530,19 @@ function wireTileBoard(id, chars, opts) {
     if (moreBtn) moreBtn.addEventListener('click', () => { shown += opts.first; paint(); });
     body.querySelectorAll('.tile').forEach(t => {
       const c = decodeURIComponent(t.getAttribute('href').split('/').pop());
-      t.addEventListener('mouseenter', () => { if (!multi && !isTouch()) showTileMenu(t, c); });
-      t.addEventListener('mouseleave', () => { if (!isTouch()) hideTileMenu(); });
+      // (a big menu waits a moment, so that crossing the tiles doesn't open one after another)
+      let wait = 0;
+      t.addEventListener('mouseenter', () => {
+        if (multi || isTouch()) return;
+        if (!of.about) return showTileMenu(t, c, of);
+        wait = setTimeout(() => { if (t.isConnected) showTileMenu(t, c, of); }, 140);
+      });
+      t.addEventListener('mouseleave', () => { clearTimeout(wait); if (!isTouch()) hideTileMenu(); });
       t.addEventListener('click', e => {
         if (multi || !isTouch()) return;
         if (_menuEl && !_menuEl.hidden && _menuAnchor === t) return;   // second tap: open the page
         e.preventDefault();
-        showTileMenu(t, c);
+        showTileMenu(t, c, of);
       });
     });
     if (multi) body.querySelectorAll('.tile').forEach(t => {
@@ -1545,14 +1558,9 @@ function wireTileBoard(id, chars, opts) {
   paint();
 
   const relabel = () => {
-    const d = Store.load();
     const f2 = document.getElementById(id + '-filters');
     if (!f2) return;
-    const n = {
-      all: chars.length,
-      unknown: chars.filter(c => !d.status[c]).length,
-      learned: chars.filter(c => d.status[c] === 'learned').length,
-    };
+    const n = boardCounts(chars, of);
     const put = (k, text) => {
       const b = f2.querySelector('button[data-f="' + k + '"]');
       if (b) b.textContent = text;
@@ -1563,10 +1571,10 @@ function wireTileBoard(id, chars, opts) {
   };
 
   _boardUpdate = ch => {
-    if (filter !== 'all' || multi) return false;   // tile might have to leave the list
     const body = document.getElementById(id + '-body');
-    if (!body) return false;
-    const st = Store.status(ch);
+    if (multi || !body) return false;
+    if (filter !== 'all') { paint(); relabel(); return true; }   // it may have to leave the list
+    const st = of.state(ch);
     body.querySelectorAll('.tile').forEach(t => {
       if (decodeURIComponent(t.getAttribute('href').split('/').pop()) !== ch) return;
       t.classList.remove('learned', 'learning');
@@ -1580,14 +1588,18 @@ function wireTileBoard(id, chars, opts) {
   if (bar) bar.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.cancel) { multi = false; picked.clear(); syncBar(); paint(); return; }
-    if (b.dataset.set !== undefined) {
-      picked.forEach(c => Store.setStatus(c, b.dataset.set || null));
+    if (b.dataset.set !== undefined || b.dataset.addall) {
+      picked.forEach(c => (b.dataset.addall ? of.add(c) : of.mark(c, b.dataset.set || null)));
       picked.clear();
-      rerenderKeepingScroll();
+      multi = false;
+      f.querySelector('.multi').classList.remove('on');
+      syncBar(); paint(); relabel();
+      paintRail();
+      markNav(currentPath());
     }
   });
   const q = document.getElementById(id + '-q');
-  if (q) q.addEventListener('input', () => { query = q.value.trim(); shown = opts.first || Infinity; paint(); });
+  if (q) q.addEventListener('input', () => { query = q.value.trim(); if (opts.onQuery) opts.onQuery(q.value); shown = opts.first || Infinity; paint(); });
   const f = document.getElementById(id + '-filters');
   if (f) f.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
@@ -3828,7 +3840,7 @@ function render(keepScroll) {
   if (seg[0] === 'character') return pageCharacter(seg.slice(1).join('/'));
   if (seg[0] === 'search') return pageSearch(seg.slice(1).join('/'));
   if (seg[0] === 'word') return pageWord(seg.slice(1).join('/'));
-  if (seg[0] === 'words') return pageWords(seg[1], seg[2], n(3));
+  if (seg[0] === 'words') return pageWords(seg[1], seg[2]);
   if (seg[0] === 'study') return pageStudy();
   if (seg[0] === 'practice') return seg[1] === 'today' ? pageDaily() : pagePractice(seg[1]);
   if (seg[0] === 'queue') return pageQueue(seg[1], parseInt(seg[2], 10) || 1);

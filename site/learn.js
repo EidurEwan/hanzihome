@@ -788,10 +788,11 @@
     return out;
   }
 
-  // ------------------------------------------------------------ the balanced path
+  // ------------------------------------------------------------ the balanced and HSK paths
 
-  /* How much each thing counts in choosing the next character. Each score is 0 to 1. */
-  const PICK_WEIGHTS = { common: 0.55, hsk: 0.4, simple: 0.05, known: 0.05 };
+  /* How much each thing counts in choosing the balanced path's next character. Each score is
+     0 to 1. (After a change, PATH_FACTS, Settings' pathCompare and the README have to follow.) */
+  const PICK_WEIGHTS = { common: 0.45, hsk: 0.6, simple: 0.05, known: 0.05 };
   const PICK_MAX_RANK = 10000, PICK_MAX_STROKES = 25;
 
   /* row [rank, HSK level or 0, strokes, 'components'] -> the scores of a character:
@@ -812,21 +813,27 @@
     return Object.keys(PICK_WEIGHTS).reduce((sum, k) => sum + PICK_WEIGHTS[k] * s[k], 0);
   };
 
-  /* The next n characters for the balanced path, from rows ({char: row}), skipping what
-     skip(c) says. Each one chosen counts as known for the next, so 女 and 子 lift 好 in
-     the same day's choice; each character also counts as a component once chosen. */
-  function pickChars(rows, n, isKnown, skip) {
+  /* The HSK path: one level at a time, and in a level the characters with the largest share
+     of their components known first. (-1, never chosen, for one outside the HSK.) */
+  const hskScore = (row, isKnown) => (row[1] ? 2 * (8 - row[1]) + pickScores(row, isKnown).known : -1);
+
+  /* The next n characters for the balanced path ('mix') or the HSK one ('hsk'), from rows
+     ({char: row}), skipping what skip(c) says. Each one chosen counts as known for the next,
+     so 女 and 子 lift 好 in the same day's choice; each character also counts as a component
+     once chosen. */
+  function pickChars(rows, n, isKnown, skip, path = 'mix') {
+    const scoreOf = path === 'hsk' ? hskScore : pickScore;
     // (a component learnt on the way isn't the character itself: 女 can still be chosen after 好)
     const learnt = new Set(), known = c => learnt.has(c) || isKnown(c), out = [];
     const open = Object.keys(rows).filter(c => !skip || !skip(c));
     // each one's score, worked out again only when one of its components is learnt: doing
     // them all for every choice took seconds on the Upcoming page
-    const scores = open.map(c => pickScore(rows[c], known)), ranks = open.map(c => rows[c][0] || 1e9), madeOf = new Map();
+    const scores = open.map(c => scoreOf(rows[c], known)), ranks = open.map(c => rows[c][0] || 1e9), madeOf = new Map();
     open.forEach((c, i) => { for (const p of rows[c][3] || '') { if (madeOf.has(p)) madeOf.get(p).push(i); else madeOf.set(p, [i]); } });
     const learn = p => {
       if (known(p)) return;
       learnt.add(p);
-      for (const i of madeOf.get(p) || []) if (scores[i] >= 0) scores[i] = pickScore(rows[open[i]], known);
+      for (const i of madeOf.get(p) || []) if (scores[i] >= 0) scores[i] = scoreOf(rows[open[i]], known);
     };
     while (out.length < n) {
       let best = -1, top = -1;
@@ -898,9 +905,9 @@
      needed per character over the first 1,000. */
   const PATH_FACTS = {
     // (HSK 3.0, the 2026 syllabus: levels 1 to 6, then the 7-9 band; test/learn.js checks these against the data)
-    mix: { hsk: [488, 737, 1082, 1468, 1758, 2217, 3308], cover: { 500: 72.1, 1000: 88.1 }, newComps: 0.30 },
-    common: { hsk: [3147, 2498, 3506, 3184, 3068, 3795, 5054], cover: { 500: 78.3, 1000: 91.6 }, newComps: 0.30 },
-    hsk: { hsk: [248, 371, 653, 1092, 1524, 1928, 2966], cover: { 500: 68.8, 1000: 85.6 }, newComps: 0.35 },
+    mix: { hsk: [339, 544, 871, 1269, 1576, 1968, 3005], cover: { 500: 69.7, 1000: 86.8 }, newComps: 0.32 },
+    common: { hsk: [3147, 2498, 3506, 3184, 3068, 3795, 5054], cover: { 500: 78.3, 1000: 91.6 }, newComps: 0.33 },
+    hsk: { hsk: [248, 371, 653, 1092, 1524, 1928, 2966], cover: { 500: 67.7, 1000: 84.5 }, newComps: 0.28 },
   };
 
   /* An HSK level counts as nearly done with at least this share learned and at most this

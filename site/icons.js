@@ -86,6 +86,7 @@ const MI_LINE = {
   flag: '<path class="p" d="M5.2 4.2h13.4l-2.8 4.5 2.8 4.5H5.2z"/><path d="M5.2 3v18.2"/>',
   clock: '<circle class="p" cx="12" cy="12" r="8.9"/><path d="M12 7v5.2l3.4 2"/>',
   book: MI_BOOK,
+  copy: '<path d="M15.4 5.6V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v8.4a2 2 0 0 0 2 2h.6"/><rect class="p" x="8.6" y="8.6" width="12.4" height="12.4" rx="2.6"/>',
   // what a note says (miNotes)
   lock: '<path d="M7.6 10.4V7.6a4.4 4.4 0 0 1 8.8 0v2.8"/><rect class="p" x="4.4" y="10.4" width="15.2" height="10.4" rx="3"/><path d="M12 14.4v2.4"/>',
   device: '<path d="M10.8 15.6H4.6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h11.8a2 2 0 0 1 2 2v.4M2.6 19.8h8.2"/><rect class="p" x="14" y="9.6" width="7.4" height="11.4" rx="2"/>',
