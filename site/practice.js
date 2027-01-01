@@ -237,7 +237,8 @@ function dpAsk(q, stage, done) {
     const item = q.key[0] === 'k' ? Store.load().items[q.key.slice(2)] : null;
     const foot = dpDay().learned.includes(q.key) ? 'From today’s lesson'
       : days === null ? 'New to your practice' : days < 1 ? 'Seen earlier today' : days === 1 ? 'Last seen yesterday' : `Last seen ${days} days ago`;
-    grRun([x], '', right => end(right > 0), {
+    // (some bring a card of their own)
+    grRun([x], '', right => end(right > 0), x.card ? { head, last: 'Next' } : {
       head, last: 'Next',
       top: () => `<div class="grl dp-card">${item ? deck(band(q.key.slice(2), item, false), '', miAsk('book', 'Meaning'), `<span class="dk-stage">${K.name}</span>`, 'rk')
         : deck(`<div class="lx-band ${K.band}"><div class="grl-q"></div><span class="lx-kind">${K.name}</span></div>`, '',
@@ -440,7 +441,7 @@ function prCards() {
         : kinds.s.length ? { line: heard1 ? `${num(heard1)} heard so far` : 'Whole sentences', fact: heard1 ? `${num(heard1)} heard so far` : '', go: ['/listen/go'] }
           : soon('Opens once you know a few phrases', ['/phrases', 'Learn phrases'])) },
     { key: 'look', name: 'Look-alikes', kind: 'Tell apart', due: due('l'), ...(other ? { line: `${han(mixed)} or ${han(other)}?`,
-      about: `${la[mixed] && la[mixed][1] ? 'You mix up' : 'Tell apart'} ${han(mixed)} and ${han(other)}`, fact: '', go: ['/lookalikes'] } : soon('Opens once you know two that look alike')) },
+      about: `${la[mixed] && la[mixed][1] ? 'You mix up' : 'Tell apart'} ${han(mixed)} and ${han(other)}`, fact: '', go: ['/lookalikes/go'], more: ['/lookalikes', 'All look-alikes'] } : soon('Opens once you know two that look alike')) },
     { key: 'choose', name: 'Choose the word', kind: 'Tell apart', due: due('w'), line: pair || 'Close in meaning', about: 'Only one word fits the gap', fact: `${NS_ROUND} questions, about 3 minutes`,
       go: ['/writing/choose'], more: ['/writing', 'All word sets'] },
     { key: 'grammar', name: 'Grammar', kind: 'Build', due: due('g'), line: `${seen} of ${pts.length} points seen`, about: 'Patterns to build with', fact: `${seen} of ${pts.length} points seen`,

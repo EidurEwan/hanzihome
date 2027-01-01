@@ -326,19 +326,43 @@ function rcDone() {
   window.scrollTo(0, 0);
 }
 
+/* the page: how many you can say, and the items themselves, in English; tap one to turn it over */
+const RC_SHOWN = 60;
 function rcHome() {
-  const pool = rcPool(), prac = Store.load().prac, asked = pool.filter(k => prac['r:' + k]);
-  const due = asked.filter(k => prac['r:' + k].due <= Date.now()).length, stuck = asked.filter(k => prac['r:' + k].n > 0).length, best = (prac._recall || {}).best || 0;
-  const chips = ['EN', '→', '<span class="han">中</span>'];
-  app.innerHTML = `<h1 class="page-title">Recall</h1>
-    ${miNotes([['swap', `See the English, give the Chinese`], ['lock', `Separate from your reviews`]])}
-    ${heroCard(rcReady(pool) ? { kind: 'word', eyebrow: 'English to Chinese', chips, title: 'How do you say it?', sub: 'It keeps going until you stop', go: 'Start', href: '#/recall/go' }
-      : { kind: 'word', eyebrow: 'Opens soon', chips, title: 'Learn a few items first', sub: 'It asks for the characters and words you have learned.', go: 'Go to Today', href: '#/study' })}
-    <div class="pt-grid three">
-      ${ptTile('You can say', `<b class="pt-big">${stuck} <small>of ${pool.length}</small></b>${ptBar(pool.length ? stuck / pool.length : 0)}`)}
-      ${ptTile('Due now', `<b class="pt-big">${due}</b><span class="pt-note">These come up first.</span>`)}
-      ${ptTile('Best run', `<b class="pt-big">${best} <small>in a row</small></b><span class="pt-note">Without a miss.</span>`)}
-    </div>`;
+  const pool = rcPool(), { items, prac } = Store.load(), best = (prac._recall || {}).best || 0;
+  const how = k => { const e = prac['r:' + k]; return !e ? 'n' : e.n > 0 ? 'k' : 'l'; };
+  const of = { all: pool, k: [], l: [], n: [] };
+  for (const k of pool) of[how(k)].push(k);
+  const due = pool.filter(k => prac['r:' + k] && prac['r:' + k].due <= Date.now()).length, ready = rcReady(pool);
+  app.innerHTML = `${ppHero('recall', { title: 'Recall', line: ready ? 'See the English, say the Chinese' : 'Learn a few characters or words first',
+      acts: ready ? `${ppGo('/recall/go')}${due ? `<span>${num(due)} due</span>` : ''}` : ppGo('/study', 'Go to Today'),
+      under: pool.length ? `<div class="pp-far"><p><span><b>${num(of.k.length)}</b> of ${num(pool.length)} you can say</span>${best ? `<span>Best run ${num(best)}</span>` : ''}</p>${ppBar(of.k.length / pool.length)}</div>` : '' })}
+    ${pool.length ? `<section class="pp-sec">${ppHead('Your words', 'Tap one to turn it over')}
+      <div id="rc-show"></div><div class="rc-tiles" id="rc-tiles"></div><div id="rc-more"></div></section>` : ''}`;
+  if (!pool.length) return;
+  const el = id => document.getElementById(id);
+  let show = 'all', many = RC_SHOWN;
+  const tile = k => `<button type="button" class="pp-tile pp-${how(k)}" data-k="${esc(k)}"><b>${esc(rcSenses(items[k])[0])}</b></button>`;
+  const draw = () => {
+    el('rc-show').innerHTML = ppPills([['all', 'All', pool.length], ['k', 'Can say', of.k.length], ['l', 'Learning', of.l.length], ['n', 'Not yet', of.n.length]], show, 'Show');
+    el('rc-tiles').innerHTML = of[show].slice(0, many).map(tile).join('') || '<p class="empty">None yet.</p>';
+    el('rc-more').innerHTML = ppMore(of[show].length - many);
+  };
+  el('rc-show').addEventListener('click', e => {
+    const b = e.target.closest('[data-v]');
+    if (!b) return;
+    show = b.dataset.v; many = RC_SHOWN;
+    draw();
+    app.querySelector(`#rc-show [data-v="${show}"]`).focus({ preventScroll: true });
+  });
+  el('rc-more').addEventListener('click', e => { if (e.target.closest('button')) { many += RC_SHOWN * 2; draw(); } });
+  el('rc-tiles').addEventListener('click', e => {
+    const b = e.target.closest('[data-k]');
+    if (!b) return;
+    const k = b.dataset.k, up = b.classList.toggle('up');
+    b.innerHTML = up ? `<span class="han">${itemHtml(k)}</span><small>${esc(items[k].pin)}</small>` : `<b>${esc(rcSenses(items[k])[0])}</b>`;
+  });
+  draw();
 }
 
 async function pageRecall(sub) {

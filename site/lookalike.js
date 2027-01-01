@@ -9,6 +9,7 @@
  * After each answer the set is shown side by side, each with its pinyin, meaning and
  * parts, the parts that tell them apart marked.
  *
+ * #/lookalikes is every set of learned look-alikes and how you do on each; #/lookalikes/go a round.
  * #/lookalikes/<characters> practises those characters and their look-alikes, the learned
  * ones again (the character page's "Looks like" links there). Practice doesn't touch the review
  * schedule: when each comes back in the daily practice is prac.js's, and how often you mix it up
@@ -69,13 +70,63 @@ function laRound(only) {
   return { qs, i: 0, right: 0, missed: [], answered: null, only };
 }
 
-async function pageLookalikes(only) {
+/* the learned characters in the sets they are mixed up in, two or three to a set:
+   [{cs, right, of, how}], how: n new, l still mixed up, k told apart */
+function laSets() {
+  const known = laKnown(), stats = laStats(), rank = c => (HZ.index[c] || [])[0] || 1e5, used = new Set(), sets = [];
+  for (const c of [...known].sort((a, b) => rank(a) - rank(b))) {
+    if (used.has(c)) continue;
+    const like = laKnownLike(c, known), free = like.filter(x => !used.has(x));
+    if (!like.length) continue;
+    const cs = [c, ...(free.length ? free.slice(0, 2) : like.slice(0, 1))];
+    cs.forEach(x => used.add(x));
+    const right = cs.reduce((n, x) => n + (stats[x] || [0])[0], 0), of = right + cs.reduce((n, x) => n + (stats[x] || [0, 0])[1], 0);
+    sets.push({ cs, right, of, how: !of ? 'n' : right / of < .8 ? 'l' : 'k' });
+  }
+  const at = { l: 0, n: 1, k: 2 };
+  return sets.sort((a, b) => at[a.how] - at[b.how] || (a.how === 'l' ? a.right / a.of - b.right / b.of : 0));
+}
+
+/* the page: the set you mix up most, then every set, each to practise on its own */
+const LA_SHOWN = 24;
+function laHome() {
+  const sets = laSets(), top = sets[0], n = h => sets.filter(s => s.how === h).length, ch = c => `<span class="han">${zhOne(c)}</span>`;
+  const two = top && `${ch(top.cs[0])} and ${ch(top.cs[1])}`;
+  app.innerHTML = `${ppHero('look', { title: 'Look-alikes', line: !top ? 'Learn two characters that look alike first' : top.how === 'l' ? `You mix up ${two} the most` : `Can you tell ${two} apart?`,
+      acts: top ? `${ppGo('/lookalikes/go')}<span>${LA_ROUND} questions</span>` : ppGo('/study', 'Go to Today') })}
+    ${top ? `<section class="pp-sec">${ppHead('Tell them apart', 'Tap a set to practise just that one')}<div id="la-show"></div><div class="la-sets" id="la-sets"></div><div id="la-more"></div></section>` : ''}`;
+  if (!top) return;
+  const el = id => document.getElementById(id);
+  let show = 'all', many = LA_SHOWN;
+  const draw = () => {
+    const list = sets.filter(s => show === 'all' || s.how === show);
+    el('la-show').innerHTML = ppPills([['all', 'All', sets.length], ['l', 'Mixed up', n('l')], ['k', 'Told apart', n('k')], ['n', 'New', n('n')]], show, 'Show');
+    el('la-sets').innerHTML = list.slice(0, many).map(s => `<a class="pp-tile pp-${s.how}" href="#/lookalikes/${encodeURIComponent(s.cs.join(''))}" aria-label="Practise ${s.cs.join(' and ')}">
+      <span class="la-split n${s.cs.length}">${s.cs.map(c => `<span class="han">${zhOne(c)}</span>`).join('')}</span><span class="la-say"><span>${s.cs.map(c => esc(laMean(c).split(',')[0])).join(', ')}</span>
+      <small>${s.of ? `${s.right} of ${s.of} right` : 'New'}</small></span></a>`).join('') || '<p class="empty">None yet.</p>';
+    el('la-more').innerHTML = ppMore(list.length - many);
+  };
+  el('la-show').addEventListener('click', e => {
+    const b = e.target.closest('[data-v]');
+    if (!b) return;
+    show = b.dataset.v; many = LA_SHOWN;
+    draw();
+    app.querySelector(`#la-show [data-v="${show}"]`).focus({ preventScroll: true });
+  });
+  el('la-more').addEventListener('click', e => { if (e.target.closest('button')) { many += LA_SHOWN * 2; draw(); } });
+  draw();
+}
+
+/* sub: nothing for the page, 'go' for a round, or the characters to practise */
+async function pageLookalikes(sub) {
   const _live = stillHere();   // (a newer page drawn meanwhile: this one stops)
   app.innerHTML = LOADING;
   await laNeed();
   if (!_live()) return;
   if (!HZ.lookalike) { app.innerHTML = '<div class="card"><p class="empty">The look-alike list didn\'t load. Try again.</p></div>'; return; }
-  laState = laRound(only);
+  laState = null;
+  if (!sub) return laHome();
+  laState = laRound(sub === 'go' ? null : sub);
   drawLookalike();
 }
 
@@ -96,12 +147,12 @@ function drawLookalike() {
   const s = laState;
   if (!s || !s.qs.length) {
     app.innerHTML = '<h1 class="page-title">Look-alikes</h1>' + withRail(`<section class="card">
-      <p class="empty">Nothing to practise yet. Learn two characters that look alike first.</p><p><a class="btn quiet" href="#/practice">Back to practice</a></p></section>`, true);
+      <p class="empty">Nothing to practise yet. Learn two characters that look alike first.</p><p><a class="btn quiet" href="#/lookalikes">All look-alikes</a></p></section>`, true);
     return;
   }
   if (s.i >= s.qs.length) return s.onDone ? s.onDone(s) : laDone();
   const q = s.qs[s.i], a = s.answered;
-  const head = s.head || practiceHead(`Look-alikes${s.only ? `: ${zhOne(s.only)}` : ''}`, s.i, s.qs.length, s.res || [], s.onDone ? null : '#/practice');
+  const head = s.head || practiceHead(`Look-alikes${s.only ? `: ${zhOne(s.only)}` : ''}`, s.i, s.qs.length, s.res || [], s.onDone ? null : '#/lookalikes');
   const state = c => !a ? '' : c === q.t ? ' right' : c === a.choice ? ' wrong' : ' dim';
   const card = (face, foot) => deck(`<div class="lx-band char">${face}<span class="lx-kind">Look-alikes</span></div>`, '', foot, '', 'rk');
   let ask;
@@ -167,7 +218,7 @@ function laDone() {
           <div class="bad"><b>${n - s.right}</b><span>mixed up</span></div>
         </div>
         <div class="rs-actions"><button class="btn" id="la-again">Another round</button>
-          <a class="btn quiet" href="#/practice">Back to practice</a></div>
+          <a class="btn quiet" href="#/lookalikes">All look-alikes</a></div>
       </div>
     </section>
     ${pairs.length ? `<section class="card"><h2 class="caps">Mixed up</h2>

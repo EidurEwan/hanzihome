@@ -1054,12 +1054,12 @@ const HUBS = [
     ['Sounds', '/sounds', /^\/(sounds|phonetic-sets)(\/|$)/],
   ] },
   // (a round of practice has the page to itself: the tabs are for the pages you choose from)
-  // (its own page already has a tile for each, so the tabs are only for moving between them;
-  // look-alikes and the mixed phrases go straight into a round)
-  { nav: '/practice', label: 'Practice', bare: /^\/(practice|lookalikes|phrases\/all)$/, tabs: [
+  // (its own page already has a card for each, so the tabs are only for moving between them;
+  // the mixed phrases go straight into a round)
+  { nav: '/practice', label: 'Practice', bare: /^\/(practice|phrases\/all)$/, tabs: [
     ['All', '/practice', /^\/practice$/],
     ['Recall', '/recall', /^\/recall$/], ['Sentences', '/sentences', /^\/sentences(\/(?!read$|make$)[^/]+)?$/], ['Grammar', '/grammar', /^\/grammar(\/(?!daily$)[^/]+)?$/], ['Phrases', '/phrases', /^\/phrases(\/[^/]+)?$/],
-    ['Writing', '/writing', /^\/writing$/], ['Tones', '/tones', /^\/tones$/], ['Listening', '/listen', /^\/listen$/], ['Look-alikes', '/lookalikes', /^\/lookalikes$/], ['Weak spots', '/weak', /^\/weak$/],
+    ['Writing', '/writing', /^\/writing(\/talk)?$/], ['Tones', '/tones', /^\/tones$/], ['Listening', '/listen', /^\/listen$/], ['Look-alikes', '/lookalikes', /^\/lookalikes$/], ['Weak spots', '/weak', /^\/weak$/],
   ] },
   { nav: '/yours', label: 'Lists and notes', tabs: [['Lists', '/lists'], ['Notes', '/notes'], ['History', '/history']] },
 ];

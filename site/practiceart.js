@@ -145,6 +145,72 @@ ${F('M148 70H268a22 22 0 0 1 22 22V186a22 22 0 0 1-22 22H148a22 22 0 0 1-22-22V1
 ${han(208,101,'我的家',44)}${L('M146 137H270M146 159H270','#ff9cc2',10)}${L('M146 181H212','#ffc53d',10)}
 <g transform="rotate(-8 66 176)">${B(24,60,80,118,40,'#a81a50')}${B(24,53,80,118,40,'#cf2768')}${L('M44 76V98M57 68V98M71 68V98M84 76V98',W,6)}${B(24,105,80,14,0,'#ffc53d')}${L('M44 126V148M57 126V156M71 126V156M84 126V148',W,6)}</g>`;
 
-const ART = { recall, tones, listen, look, choose, grammar, phrases, read, make, write, talk };
-return key => `<svg class="pr-art" viewBox="0 0 300 260" aria-hidden="true">${ART[key]()}</svg>`;
+/* Weak spots: a cracked tile with a plaster over it */
+const weak = () => {
+  const E = '#a83a41', dots = a => C(a, -5, 2, '#b07c08') + C(a, 5, 2, '#b07c08');
+  return B(-1400, 232, 3100, 10, 0, '#b8474d') + B(-1400, 242, 3100, 900, 0, '#e46c70')
+   + tile(52, 176, 92, 96, '国', 58, { edge: E, r: 18, e: 10 }) + tile(262, 176, 92, 96, '设', 58, { edge: E, r: 18, e: 10 })
+   + tile(154, 112, 124, 128, '月', 82, { edge: E, r: 24, e: 11, rot: -9 }) + L('M200 54 188 74 198 84 184 98', INK, 4)
+   + G('translate(194 76) rotate(38)', B(-46, -14, 92, 28, 14, Y) + B(-17, -14, 34, 28, 0, '#ffe19a') + [-8, 0, 8].map(dots).join(''));
+};
+/* a word's width, in characters as wide as it is high (a Latin letter is about .6 of one) */
+const wide = s => [...s].reduce((w, c) => w + (/[\u2e80-\uffef]/.test(c) ? 1 : .6), 0);
+const fit = (s, room, most) => Math.min(most, room / Math.max(1, wide(s)));
+/* Grammar's page: the next pattern coming down between the words round it. w: [before, pattern, after] */
+const next = (a, k, b) => {
+  const E = '#0b4630', pc = (x, y, w, l, r, f, t) => F(piece(x, y, w, 104, l, r, 0), E, 'transform="translate(0 10)"') + F(piece(x, y, w, 104, l, r, 0), f)
+    + han(x + w / 2 + (l < 0 ? 12 : r < 0 ? -12 : 0), y + 52, t, fit(t, w - (l < 0 || r < 0 ? 40 : 26), 54));
+  let base = B(-1400, 214, 3100, 46, 0, '#2f9a70');
+  for (let x = -1300; x < 1700; x += 100) base += L(`M${x} 214v12a9 9 0 1 1 0 14v22`, '#1f7f5a', 4);
+  const aw = a ? 106 : 0, kw = wide(k) > 2 ? 110 : 86, kx = 135 - kw / 2;
+  // (its knobs hold the two words apart: none beside it, and that side is plain ground)
+  return base + (a ? pc(72 - aw, 102, aw, 0, -1, W, a) : '') + (b ? pc(198, 102, 146, -1, 0, W, b) : '') + G('rotate(-6 135 62)', pc(kx, 8, kw, 1, 1, '#4be3a8', k));
+};
+/* Phrases' page: the star saying the next pattern, and what could go in its gap */
+const say = (pattern, gap) => {
+  const s = phrases(), star = s.slice(0, s.indexOf('<path d="M26 8H134')).replace(/<path d="M-(?!1400)\d+ [^>]*><\/path>/g, '').replace(/<circle cx="-[^>]*><\/circle>/g, '');
+  const gw = Math.min(150, Math.max(84, wide(gap) * 28 + 32)), x = 306 - gw;
+  return star + F('M10 4H176a18 18 0 0 1 18 18V54a18 18 0 0 1-18 18H92L80 90 72 72H10A18 18 0 0 1-8 54V22A18 18 0 0 1 10 4z', W) + han(93, 38, pattern, fit(pattern, 176, 30))
+    + (gap ? F(`M${x + 18} 50H288a18 18 0 0 1 18 18V80a18 18 0 0 1-18 18H246L235 112 226 98H${x + 18}a18 18 0 0 1-18-18V68a18 18 0 0 1 18-18z`, Y) + han(x + gw / 2, 74, gap, fit(gap, gw - 24, 29)) : '');
+};
+/* one tone as a voice, on its own (the Tones page) */
+const VOICE = [null, ['M-26 24H8', 12, 24], ['M-22 108 12 34', 14, 30], ['M-26 74C-22 138-2 140 12 70', 14, 60], ['M-22 26 12 112', 14, 118], ['', 0, 72]];
+const voice = t => { const [d, x, y] = VOICE[t]; return (d ? L(d, W, 15) : '') + C(x, y, 18, Y) + eye(x - 5, y) + eye(x + 5, y); };
+
+const ART = { recall, tones, listen, look, choose, grammar, phrases, read, make, write, talk, weak, next, say, voice };
+/* what each picture fills, for a page's own card (its box on the Practice page is 300 by 260) */
+const BOX = { listen: '-10 20 320 210', look: '0 20 300 220', read: '0 10 300 250', make: '0 0 300 254', write: '0 0 300 254', talk: '0 0 300 254',
+  choose: '0 20 300 234', weak: '0 20 300 240', next: '-38 0 386 260', say: '-8 0 316 244', voice: '-60 0 120 144' };
+const svg = (box, body) => `<svg class="pr-art" viewBox="${box}" aria-hidden="true">${body}</svg>`;
+return Object.assign(key => svg('0 0 300 260', ART[key]()), { own: (key, ...more) => svg(BOX[key] || '0 0 300 260', ART[key](...more)) });
 })();
+
+/* ---------------------------------------------------------------- the pages of each practice
+ * Their shared pieces. Each page leads with one card in its practice's colour (style.css .k-…),
+ * its picture beside what it is and Start; under it, what there is to practise.
+ *   ppHero(key, {title, line, acts, under, art, cls, tag})   the card across the top
+ *   ppScene(key, …)                                          a smaller one, its picture above
+ *   ppGo(where, say)   Start: a link, or with '#id' a button the page wires (Enter presses the first)
+ *   ppPills([[value, name, count]], at)                      a choice of one
+ * A tile says by its colour how it stands, as on the Characters page: pp-k known, pp-l in
+ * progress, pp-n new. */
+const ppGo = (where, say = 'Start', first = true) => where[0] === '/' ? `<a class="pp-start${first ? ' hero-go' : ''}" href="#${where}">${say}</a>`
+  : `<button type="button" class="pp-start${first ? ' hero-go' : ''}" id="${where}">${say}</button>`;
+const ppHero = (key, o) => `<section class="pp pp-hero k-${key}${o.cls ? ` ${o.cls}` : ''}"><div class="pp-pic">${o.art || prArt.own(key)}</div>
+  <div class="pp-say"><h1>${o.title}</h1><p>${o.line}</p>${o.acts ? `<div class="pp-acts">${o.acts}</div>` : ''}${o.under || ''}</div></section>`;
+const ppScene = (key, title, line, acts) => `<section class="pp pp-scene k-${key}"><div class="pp-pic">${prArt.own(key)}</div>
+  <div class="pp-say"><h2>${title}</h2><p>${line}</p><div class="pp-acts">${acts}</div></div></section>`;
+const ppHead = (title, right = '') => `<div class="pp-h"><h2>${title}</h2>${right ? `<span>${right}</span>` : ''}</div>`;
+const ppPills = (list, at, label) => `<div class="pp-pills" role="group" aria-label="${label}">${list.map(([v, name, n]) =>
+  `<button type="button" data-v="${v}" aria-pressed="${v === at}">${name}${n == null ? '' : ` <span>${num(n)}</span>`}</button>`).join('')}</div>`;
+const ppBar = (share, cls = '') => `<span class="pp-bar${cls ? ` ${cls}` : ''}" aria-hidden="true"><i style="width:${Math.round(100 * Math.max(0, Math.min(1, share || 0)))}%"></i></span>`;
+const ppMore = (left, id = 'pp-more') => left > 0 ? `<p class="pp-more"><button type="button" class="btn quiet" id="${id}">Show more</button></p>` : '';
+/* the sound of a sentence, drawn: bars, the same each time for the same seed */
+const ppWave = (n, seed) => `<svg class="pp-wave" viewBox="0 0 ${n * 5} 40" aria-hidden="true">${Array.from({ length: n }, (_, i) => {
+  const h = 5 + Math.round(13 * Math.abs(Math.sin(seed + i * .9) * Math.cos(seed * 2 + i * .37)));
+  return `<rect x="${i * 5}" y="${20 - h}" width="3" height="${h * 2}" rx="1.5"></rect>`; }).join('')}</svg>`;
+
+/* a round's question: its card in the practice's colour, what is asked for along its foot, and
+   along its top, if need be, the steps or what kind of thing it is */
+const ppAsk = (key, body, icon, prompt, top = '') => `<div class="pq k-${key}">${top ? `<div class="pq-top">${top}</div>` : ''}<div class="pq-body">${body}</div>
+  <div class="pq-foot" id="pq-foot">${miAsk(icon, prompt)}</div></div>`;

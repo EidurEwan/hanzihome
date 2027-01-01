@@ -6,6 +6,7 @@
  *   #/tones            the four tones and the neutral one, and the three kinds of practice
  *   #/tones/single     one syllable: which of the four tones?
  *   #/tones/pairs      a two-syllable word, without a tone change: which two?
+ *   #/tones/two        one syllable, only the two tones you mix up most
  *   #/tones/changes    the tone changes, explained
  *   #/tones/changes/go a two-syllable word that changes: which two do you actually hear?
  *
@@ -273,14 +274,17 @@ function tnNote(q, got) {
 }
 
 function tnPractice(kind) {
-  const ear = tnEar(), T = HZ.tones;
-  const round = kind === 'single' ? tnRoundSingle(TN_ROUND, ear, T.syl) : kind === 'pairs' ? tnRoundPairs(TN_ROUND, T.pairs) : tnRoundChanges(TN_ROUND, T.changes);
-  const K = TN_KINDS[kind], crumb = `<a href="#/tones">Tones</a> / ${kind === 'changes' ? `<a href="#/tones/changes">${K.title}</a>` : K.title}`;
-  tnRun(kind, round, crumb, right => {
-    const d = Store.load(), was = { runs: 0, best: 0, ...d.tones[kind] };
-    const better = !was.of || right / round.length >= was.best / was.of;
-    d.tones[kind] = { ...was, runs: was.runs + 1, best: better ? right : was.best, of: better ? round.length : was.of, last: Date.now() };
-    Store.save();
+  const ear = tnEar(), T = HZ.tones, mix = kind === 'two' ? tnMixed() : null;
+  if (kind === 'two' && !mix) return tnHome();
+  const round = mix ? tnRoundFocus(TN_ROUND, [mix.a, mix.b], T.syl) : kind === 'single' ? tnRoundSingle(TN_ROUND, ear, T.syl) : kind === 'pairs' ? tnRoundPairs(TN_ROUND, T.pairs) : tnRoundChanges(TN_ROUND, T.changes);
+  const K = TN_KINDS[kind] || { title: `${TN_MA[mix.a]} or ${TN_MA[mix.b]}` }, crumb = `<a href="#/tones">Tones</a> / ${kind === 'changes' ? `<a href="#/tones/changes">${K.title}</a>` : K.title}`;
+  tnRun(mix ? 'single' : kind, round, crumb, right => {
+    if (!mix) {
+      const d = Store.load(), was = { runs: 0, best: 0, ...d.tones[kind] };
+      const better = !was.of || right / round.length >= was.best / was.of;
+      d.tones[kind] = { ...was, runs: was.runs + 1, best: better ? right : was.best, of: better ? round.length : was.of, last: Date.now() };
+      Store.save();
+    }
     app.innerHTML = `<p class="crumb">${crumb}</p>
       <section class="card gr-done"><h1>${right} of ${round.length}</h1>
         <p class="muted">${right === round.length ? 'All of them right.' : 'Go again whenever you like.'}</p>
@@ -292,23 +296,12 @@ function tnPractice(kind) {
   });
 }
 
-/* how your ear is doing, once there is enough to say */
-function tnEarCard() {
-  const d = Store.load().tones, ear = tnEar();
-  const asked = Object.values(ear).reduce((s, e) => s + e[1], 0), enough = asked >= 15;
-  const rows = [1, 2, 3, 4, 5].map(t => {
-    const e = ear[t], p = enough && e && e[1] ? Math.round(e[0] / e[1] * 100) : null;
-    return `<div class="tn-ear-row"><span class="tn-ear-name">${tnShape(t)}<span>${t === 5 ? 'Neutral' : `Tone ${t}`}</span></span>${ptBar((p || 0) / 100, 'sound')}<b>${p === null ? '–' : p + '%'}</b></div>`;
-  }).join('');
-  const mixes = Object.entries(d).filter(([k, v]) => k.startsWith('mix:') && v >= 3).sort((a, b) => b[1] - a[1]);
-  let mix = enough ? '' : '<span class="pt-note">Fills in after a round or two.</span>';
-  if (enough && mixes.length) {
-    const [, a, b] = /^mix:(\d)>(\d)$/.exec(mixes[0][0]);
-    mix = `<span class="pt-note">Your most common mix-up: hearing a ${TN_NAMES[a]} tone as a ${TN_NAMES[b]} tone.</span>`;
-  }
-  const runs = Object.keys(TN_KINDS).reduce((n, k) => n + ((d[k] && d[k].runs) || 0), 0);
-  return `<div class="pt-grid three tn-ear-grid">${ptTile('How well you hear each tone', `<div class="tn-ear">${rows}</div>${mix}`, 'span2')}
-    ${ptTile('Rounds done', `<b class="pt-big">${runs}</b><span class="pt-note">in all</span>`)}</div>`;
+/* the two tones you mix up most: {a: what it was, b: what you heard, n: times, of: how often it was
+   asked}, or null. (Only the four: the neutral one isn't asked alone.) */
+function tnMixed() {
+  const d = Store.load().tones;
+  const [top] = Object.entries(d).map(([k, n]) => [/^mix:([1-4])>([1-4])$/.exec(k), n]).filter(([m, n]) => m && n >= 2).sort((x, y) => y[1] - x[1]);
+  return top ? { a: +top[0][1], b: +top[0][2], n: top[1], of: (d['ear:' + top[0][1]] || [0, 0])[1] } : null;
 }
 
 /* what to practise next, and where it is (the Tones page, and the Practice page's card) */
@@ -320,32 +313,26 @@ function tnNext() {
   return { pick, tried, href: pick === 'changes' && !tried.includes('changes') ? '/tones/changes' : `/tones/${pick}${pick === 'changes' ? '/go' : ''}` };
 }
 
+const TN_MA = { 1: 'mā', 2: 'má', 3: 'mǎ', 4: 'mà', 5: 'ma' };
+const TN_LIKE = { 1: 'high and level', 2: 'rises, like “what?”', 3: 'dips low', 4: 'falls sharply', 5: 'short and light' };
+const tnFace = (t, cls = '') => `<span class="tn-face${cls}"><span class="tn-voice">${prArt.own('voice', t)}</span><b>${TN_MA[t]}</b></span>`;
+
+/* the page: the five voices, each to hear, with how well you hear it; then the ways to practise */
 function tnHome() {
-  const S = (HZ.sounds && HZ.sounds.tones) || {};
-  const syl = { 1: 'mā', 2: 'má', 3: 'mǎ', 4: 'mà', 5: 'ma' };
-  const how = { 1: 'high and level', 2: 'rises, as in “what?”', 3: 'dips low', 4: 'falls sharply', 5: 'short and light' };
-  const did = k => {
-    const r = Store.load().tones[k];
-    return r && r.runs ? `Best ${r.best} of ${r.of}` : TN_KINDS[k].note;
-  };
-  const d = Store.load().tones, { pick, tried, href } = tnNext();
-  const what = { single: ['Which tone is it?', `${TN_ROUND} syllables`], pairs: ['Which two tones?', `${TN_ROUND} words`],
-    changes: ['What do you actually hear?', `${TN_ROUND} words that change`] }[pick];
-  const shape = t => `<svg viewBox="0 0 40 28" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${TN_SHAPE[t]}</svg>`;
-  app.innerHTML = `<h1 class="page-title">Tones</h1>
-    ${miNotes([['sound', `Sounds only, no characters needed`], ['lock', `Separate from your reviews`]])}
-    ${heroCard({ kind: 'sound', eyebrow: `${tried.length ? 'Suggested' : 'Start here'} · ${TN_KINDS[pick].title}`, chips: [1, 2, 3, 4].map(shape),
-      title: what[0], sub: `${what[1]} · about 2 minutes${d[pick] && d[pick].runs ? ` · best ${d[pick].best} of ${d[pick].of}` : ''}`,
-      go: 'Start', href: '#' + href })}
-    ${ptTile('Hear each tone', `<div class="tn-meet">${[1, 2, 3, 4, 5].map(t => `<button type="button" class="tn-tone" data-t="${t}" aria-label="Hear ${syl[t]}, ${t === 5 ? 'the neutral tone' : `tone ${t}`}">${tnShape(t)}<b>${syl[t]}</b>
-        <small>${how[t]}</small>${S[t] ? `<small class="tn-place">${esc(S[t][0])}</small>` : ''}</button>`).join('')}</div>
-      ${S[1] ? miNotes([['tap', 'Tap one to hear it'], ['door', 'Its room in your mnemonics']]) : miNotes([['tap', 'Tap one to hear it']])}`, 'tn-meet-tile')}
-    <div class="pt-label"><h2>Ways to practise</h2></div>
-    <div class="pt-grid three">${Object.entries(TN_KINDS).map(([k, K]) => `<a class="pt-tile pt-item" href="#/tones/${k}">${miPic(K.glyph, K.colour)}
-      <span class="pt-text"><b>${K.title}</b><small>${esc(K.note)}</small><small class="pt-meta">${d[k] && d[k].runs ? `Best: <b>${d[k].best} of ${d[k].of}</b>` : k === 'changes' ? 'Starts with a short read' : 'Not tried yet'}</small></span></a>`).join('')}</div>
-    ${tnEarCard()}`;
+  const d = Store.load().tones, ear = tnEar(), mix = tnMixed();
+  const pc = t => (ear[t] && ear[t][1] ? Math.round(100 * ear[t][0] / ear[t][1]) : null);
+  const eg = { single: 'mā', pairs: 'mā má', changes: 'ní hǎo' }, line = { single: 'Hear it, pick its tone', pairs: 'Hear a word, pick both', changes: '<span class="han">你好</span> is said ní hǎo' };
+  app.innerHTML = `<section class="pp pp-tones k-tones"><div class="pp-top"><div><h1>Tones</h1><p>Tap one to hear it, or start a round of ${TN_ROUND}</p></div>${ppGo(tnNext().href)}</div>
+      <div class="tn-five">${[1, 2, 3, 4, 5].map(t => `<button type="button" data-t="${t}" aria-label="Hear ${TN_MA[t]}, ${t === 5 ? 'the neutral tone' : `tone ${t}`}: ${TN_LIKE[t]}${pc(t) === null ? '' : `. You hear it right ${pc(t)}% of the time`}">
+        <span class="tn-voice">${prArt.own('voice', t)}</span><b>${TN_MA[t]}</b><span class="tn-how">${TN_LIKE[t]}</span>
+        <span class="tn-well">${ppBar((pc(t) || 0) / 100)}${pc(t) === null ? 'New' : `${pc(t)}%`}</span></button>`).join('')}</div></section>
+    <div class="tn-two${mix ? '' : ' one'}"><section class="pp-sheet">${ppHead('Ways to practise')}<div class="tn-ways">${Object.entries(TN_KINDS).map(([k, K]) => `<a href="#/tones/${k}">
+        <span class="tn-eg-pic" aria-hidden="true">${eg[k]}</span><span class="tn-way"><b>${K.title}</b><small>${line[k]}</small></span>
+        <strong>${d[k] && d[k].runs ? `${Math.round(100 * d[k].best / d[k].of)}%<span class="sr-only"> at best</span>` : 'New'}</strong>${mi('next')}</a>`).join('')}</div></section>
+      ${mix ? `<section class="pp-sheet tn-mixed">${ppHead('You mix up')}<div class="tn-pair">${tnFace(mix.a)}${mi('swap')}${tnFace(mix.b)}</div>
+        <p>You heard ${TN_MA[mix.a]} as ${TN_MA[mix.b]} ${mix.n} times${mix.of ? ` in ${mix.of}` : ''}</p><a class="btn" href="#/tones/two">Practise these two</a></section>` : ''}</div>`;
   tnWatch();
-  app.querySelectorAll('.tn-meet .tn-tone').forEach(b => b.addEventListener('click', () => {
+  app.querySelectorAll('.tn-five button').forEach(b => b.addEventListener('click', () => {
     const t = +b.dataset.t;
     // no recording of "ma" in the neutral tone: the word 吗 is one
     tnPlay([t === 5 ? (Sound.generated() ? 'audio/s/ma5.mp3' : 'audio/w/吗.mp3') : `audio/s/ma${t}.mp3`]);
@@ -377,10 +364,10 @@ async function pageTones(kind, sub) {
   const _live = stillHere();   // (a newer page drawn meanwhile: this one stops)
   app.innerHTML = LOADING;
   // (data/audio.js: which the generated voice has, for Settings' "Generated voice")
-  await Promise.all([need.tones(), optional(need.sounds()), optional(need.audio())]);
+  await Promise.all([need.tones(), optional(need.audio())]);
   if (!_live()) return;
   if (!kind) return tnHome();
   if (kind === 'changes' && sub !== 'go') return tnChanges();
-  if (TN_KINDS[kind]) return tnPractice(kind);
+  if (TN_KINDS[kind] || kind === 'two') return tnPractice(kind);
   app.innerHTML = `<div class="card"><h1>Not found</h1><p class="empty">No such practice.</p><p><a href="#/tones">Tones</a></p></div>`;
 }

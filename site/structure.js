@@ -126,31 +126,34 @@ function stVerdict(kind, text) {
   if (when) top.append(when);
 }
 const stSay = x => { if (Sound.canSay()) lsSay(stEx(x), false); };
-const stSteps = (names, at) => `<ol class="sf-steps" aria-label="Step ${at + 1} of ${names.length}: ${names[at]}">${names.map((n, i) => `<li class="${i < at ? 'done' : i === at ? 'on' : ''}">${n}</li>`).join('')}</ol>`;
-
-/* in the daily practice the question stands in the band at the top of its card, on every step */
-function stTop() {
-  const box = app.querySelector('.grl-q');
-  if (box) box.append(...app.querySelectorAll('.gr-ex :is(.gr-en, .grd-what, .grd-frame)'));
+/* the question on its card: the steps along the top, what is asked for along the foot */
+const stAsked = (icon, prompt) => { const f = document.getElementById('pq-foot'); if (f) f.innerHTML = miAsk(icon, prompt); };
+/* (making: how hard, and how you build, under a round's first question) */
+function stFoot(x) {
+  if (x.how) app.querySelector('.gr-ex').insertAdjacentHTML('afterend', `<div class="sf-how">${stHowBtn('btn quiet')}<div id="sf-how-box" hidden>${stChoose(true)}</div></div>`);
 }
+const stHowSay = () => { const h = stHow(); return `${ST_HARD[h.hard][0]}, ${h.grow ? 'part by part' : 'all at once'}`; };
+const stHowBtn = cls => `<button type="button" class="${cls}" data-sf-open aria-expanded="false" aria-controls="sf-how-box">${mi('set')}<span id="sf-how-say">${stHowSay()}</span></button>`;
+const stSteps = (names, at) => `<ol class="sf-steps" aria-label="Step ${at + 1} of ${names.length}: ${names[at]}">${names.map((n, i) => `<li class="${i < at ? 'done' : i === at ? 'on' : ''}">${n}</li>`).join('')}</ol>`;
 
 /* ---- reading: the verb, who, then what it means ---- */
 
 function stReadQ(f, x = stPick(f)) {
   const known = Learn.knownChars(Store.load());
-  return { kind: 'custom', tag: 'Take it apart', point: PH_POINT, prac: 'b:' + f.id, full: stEx(x), noted: () => stNote(f, x), draw(head, answered) {
+  return { kind: 'custom', card: 'read', tag: 'Take it apart', point: PH_POINT, prac: 'b:' + f.id, full: stEx(x), noted: () => stNote(f, x), draw(head, answered) {
     const verb = x.parts.findIndex(p => p.r === 'verb'), who = x.parts.findIndex(p => p.r === 'who');
     let step = 0;
     const slips = [];             // the parts tapped wrongly: [part, what for, why not]
-    const names = ['Main verb', 'Who or what', 'Meaning'];
-    app.innerHTML = `${head}<section class="card gr-ex sf-ex"><div id="sf-steps"></div><p class="gr-en" id="sf-ask"></p>
-      <div class="sf-line" id="sf-line"><div class="sf-parts" id="gr-pool">${x.parts.map((p, i) => stChunk(p, known, { attrs: `type="button" data-i="${i}"` })).join('')}<span class="han sf-end">${x.end}</span></div></div>
+    const names = ['Verb', 'Who', 'Meaning'];
+    app.innerHTML = `${head}<section class="gr-ex pq-ex sf-ex">${ppAsk('read', `<div class="sf-line" id="sf-line"><div class="sf-parts" id="gr-pool">${x.parts.map((p, i) => stChunk(p, known, { attrs: `type="button" data-i="${i}"` })).join('')}<span class="han sf-end">${x.end}</span></div></div>`, 'bolt', 'Main verb', '<div id="sf-steps"></div>')}
       <p class="sf-note" id="sf-note" aria-live="polite"></p><div id="sf-mean"></div><div id="gr-result" hidden aria-live="polite"></div></section>`;
     const el = id => document.getElementById(id), tiles = [...app.querySelectorAll('.sf-p')], note = (t, bad) => { el('sf-note').textContent = t; el('sf-note').className = `sf-note${bad ? ' bad' : ''}`; };
     const ask = () => {
       el('sf-steps').innerHTML = stSteps(names, step);
-      el('sf-ask').innerHTML = step === 0 ? 'Tap the main verb: what happens, or what it’s like.'
-        : step === 1 ? (f.ask ? esc(f.ask) : `Who or what <span class="han">${zhOne(grJoin(x.parts[verb].zh))}</span>?`) : 'So what does the whole sentence say?';
+      stAsked(['bolt', 'person', 'book'][step], ['Main verb', 'Who or what', 'Meaning'][step]);
+      el('sf-note').className = 'sf-note';
+      el('sf-note').innerHTML = step === 0 ? 'Tap the word that says what happens, or what it’s like.'
+        : step === 1 ? (f.ask ? stText(f.ask) : `Who or what <span class="han">${zhOne(grJoin(x.parts[verb].zh))}</span>?`) : '';
     };
     const meaning = () => {
       // the bones stand out, the rest steps back
@@ -232,7 +235,7 @@ function stTypedWhy(x, typed) {
 
 function stMakeQ(f, x = stPick(f, true)) {
   const known = Learn.knownChars(Store.load()), last = stMax(x), full = stEx(x);
-  return { kind: 'custom', tag: 'Build it up', point: PH_POINT, prac: 'm:' + f.id, full, noted: () => stNote(f, x, true),
+  return { kind: 'custom', card: 'make', tag: 'Build it up', point: PH_POINT, prac: 'm:' + f.id, full, noted: () => stNote(f, x, true),
     en: stPlain(x.en[last]), typed: 'Pinyin is checked without tones. Punctuation doesn’t matter.',
     frame: stHow().grow ? 'Now say the whole thing, from the start.' : 'Say it in Chinese.', hintName: 'The order',
     hint: x.parts.filter((p, i, a) => !i || a[i - 1].r !== p.r).map(p => ST_ROLE[p.r][0].toLowerCase()).join(' · '),
@@ -248,31 +251,32 @@ function stMakeQ(f, x = stPick(f, true)) {
           if (ok) Sound.ding();
           stSay(x);
         }, answered);
-        if (grew) app.querySelector('.gr-ex').insertAdjacentHTML('afterbegin', stSteps(names, names.length - 1));
-        else {
+        // (the English on the card, the box to type in under it)
+        const box = app.querySelector('.gr-ex');
+        box.className = 'gr-ex pq-ex sf-ex';
+        box.insertAdjacentHTML('afterbegin', ppAsk('make', `<p class="gr-en">${esc(this.en)}</p>`, 'pencil', 'Sentence', grew ? stSteps(names, names.length - 1) : '<span>Sentence</span>'));
+        box.querySelector('.grd-what').remove();
+        box.querySelector('.grd-frame').remove();
+        if (!grew) {
           // (a way back to the guard rail, for just this one)
           document.getElementById('grd-show').insertAdjacentHTML('beforebegin', '<button type="button" class="btn quiet" id="sf-help">Build it up</button>');
           document.getElementById('sf-help').addEventListener('click', () => {
             grew = true;
-            this.frame = 'Now say the whole thing, from the start.';
-            const box = app.querySelector('.grl-q');
-            if (box) box.innerHTML = '';
             grow(1);
           });
         }
-        stTop();
+        stFoot(this);
       };
       const grow = stage => {
         if (stage > last) return typing();
         const had = stAt(x, stage - 1), add = x.parts.filter(p => p.s === stage), spots = stSpots(x, stage);
-        const slot = i => `<button type="button" class="sf-slot" data-i="${i}" aria-label="${i ? `After ${esc(grJoin(had[i - 1].zh))}` : 'At the start'}"><span aria-hidden="true">+</span></button>`;
-        app.innerHTML = `${head}<section class="card gr-ex sf-ex">${stSteps(names, stage - 1)}
-          <p class="gr-en">${stNew(x.en[stage])}</p>
+        const slot = i => `<button type="button" class="sf-slot" data-i="${i}" aria-label="${i ? `After ${esc(grJoin(had[i - 1].zh))}` : 'At the start'}"><span aria-hidden="true">${mi('plus')}</span></button>`;
+        app.innerHTML = `${head}<section class="gr-ex pq-ex sf-ex">${ppAsk('make', `<p class="gr-en">${stNew(x.en[stage])}</p>
           <div class="sf-new" aria-label="To add">${add.map(p => stChunk(p, known, { tag: 'span', open: true })).join('')}</div>
-          <p class="sf-ask">Where does it go?</p>
-          <div class="sf-line"><div class="sf-parts slots" id="gr-pool">${slot(0)}${had.map((p, i) => stChunk(p, known, { tag: 'span' }) + slot(i + 1)).join('')}<span class="han sf-end">${x.end}</span></div></div>
+          <div class="sf-line"><div class="sf-parts slots" id="gr-pool">${slot(0)}${had.map((p, i) => stChunk(p, known, { tag: 'span' }) + slot(i + 1)).join('')}<span class="han sf-end">${x.end}</span></div></div>`,
+          'pin', 'Where does it go', stSteps(names, stage - 1))}
           <p class="sf-note" id="sf-note" aria-live="polite"></p><div id="gr-result" hidden></div></section>`;
-        stTop();
+        stFoot(this);
         app.querySelectorAll('.sf-slot').forEach(b => b.addEventListener('click', () => {
           const i = +b.dataset.i, note = document.getElementById('sf-note');
           if (!spots.includes(i)) {
@@ -285,8 +289,11 @@ function stMakeQ(f, x = stPick(f, true)) {
           const line = app.querySelector('.sf-parts'), now = [...had.slice(0, i), ...add, ...had.slice(i)];
           line.classList.remove('slots');
           line.innerHTML = now.map(p => stChunk(p, known, { tag: 'span', cls: p.s === stage ? 'in' : '' })).join('') + `<span class="han sf-end">${x.end}</span>`;
-          app.querySelector('.sf-new').remove();
-          app.querySelector('.sf-ask').remove();
+          const yes = app.querySelector('.sf-new');
+          yes.className = 'sf-new said';
+          yes.innerHTML = `<p>${stText((ST_ROLE[add[0].r][2] && `Right. ${ST_ROLE[add[0].r][2]}`) || 'Right.')}</p>`;
+          stAsked('tick', 'In place');
+          document.getElementById('pq-foot').querySelector('b').textContent = 'In place';
           note.className = 'sf-note';
           note.innerHTML = '<button type="button" class="btn" id="gr-check">Next <kbd class="gr-key in-btn" aria-hidden="true">Enter</kbd></button>';
           const on = document.getElementById('gr-check');
@@ -338,8 +345,10 @@ function stRound(make, only) {
 }
 function stGo(make, only) {
   const back = only ? `#/sentences/${only.id}` : '#/sentences', crumb = `<a href="#/sentences">Sentences</a> / ${only ? `<a href="${back}">${esc(only.short)}</a> / ` : ''}${make ? 'Make' : 'Read'}`;
-  const round = stRound(make, only);
+  const round = stRound(make, only), head = (at, res, of) => practiceHead(make ? 'Make' : 'Read', at, of, res, back);
   if (!round.length) return stHome();
+  if (make) round[0].how = true;
+  stGo.again = () => stGo(make, only);
   grRun(round, crumb, (right, missed) => {
     const own = only || stFrame((missed[0] || round[round.length - 1]).prac.slice(2));
     app.innerHTML = `<p class="crumb">${crumb}</p><section class="card gr-done"><h1>${right} of ${round.length}</h1>
@@ -350,9 +359,9 @@ function stGo(make, only) {
         <a class="btn quiet" href="${back}${only ? '' : make ? '/read' : '/make'}">${only ? 'Back' : make ? 'Read some' : 'Make some'}</a><a class="btn quiet" href="#/practice">All practice</a></p></section>`;
     document.getElementById('sf-again').addEventListener('click', () => stGo(make, only));
     const just = document.getElementById('gr-misses');
-    if (just) just.addEventListener('click', () => grRetry(missed, crumb, `<a class="btn" href="${back}">Back</a> <a class="btn quiet" href="#/practice">All practice</a>`));
+    if (just) just.addEventListener('click', () => grRetry(missed, crumb, `<a class="btn" href="${back}">Back</a> <a class="btn quiet" href="#/practice">All practice</a>`, { head }));
     window.scrollTo(0, 0);
-  }, make ? { top: x => (x === round[0] ? stChoose(true) : ''), drawn: () => { stGo.again = () => stGo(make, only); } } : {});
+  }, { head });
 }
 
 /* the two choices, on the page and above a round's first question, where they start it over */
@@ -364,38 +373,51 @@ function stChoose(small) {
     ${row('Building', h.grow ? 'Add one part at a time, then type the whole sentence.' : 'Type the whole sentence straight from the English.', seg('grow', h.grow ? 'yes' : 'no', [['yes', 'Part by part'], ['no', 'All at once']]))}</section>`;
 }
 if (typeof document !== 'undefined') document.addEventListener('click', e => {
+  const open = e.target.closest && e.target.closest('[data-sf-open]');
+  if (open) { const box = document.getElementById('sf-how-box'); box.hidden = !box.hidden; return open.setAttribute('aria-expanded', String(!box.hidden)); }
   const b = e.target.closest && e.target.closest('[data-sf-how]');
   if (!b) return;
   const { sfHow: key, v } = b.dataset, h = stHow(), small = b.closest('.sf-choose').classList.contains('small');
   if (b.classList.contains('on')) return;
   lsWrite(ST_HOW, { ...h, [key]: key === 'grow' ? v === 'yes' : v });
-  if (small) stGo.again(); else document.getElementById('sf-choose').outerHTML = stChoose();
+  if (small) { stGo.again(); const o = app.querySelector('[data-sf-open]'); if (o) o.click(); }   // (still open, to go on choosing)
+  else { document.getElementById('sf-choose').outerHTML = stChoose(); document.getElementById('sf-how-say').textContent = stHowSay(); }
   const again = document.querySelector(`[data-sf-how="${key}"][data-v="${v}"]`);
   if (again) again.focus({ preventScroll: true });
 });
 
 /* ---- the pages ---- */
 
-const stStatus = f => {
-  const p = Store.load().prac, n = k => (p[k + f.id] ? p[k + f.id].n : -1), dot = (v, name) => `<i class="${v > 1 ? 'full' : v >= 0 ? 'some' : ''}" title="${name}: ${v > 1 ? 'going well' : v >= 0 ? 'started' : 'not yet'}"></i>`;
-  return `<span class="sf-dots" role="img" aria-label="Reading ${n('b:') >= 0 ? 'started' : 'not started'}, making ${n('m:') >= 0 ? 'started' : 'not started'}">${dot(n('b:'), 'Reading')}${dot(n('m:'), 'Making')}</span>`;
-};
+/* a structure's own part of its first sentence, by the jobs of the words in it, picked out */
+const ST_POINT = { order: 'when where verb', which: 'which', object: 'which', with: 'with verb', de: 'verb how', when: 'when', if: 'if', bi: 'bi verb more', long: 'verb long', can: 'verb',
+  ba: 'ba verb', bei: 'bei verb', rang: 'verb do', shide: 'mark when how verb', topic: 'topic', qilai: 'verb' };
+function stShown(f) {
+  const x = f.s[0], jobs = (ST_POINT[f.id] || '').split(' '), on = x.parts.map(p => jobs.includes(p.r)), zh = ps => zhOne(ps.map(p => grJoin(p.zh)).join(''));
+  const from = on.indexOf(true), to = on.lastIndexOf(true) + 1;
+  return `${zh(x.parts.slice(0, Math.max(0, from)))}${to ? `<mark>${zh(x.parts.slice(from, to))}</mark>` : ''}${zh(x.parts.slice(to))}${x.end}`;
+}
 
+const ST_SHOWN = 8;
 function stHome() {
-  const all = HZ.structures, ready = stReady(), prac = Store.load().prac, now = Date.now();
-  const due = k => ready.filter(f => prac[k + f.id] && prac[k + f.id].due <= now).length, line = (k, what) => (due(k) ? `${due(k)} due` : what);
-  const none = !ready.length;
+  const all = HZ.structures, ready = stReady(), prac = Store.load().prac, now = Date.now(), did = (k, f) => !!prac[k + f.id];
+  const due = k => ready.filter(f => did(k, f) && prac[k + f.id].due <= now).length, line = (k, what) => `<span>${due(k) ? `${due(k)} due` : what}</span>`;
+  const mark = (name, yes) => `<span class="sf-did${yes ? ' yes' : ''}">${yes ? mi('tick') : ''}${name}${yes ? '' : '<span class="sr-only">: not yet</span>'}</span>`;
+  const row = (f, i) => `<a href="#/sentences/${f.id}"${i < ST_SHOWN ? '' : ' hidden'}><span class="sf-what"><b>${esc(f.title)}</b><span class="han">${stShown(f)}</span></span>
+      <span class="sf-at"><small>HSK ${f.level}</small>${mark('Read', did('b:', f))}${mark('Made', did('m:', f))}</span></a>`;
   app.innerHTML = `<h1 class="page-title">Sentences</h1>
-    ${miNotes([['sentence', `Take long sentences apart`], ['build', `Then build your own`]])}
-    <div class="sf-two">
-      ${heroCard(none ? { kind: 'grammar', eyebrow: 'Opens soon', title: 'Learn a few more characters', sub: 'The sentences use common HSK 1 to 4 words.', go: 'Go to Today', href: '#/study' }
-        : { kind: 'grammar', eyebrow: 'Read', chips: ['…', '→', '<span class="han">的</span>'], title: 'Take one apart', sub: `Find the bones, then the meaning · ${line('b:', `${ST_READ} sentences`)}`, go: 'Read', href: '#/sentences/read' })}
-      ${none ? '' : heroCard({ kind: 'word', eyebrow: 'Make', chips: ['<span class="han">我</span>', '+', '…'], title: 'Make your own', sub: `From the English to the whole sentence · ${line('m:', `${ST_MAKE} sentences`)}`, go: 'Make', href: '#/sentences/make' })}
-    </div>
-    ${none ? '' : stChoose()}
-    <h2 class="pr-h">The structures</h2><p class="muted pr-sub">${all.length} ways Chinese differs from English. Dots show your reading and making.</p>
-    <div class="sf-list">${all.map(f => `<a class="card sf-card" href="#/sentences/${f.id}"><span class="sf-lv">HSK ${f.level}</span><b>${esc(f.title)}</b>
-      <span class="han">${zhOne(stZh(f.s[0]))}</span>${stStatus(f)}</a>`).join('')}</div>`;
+    <div class="pp-two">${ready.length ? ppScene('read', 'Take one apart', 'Find the main verb, then who, then what it means', ppGo('/sentences/read', 'Read') + line('b:', `${ST_READ} sentences`))
+      + ppScene('make', 'Build your own', 'From the English, a part at a time', ppGo('/sentences/make', 'Make', false) + stHowBtn('pp-soft'))
+      : ppScene('read', 'Take one apart', 'Opens once you know a few more characters', ppGo('/study', 'Go to Today')) + ppScene('make', 'Build your own', 'Opens with it', ppGo('/study', 'Go to Today', false))}</div>
+    ${ready.length ? `<div id="sf-how-box" hidden>${stChoose()}</div>` : ''}
+    <section class="pp-sec">${ppHead('How Chinese builds a sentence', `${all.filter(f => did('b:', f)).length} of ${all.length} read, ${all.filter(f => did('m:', f)).length} made`)}
+      <div class="pp-sheet sf-all">${all.map(row).join('')}</div>${all.length > ST_SHOWN ? `<p class="pp-more"><button type="button" class="btn quiet" id="pp-more">Show all ${all.length}</button></p>` : ''}</section>`;
+  const more = document.getElementById('pp-more');
+  if (more) more.addEventListener('click', () => {
+    const rest = app.querySelectorAll('.sf-all > [hidden]');
+    rest.forEach(a => { a.hidden = false; });
+    more.parentNode.remove();
+    rest[0].focus({ preventScroll: true });
+  });
 }
 
 function stPage(f) {
