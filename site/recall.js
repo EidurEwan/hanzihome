@@ -2,13 +2,15 @@
  * Chinese, in characters or pinyin. Extra study: nothing here moves a review or counts towards
  * the day's lessons, limits or streak. When each one comes back is prac.js's (r:ITEM).
  *
- *   #/recall      what it is, and a way in
+ *   #/recall      how to ask, a way in, and your words
  *   #/recall/go   one after another, until you stop
  *   #/recall/done the last run's summary (so that Back, from an item's page, finds it again)
  *
  * It asks for the characters and words you have learned. English is often shared (知道 and 认识
  * are both "to know"), so the question gives the other senses and how many characters it has,
  * and another word that fits isn't marked wrong: you get a second go.
+ * Each is asked by itself, or inside a Chinese sentence with its English in its place, whichever
+ * you chose (rcHow; the sentences are recallex.js's). In sentences, only those that have one are asked.
  * In the daily practice its question is drawn by grDrawTyped, in grammarstudy.js (rcQuestion).
  * Store.data.prac._recall = {best}, the most right in a row. */
 
@@ -37,17 +39,45 @@ function rcPool() {
 }
 const rcReady = pool => pool.length >= RC_MIN;
 
+/* how it asks: in a sentence, unless you chose the word by itself */
+const RC_HOW = 'hanzihome.recall';
+const rcHow = () => (lsRead(RC_HOW, '') === 'word' ? 'word' : 'sentence');
+const rcHowHtml = () => `<span class="ph-speed" role="group" aria-label="How to ask">${[['word', 'Word'], ['sentence', 'In a sentence']].map(([v, name]) =>
+  `<button type="button" data-rc-how="${v}" aria-pressed="${rcHow() === v}">${name}</button>`).join('')}</span>`;
+function rcWireHow(then) {
+  app.querySelectorAll('[data-rc-how]').forEach(b => b.addEventListener('click', () => {
+    if (b.dataset.rcHow === rcHow()) return;
+    lsWrite(RC_HOW, b.dataset.rcHow);
+    then();
+  }));
+}
+const rcNeed = () => (rcHow() === 'sentence' ? Promise.all([need.winfo(), need.charex(), need.gpoints(), need.phrases()].map(optional)) : Promise.resolve());
+
+/* what there is to ask that way: all of them, or those with a sentence */
+function rcAskable(pool = rcPool()) {
+  if (rcHow() !== 'sentence' || !RecallEx.ready()) return pool;
+  const items = Store.load().items, known = new Set(), has = pool.filter(k => RecallEx.all(k, items[k].pin, rcSenses(items[k]), known).length);
+  return rcReady(has) ? has : pool;
+}
+
+/* a sentence with the English standing where the word goes; the pinyin over what you haven't learned */
+function rcSentence(x, known) {
+  const zs = x.ex[0].split('|'), ps = x.ex[1].split('|');
+  return zs.map((z, i) => i === x.at ? `<b class="rc-gap" id="rc-gap">${esc(x.sense)}</b>`
+    : [...z].every(c => !isHan(c) || known.has(c)) ? `<span>${zhOne(z)}</span>` : `<ruby>${zhOne(z)}<rt>${esc(ps[i] || '')}</rt></ruby>`).join('');
+}
+
 /* {ok}; {again: why} for another of your words that means it too; {ask: what} for an answer to
    finish or put right first, which isn't an answer yet (pinyin without its tones); near: only
    the tones were wrong. Tones are checked as in reviews. */
 const RC_TONES = 'Pinyin needs its tones, like ni3 hao3.';
-function rcCheck(k, it, typed) {
+function rcCheck(k, it, typed, sense = primary(it)) {
   const han = grHan(typed).join('');
   if (han ? han === k || han === toTrad(k) : Learn.checkPinyin(typed, it.pin)) return { ok: true };
   // (asked whatever the letters are, so that it gives nothing away)
   if (!han && !Learn.parsePinyin(typed).tones.length) return { ok: false, ask: RC_TONES };
   if (!han && !Learn.validPinyin(typed)) return { ok: false, ask: 'That isn\'t pinyin yet. Check the spelling.' };
-  const items = Store.load().items, sense = primary(it), fits = o => Learn.checkMeaning(sense, o, () => true);
+  const items = Store.load().items, fits = o => Learn.checkMeaning(sense, o, () => true);
   const other = han ? (items[han] || ([...han].length === 1 && HZ.index[han] ? charInfo(han) : null))
     : Object.values(items).find(o => o !== it && ['char', 'word'].includes(o.kind) && Learn.checkPinyin(typed, o.pin) && fits(o));
   if (other && fits(other)) return { ok: false, again: 'That can mean it too, but it\'s another one here. Try once more.' };
@@ -121,7 +151,7 @@ const rcAt = sub => history.replaceState(history.state, '', '#/recall/' + sub);
 /* first: what to begin with (the ones just missed) */
 function rcGo(first = []) {
   rcAt('go');
-  const pool = rcPool();
+  const pool = rcAskable();
   if (!rcReady(pool)) return rcHome();
   rcRun = { pool, queue: first.filter(k => pool.includes(k)), seen: new Set(first), res: [], log: [], run: 0, best: 0, missed: new Map(), on: null };
   rcFill(rcRun);
@@ -166,17 +196,21 @@ function rcNext() {
   s.on = k;
   rcFill(s);
   const kind = x => (Store.load().items[x] || {}).kind || 'char', n = [...k].length;
+  // (the same sentence if it is only drawn again)
+  const known = laKnown(), x = rcHow() !== 'sentence' || !RecallEx.ready() ? null : s.ask && s.ask.k === k ? s.ask.x : RecallEx.pick(k, it.pin, senses, known);
+  s.ask = x && { k, x };
   const behind = `<div class="dk-behind dk-next" aria-hidden="true">${s.queue.slice(0, 2).map((x, i) => `<span class="dk-b b${i + 1} ${kind(x)}"></span>`).reverse().join('')}</div>`;
   app.innerHTML = `${rcHead(s)}
     <section class="rc" aria-label="Question ${s.res.length + 1}">
-      ${deck(`<div class="lx-band ${kind(k)} rc-band"><h1 class="rc-en${senses[0].length > 22 ? ' long' : ''}">${esc(senses[0])}</h1>
-          ${senses.length > 1 ? `<p class="rc-also">${esc(senses.slice(1).join(' · '))}</p>` : ''}<div id="rc-slots">${rcSlots(k, it.pin, '')}</div><span class="lx-kind">${kindName(it)}</span></div>`,
+      ${deck(`<div class="lx-band ${kind(k)} rc-band${x ? ' rc-in-s' : ''}">${x ? `<h1 class="rc-sent han" lang="zh">${rcSentence(x, known)}</h1><p class="rc-also" id="rc-means"${x.said ? ' hidden' : ''}>${esc(x.ex[2])}</p>`
+            : `<h1 class="rc-en${senses[0].length > 22 ? ' long' : ''}">${esc(senses[0])}</h1>`}
+          ${!x && senses.length > 1 ? `<p class="rc-also">${esc(senses.slice(1).join(' · '))}</p>` : ''}<div id="rc-slots">${rcSlots(k, it.pin, '')}</div><span class="lx-kind">${kindName(it)}</span></div>`,
         behind, `<span id="rc-foot">${miAsk('words', 'Chinese')}</span>`, `<span class="dk-stage">${n === 1 ? '1 character' : `${n} characters`}</span>`, 'rk')}
       <form class="rc-form" id="rc-form" autocomplete="off">
         <input id="rc-in" class="rv-input" type="text" lang="zh" enterkeyhint="go" spellcheck="false" autocorrect="off" autocapitalize="off" placeholder="Characters or pinyin" aria-label="Your answer, in characters or pinyin">
         <p class="rc-note" id="rc-note" aria-live="polite">${RC_TONES}</p><div id="rc-said" aria-live="polite"></div>
         <div class="rc-acts" id="rc-acts"><button type="button" class="btn quiet" id="rc-hint">Hint</button><button type="button" class="btn quiet" id="rc-show">Show me</button><button type="submit" class="btn">Check</button></div>
-      </form></section>`;
+      </form>${s.res.length ? '' : `<div class="rc-how-at">${rcHowHtml()}</div>`}</section>`;
   const el = id => document.getElementById(id), input = el('rc-in'), note = el('rc-note');
   let over = false, again = false;
   const head = () => {
@@ -184,7 +218,7 @@ function rcNext() {
     app.querySelector('.rc-trail').outerHTML = rcHead(s);
     rcWireHead();
   };
-  const say = () => Sound.say(k, true, it.pin);
+  const say = () => (x ? lsSay(x.ex) : Sound.say(k, true, it.pin));
   const paint = ok => {
     input.classList.toggle('ok', ok);
     input.classList.toggle('bad', !ok);
@@ -202,6 +236,7 @@ function rcNext() {
     over = true;
     const fresh = !Store.load().prac['r:' + k];
     const log = pracLog('r:' + k, ok), run = s.run, best = s.best, had = s.missed.has(k);
+    s.ask = null;
     s.res.push(ok);
     s.log.push({ k, ok, fresh, senses });
     s.run = ok ? s.run + 1 : 0;
@@ -210,6 +245,9 @@ function rcNext() {
     if (!ok) { s.missed.set(k, senses); s.queue = s.queue.filter(x => x !== k); s.queue.splice(4, 0, k); }
     head();
     el('rc-slots').innerHTML = rcSlots(k, it.pin, 'full');
+    if (x) { el('rc-gap').textContent = zhOne(k); el('rc-gap').classList.add('full'); el('rc-means').hidden = false; }
+    const how = app.querySelector('.rc-how-at');
+    if (how) how.remove();
     input.readOnly = true;
     if (!v) input.value = k;
     paint(ok);
@@ -249,7 +287,7 @@ function rcNext() {
     if (over) return rcNext();
     const v = input.value.trim();
     if (!v) return;
-    const res = rcCheck(k, it, v);
+    const res = rcCheck(k, it, v, x ? x.sense : undefined);
     if (res.ask || (res.again && !again)) {
       if (!res.ask) again = true;
       note.textContent = res.ask || res.again;
@@ -264,11 +302,14 @@ function rcNext() {
   });
   el('rc-hint').addEventListener('click', () => {
     el('rc-slots').innerHTML = rcSlots(k, it.pin, 'hint');
+    if (x) el('rc-means').hidden = false;
     el('rc-hint').disabled = true;
     input.focus({ preventScroll: true });
   });
   el('rc-show').addEventListener('click', () => settle(false, ''));
   rcWireHead();
+  // (the same word asked the other way, or another if it has no sentence)
+  rcWireHow(async () => { await rcNeed(); if (rcRun === s && s.on === k && !over) rcGo(rcAskable().includes(k) ? [k] : []); });
   input.focus({ preventScroll: true });
   window.scrollTo(0, 0);
   stackForward(was);
@@ -333,12 +374,18 @@ function rcHome() {
   const how = k => { const e = prac['r:' + k]; return !e ? 'n' : e.n > 0 ? 'k' : 'l'; };
   const of = { all: pool, k: [], l: [], n: [] };
   for (const k of pool) of[how(k)].push(k);
-  const due = pool.filter(k => prac['r:' + k] && prac['r:' + k].due <= Date.now()).length, ready = rcReady(pool);
-  app.innerHTML = `${ppHero('recall', { title: 'Recall', line: ready ? 'See the English, say the Chinese' : 'Learn a few characters or words first',
-      acts: ready ? `${ppGo('/recall/go')}${due ? `<span>${num(due)} due</span>` : ''}` : ppGo('/study', 'Go to Today'),
-      under: pool.length ? `<div class="pp-far"><p><span><b>${num(of.k.length)}</b> of ${num(pool.length)} you can say</span>${best ? `<span>Best run ${num(best)}</span>` : ''}</p>${ppBar(of.k.length / pool.length)}</div>` : '' })}
+  const due = rcAskable(pool).filter(k => prac['r:' + k] && prac['r:' + k].due <= Date.now()).length, ready = rcReady(pool);
+  app.innerHTML = `${ppHero('recall', { title: 'Recall', line: ready ? (rcHow() === 'sentence' ? 'Say the word the sentence is missing' : 'See the English, say the Chinese') : 'Learn a few characters or words first',
+      acts: ready ? ppGo('/recall/go') + rcHowHtml() : ppGo('/study', 'Go to Today'),
+      under: pool.length ? `<div class="pp-far"><p><span><b>${num(of.k.length)}</b> of ${num(pool.length)} you can say</span>${due ? `<span>${num(due)} due</span>` : ''}${best ? `<span>Best run ${num(best)}</span>` : ''}</p>${ppBar(of.k.length / pool.length)}</div>` : '' })}
     ${pool.length ? `<section class="pp-sec">${ppHead('Your words', 'Tap one to turn it over')}
       <div id="rc-show"></div><div class="rc-tiles" id="rc-tiles"></div><div id="rc-more"></div></section>` : ''}`;
+  rcWireHow(async () => {
+    await rcNeed();
+    if (!app.querySelector('.k-recall [data-rc-how]')) return;
+    rcHome();
+    app.querySelector(`[data-rc-how="${rcHow()}"]`).focus({ preventScroll: true });
+  });
   if (!pool.length) return;
   const el = id => document.getElementById(id);
   let show = 'all', many = RC_SHOWN;
@@ -371,7 +418,7 @@ async function pageRecall(sub) {
   const was = sub === 'go' && rcRun && document.getElementById('rc-in');
   if (was) { if (!was.readOnly && rcRun.on) rcRun.queue.unshift(rcRun.on); return rcNext(); }
   app.innerHTML = LOADING;
-  await optional(need.audio());
+  await Promise.all([optional(need.audio()), rcNeed()]);
   if (!_live()) return;
   optional(need.words());   // (to say what a wrong answer means; not waited for)
   if (sub === 'go') rcGo();
