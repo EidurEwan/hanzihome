@@ -12,6 +12,7 @@
  * (Store.data.weak = {key: when}); a look-alike or a tone improves as its own record does.
  *
  *   #/weak        what is weak, and the button to start
+ *   #/weak/go     starts at once (Today's card)
  *   #/weak/next   carries on after the part played on the reviews' page */
 
 'use strict';
@@ -30,18 +31,43 @@ function wkLooks() {
     return w >= 1 && w / (r + w) >= 1 / 3 && known.has(c) && !!HZ.lookalike && laKnownLike(c, known).length;
   }).sort((a, b) => stats[b][1] - stats[a][1]).slice(0, 3);
 }
-const wkItems = () => {
-  const d = Store.load();
-  return Learn.weakItems(d.items, Date.now(), d.weak);
+const wkItems = today => {
+  const d = Store.load(), now = Date.now(), all = Learn.weakItems(d.items, now, d.weak);
+  return today ? all.filter(k => !(now - d.weak[k] < Learn.WEAK_REST)) : all;
 };
 const wkTones = () => tnWeak(Store.load().tones);
-/* the page: what this round mends */
-function wkOverview() {
-  const d = Store.load(), items = wkItems().slice(0, WK_ITEMS), looks = wkLooks(), tones = wkTones(), known = laKnown();
-  const n = items.length + looks.length + (tones ? 1 : 0), mins = Math.max(1, Math.round(n * 0.4));
-  const missed = k => (d.items[k].hist || []).slice(-5).filter(r => !r).length;
+/* this round, for the page and Today: what is in it, how many things and about how long
+   (today: without what you got right here in the last few days, so the card can be cleared) */
+function wkFound(today = false) {
+  const items = wkItems(today).slice(0, WK_ITEMS), looks = wkLooks(), tones = wkTones(), known = laKnown();
   // (one that mixes up with another on the list is one pair)
   const pairs = [...new Map(looks.map(c => [c, laKnownLike(c, known)[0]]).map(p => [p.slice().sort().join(''), p])).values()];
+  const n = items.length + pairs.length + (tones ? 1 : 0), mins = Math.max(1, Math.round((items.length + looks.length + (tones ? 1 : 0)) * 0.4));
+  return { items, pairs, tones, n, mins };
+}
+/* how many of its last five answers were wrong */
+const wkMissed = k => (Store.load().items[k].hist || []).slice(-5).filter(r => !r).length;
+
+/* Today's card: what keeps slipping, and the round on it; nothing when nothing does */
+function weakCard() {
+  const { items, pairs, tones, n, mins } = wkFound(true), d = Store.load();
+  if (!n) return '';
+  const chip = (cls, href, say, g, under, more = '') => `<a class="fc-chip ${cls} han" href="${href}" aria-label="${esc(say)}"${more}><span class="g">${g}</span><span class="n">${under}</span></a>`;
+  const chips = [...items.map(k => { const kind = d.items[k].kind || 'char', x = wkMissed(k);
+    return chip(`${kind} l${Math.min(5, [...itemText(k)].length)}`, itemHref(k), `${itemText(k)}${x ? `, missed ${x} of the last 5` : ''}: open its page`, itemHtml(k), x ? `<i>Missed </i>${x}×` : 'Slipped', ` data-k="${esc(k)}"`); }),
+    ...pairs.map(p => chip('char two', `#/lookalikes/${encodeURIComponent(p.join(''))}`, `${p.join(' and ')}, look-alikes you mix up`, p.map(zhOne).join(''), 'Mix-up')),
+    ...(tones ? [chip('sound two', '#/tones', `Tones ${tones.tones.join(' and ')}`, tones.tones.map(t => TN_MA[t]).join(' '), 'Tones')] : [])];
+  const c = chips.length, cols = c <= 5 ? 5 : c === 8 ? 4 : c === 9 ? 5 : c;
+  return `<section class="card tb-weak" aria-labelledby="td-weak-h">
+      <div class="tp-side"><div class="tp-head">${tdArt('weak')}<div><h2 id="td-weak-h">Weak spots</h2><p>${n} to patch up, ${mins}&nbsp;min</p></div></div>
+        <a class="btn" href="#/weak/go">Start</a></div>
+      <div class="tp-chars" style="--cols:${cols}">${chips.join('')}</div>
+    </section>`;
+}
+
+/* the page: what this round mends */
+function wkOverview() {
+  const d = Store.load(), { items, pairs, tones, n, mins } = wkFound(), missed = wkMissed;
   app.innerHTML = `${ppHero('weak', n ? { title: 'Weak spots', line: `${n} ${n === 1 ? 'thing keeps' : 'things keep'} slipping. Patch ${n === 1 ? 'it' : 'them'} up in ${mins} ${mins === 1 ? 'minute' : 'minutes'}`, acts: ppGo('wk-start') }
       : { title: 'Weak spots', line: 'Nothing keeps slipping. What you miss again and again shows up here', acts: ppGo('/practice', 'All practice') })}
     ${n ? `<section class="pp-sec">${ppHead('In this round', 'Your review dates stay as they are')}<div class="wk-parts">
@@ -54,10 +80,11 @@ function wkOverview() {
   if (start) start.addEventListener('click', wkStart);
 }
 
-function wkStart() {
-  const items = wkItems().slice(0, WK_ITEMS), looks = wkLooks(), tones = wkTones();
+/* today: it was started from Today, so its end leads back there */
+function wkStart(today) {
+  const items = wkItems(today === true).slice(0, WK_ITEMS), looks = wkLooks(), tones = wkTones();
   const queue = [items.length ? 'items' : null, looks.length ? 'looks' : null, tones ? 'tones' : null].filter(Boolean);
-  wkState = { queue, at: 0, items, looks, tones, score: {} };
+  wkState = { queue, at: 0, items, looks, tones, score: {}, today: today === true };
   wkNext();
 }
 
@@ -123,7 +150,7 @@ function wkDone() {
   app.innerHTML = `<h1 class="page-title">Weak spots</h1>` + withRail(`
     <section class="card wk-done">
       <div class="rs-stats">${s.queue.map(p => `<div><b>${s.score[p] ? s.score[p][0] : 0} / ${s.score[p] ? s.score[p][1] : 0}</b><span>${WK_LABEL[p]}</span></div>`).join('')}</div>
-      <div class="rs-actions"><a class="btn" href="#/practice">Back to Practice</a>
+      <div class="rs-actions"><a class="btn" href="#/${s.today ? 'study' : 'practice'}">Back to ${s.today ? 'Today' : 'Practice'}</a>
         <button class="btn quiet" id="wk-again">Another round</button></div>
     </section>`, true);
   document.getElementById('wk-again').addEventListener('click', () => { wkOverview(); window.scrollTo(0, 0); });
@@ -138,5 +165,10 @@ async function pageWeak(sub) {
   if (!_live()) return;
   if (sub === 'next' && wkState) return wkNext();
   wkState = null;
+  // (so Back, or a reload, doesn't start another)
+  if (sub === 'go') {
+    history.replaceState(history.state, '', '#/weak');
+    if (wkFound(true).n) return wkStart(true);
+  }
   wkOverview();
 }
