@@ -35,29 +35,23 @@ const wkItems = () => {
   return Learn.weakItems(d.items, Date.now(), d.weak);
 };
 const wkTones = () => tnWeak(Store.load().tones);
-const wkTile = (k, kind) => `<a class="ls-tile ${kind} han" href="${itemHref(k)}" target="_blank" rel="noopener" aria-label="${esc(itemText(k))}, opens in a new tab">${itemHtml(k)}</a>`;
-
+/* the page: what this round mends */
 function wkOverview() {
-  const d = Store.load(), items = wkItems().slice(0, WK_ITEMS), looks = wkLooks(), tones = wkTones();
-  const parts = (items.length ? 1 : 0) + (looks.length ? 1 : 0) + (tones ? 1 : 0), n = items.length + looks.length + (tones ? 1 : 0);
-  app.innerHTML = '<h1 class="page-title">Weak spots</h1>' + withRail(!parts ? `<section class="card">
-      <p class="empty">Nothing to work on yet.</p>
-      <p class="small muted">What you keep missing shows up here.</p>
-      <p><a class="btn quiet" href="#/practice">Back to Practice</a></p></section>` : `
-    ${heroCard({ kind: 'char', eyebrow: `${n} you keep missing`,
-      chips: [...items.slice(0, 4).map(k => `<span class="han">${itemHtml(k)}</span>`), ...looks.slice(0, Math.max(0, 4 - items.length)).map(c => `<span class="han">${zhOne(c)}</span>`),
-        ...(tones && items.length + looks.length < 4 ? tones.tones.map(t => tnShape(t)) : [])],
-      title: `Clear ${n} weak spot${n > 1 ? 's' : ''}`, sub: `A short round · about ${Math.max(1, Math.round(n * 0.4))} minute${Math.round(n * 0.4) > 1 ? 's' : ''}`, go: 'Start', id: 'wk-start' })}
-    <div class="pt-grid three">
-      ${ptTile('Keep missing', `${items.length ? `<div class="ls-tiles">${items.map(k => wkTile(k, d.items[k].kind || 'char')).join('')}</div>` : ''}
-        ${looks.length ? `<h3>Mix up</h3><div class="ls-tiles">${looks.map(c => `<a class="ls-tile char han" href="#/character/${encodeURIComponent(c)}" target="_blank" rel="noopener" aria-label="${esc(c)}, opens in a new tab">${zhOne(c)}</a>`).join('')}</div>` : ''}
-        ${tones ? `<h3>Tones</h3><div class="ls-tiles">${tones.tones.map(t => `<a class="ls-tile wk-tone" href="#/tones" target="_blank" rel="noopener" aria-label="Tone ${t}, opens in a new tab">${tnShape(t)}</a>`).join('')}</div>` : ''}`, 'span2')}
-      ${ptTile('This round', `<b class="pt-big">~${Math.max(1, Math.round(n * 0.4))} min</b><span class="pt-note">${[items.length && 'Pronunciation and meaning', looks.length && 'telling look-alikes apart', tones && 'a few tones'].filter(Boolean).join(', ')}. It doesn't change when your reviews come back.</span>`)}
-    </div>
-    <p class="hero-note"><a href="#/practice">Back to Practice</a></p>`, true);
+  const d = Store.load(), items = wkItems().slice(0, WK_ITEMS), looks = wkLooks(), tones = wkTones(), known = laKnown();
+  const n = items.length + looks.length + (tones ? 1 : 0), mins = Math.max(1, Math.round(n * 0.4));
+  const missed = k => (d.items[k].hist || []).slice(-5).filter(r => !r).length;
+  // (one that mixes up with another on the list is one pair)
+  const pairs = [...new Map(looks.map(c => [c, laKnownLike(c, known)[0]]).map(p => [p.slice().sort().join(''), p])).values()];
+  app.innerHTML = `${ppHero('weak', n ? { title: 'Weak spots', line: `${n} ${n === 1 ? 'thing keeps' : 'things keep'} slipping. Patch ${n === 1 ? 'it' : 'them'} up in ${mins} ${mins === 1 ? 'minute' : 'minutes'}`, acts: ppGo('wk-start') }
+      : { title: 'Weak spots', line: 'Nothing keeps slipping. What you miss again and again shows up here', acts: ppGo('/practice', 'All practice') })}
+    ${n ? `<section class="pp-sec">${ppHead('In this round', 'Your review dates stay as they are')}<div class="wk-parts">
+      ${items.length ? `<section class="pp-sheet wk-items"><h3>Keep missing</h3><div>${items.map(k => `<a class="pp-tile pp-l" href="${itemHref(k)}"><span class="han n${[...itemText(k)].length}">${itemHtml(k)}</span>
+        ${d.items[k].pin && d.items[k].kind !== 'sound' ? `<small>${esc(d.items[k].pin)}</small>` : ''}<span>${missed(k) ? `<i>Missed </i>${missed(k)}×` : 'Slipped'}</span></a>`).join('')}</div></section>` : ''}
+      ${pairs.length ? `<section class="pp-sheet wk-looks"><h3>Look-alikes</h3><div>${pairs.map(p => `<a class="pp-tile pp-l" href="#/lookalikes/${encodeURIComponent(p.join(''))}">${p.map(c => `<span class="han">${zhOne(c)}</span>`).join('')}
+        <span>${p.map(c => esc(laMean(c).split(',')[0])).join(', ')}</span></a>`).join('')}</div></section>` : ''}
+      ${tones ? `<section class="pp-sheet wk-tones"><h3>Tones</h3><div>${tones.tones.map(t => tnFace(t)).join('')}</div></section>` : ''}</div></section>` : ''}`;
   const start = document.getElementById('wk-start');
   if (start) start.addEventListener('click', wkStart);
-  paintRail();
 }
 
 function wkStart() {

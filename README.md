@@ -115,8 +115,8 @@ nothing moves.
 
 **The menu** — by what you came to do. **Learn**: Today and Practice. **Read**: Reader and
 Translate (and, in the desktop app, On screen now). **Look up**: Words, and Characters & lists.
-**Yours**: Lists & Notes, Statistics and Settings. **Practice** holds Grammar, Phrases, Tones and
-Weak spots as tabs, with Look-alikes on its first page (`#/practice`); **Characters & lists** holds
+**Yours**: Lists & Notes, Statistics and Settings. **Practice** (`#/practice`) holds Recall,
+Sentences, Grammar, Phrases, Writing, Tones, Listening, Look-alikes and Weak spots as tabs; **Characters & lists** holds
 HSK, Most Common, Radicals, Top Components, Word Builders, Phonetic Sets and Sounds; and **Lists &
 Notes** holds Lists, Notes and History (`HUBS` in `site/app.js`); each page keeps its own address.
 Beside a wide page the menu is a rail. On phones and tablets (900px and under) it is a drawer behind the
@@ -150,6 +150,8 @@ The most common characters as a tile grid, filtered by All / Unknown / Known, ar
 Characters & lists → Most Common.
 
 **Feel** (`site/motion.js`, the end of `site/style.css`) — one page dissolves into the next (View Transitions): the old page stays until the new one is drawn, for 180 ms at most, under a top bar that doesn't move. What you press goes down at once and comes back softly. The picture cards on Practice lean towards the mouse, their picture moving further than the card, a glint sliding over it and their outline catching the light (`lean` in `motion.js`, `.m-tilt`). Back returns you to where you were on the page. Everything stands still with the system's reduce-motion setting.
+
+**Practice pages** — each opens with one card in its own colour, its picture beside Start, and under it what there is to practise, as tiles coloured as on the Characters page: green for what you can do, blue for what is in progress, white for new. The card, pictures, pills and question cards they share are in `site/practiceart.js` (`ppHero`, `ppScene`, `ppPills`, `ppAsk`), their look at the end of `site/style.css` (`.pp`, `.pq`).
 
 **Weak spots** (`#/weak`, `site/weak.js`) — one short round on what you keep missing: the characters, words, components and sounds that keep slipping (`Learn.weakItems`), the look-alikes you mix up, and the tone your ear is worst at with the one it hears it as. Extra study: it doesn't change when reviews come back. It replaces Today's Recent mistakes, which are part of it.
 
@@ -205,7 +207,7 @@ two weeks. **Look-alikes** (Practice, `#/lookalikes`, `site/lookalike.js`): roun
 twelve on telling apart characters that look alike (未 末, 请 情 清 晴 睛, 己 已 巳), from the ones
 you are learning or know: pick the character for a pinyin and meaning, or the meaning for a
 character, then see the set side by side with the parts that differ marked. The ones you mix up
-come up more (kept on this device); practice doesn't touch the review schedule, and uses only characters
+come up more (kept on this device), and the page lists every set with how you do on it, to practise one set alone (`#/lookalikes/go` is a round of all); practice doesn't touch the review schedule, and uses only characters
 you have learned (`Learn.knownChars`: a finished lesson, or marked Known, or in such a word). Each character
 page lists its look-alikes ("Looks like") with a link to practise them. The look-alikes are
 precomputed by `build/export_lookalikes.js` into `site/data/lookalike.js` (21 KB), from stroke
@@ -316,7 +318,8 @@ for. The sentences are written by hand in `site/data/structures.js`; `test/struc
 
 **Tones** (`#/tones`, `site/tones.js`) — ear training on the people's recordings: hear one syllable and pick its tone,
 hear a two-syllable word and pick both, or hear a word with a tone change (你好, 不是, 一起) and pick what is actually
-said. After a wrong answer you can hear yours beside the right one, and the page keeps how your ear does with each tone.
+said. After a wrong answer you can hear yours beside the right one, and the page keeps how your ear does with each tone
+and, once you mix two up, has a round of only those (`#/tones/two`).
 Extra study, like Grammar; it asks about sounds, not characters, so it doesn't wait for what you have learned.
 `build/tones/` makes `site/data/tones.js`, and only lets in recordings whose measured pitch agrees with the answer
 (`pitch.js` measures in a browser, `classify.js` writes `checked.json`, `build.js` builds).

@@ -137,25 +137,21 @@ function phNext() {
     title: c.title, why: `${n} new ${n === 1 ? 'phrase' : 'phrases'}, one at a time. ${esc(c.blurb)}`, go: `Learn ${n}` };
 }
 
+const PH_TINT = ['blue', 'indigo', 'pink', 'green', 'amber', 'teal', 'violet', 'amber', 'pink', 'green'];
 function phList() {
   const units = phUnits(), learned = units.filter(phLearned), pattern = pnNext(), next = pattern ? null : phNext(), now = Date.now();
-  const due = learned.filter(u => (pracGet('p:' + u.id) || { due: 0 }).due <= now).length, open = learned.length >= 3, n = open ? Math.min(due || PH_ROUND, PH_ROUND) : 0;
-  const topic = pattern && HZ.phrases.find(c => c.id === pattern.cat);
-  const learn = pattern ? { kind: 'phrase', eyebrow: `New pattern · ${esc(topic.title)}`, chips: pnChips(pattern), title: esc(pattern.name), sub: esc(pattern.en), go: 'Learn it', href: pnHref(pattern) }
-    : { kind: 'phrase', eyebrow: next.eyebrow, chips: (next.chips || [next.glyph]).map(t => `<span class="han">${zhOne(t)}</span>`), title: esc(next.title), sub: next.why.replace(/^\d+ new phrases?, one at a time\. /, ''), go: next.go, href: next.href };
-  app.innerHTML = `<h1 class="page-title">Phrases</h1>
-    <p class="lede">Learn a pattern once, then say hundreds of things with it.</p>
-    <div class="sf-two">${heroCard(learn)}
-      ${heroCard(open ? { kind: 'word', eyebrow: 'Practice', chips: due ? [`<b>${due}</b>`] : [`<b>${learned.length}</b>`, '<span>learned</span>'], title: due ? 'Ready to practise' : 'Nothing due', sub: due ? 'What you learned before, coming back' : `A round on the ${learned.length} you have learned keeps them fresh`, go: due ? `Practise ${n}` : 'Practise anyway', href: '#/phrases/all/practice' }
-        : { kind: 'word', eyebrow: 'Practice', chips: [`<b>${learned.length}</b>`, '<span>of 3</span>'], title: 'Opens soon', sub: 'Learn three phrases or patterns first', go: 'See the first topic', href: `#/phrases/${HZ.phrases[0].id}` })}</div>
-    <div class="pt-label pn-topics"><h2>Topics</h2><span>${learned.length} of ${units.length} learned</span></div>
-    <div class="pt-grid ph-cats">${HZ.phrases.map(c => {
-      const of = phAll(c), n = of.filter(phLearned).length, all = n === of.length, eg = c.patterns.find(p => !phLearned(p)) || c.patterns[0];
-      return `<a class="pt-tile pt-item ph-cat${all ? ' all' : ''}" href="#/phrases/${c.id}"><span class="ico ${c.colour} han" aria-hidden="true">${esc(c.glyph)}</span>
-        <span class="pt-text"><span class="pt-row"><b>${esc(c.title)}</b>${all ? '<span class="pt-tag done">All learned</span>' : ''}</span>
-          <span class="pt-eg han">${zhOne(pnText(eg))}</span>
-          <span class="pt-prog">${ptBar(n / of.length, 'phrase')}<small>${n} of ${of.length}</small></span></span></a>`;
-    }).join('')}</div>`;
+  const due = learned.filter(u => (pracGet('p:' + u.id) || { due: 0 }).due <= now).length, open = learned.length >= 3 && !(next && next.href === '#/phrases/all/practice');
+  // (said with what could go in its first gap)
+  const gap = pattern && pattern.s[0].f[0] ? grJoin(pattern.s[0].f[0][0]) : '';
+  app.innerHTML = `${ppHero('phrases', { title: 'Phrases', line: pattern ? `Next: ${esc(pattern.name.replace(/^[A-Z](?=[a-z ])/, c => c.toLowerCase()))}` : esc(next.title),
+      acts: `${ppGo((pattern ? pnHref(pattern) : next.href).slice(1), pattern ? 'Learn it' : next.go)}${open ? `<a class="pp-soft" href="#/phrases/all/practice">${mi('bolt')}Practise${due ? ` ${num(due)} due` : ''}</a>` : ''}`,
+      under: `<div class="pp-far"><p><span><b>${num(learned.length)}</b> of ${num(units.length)} learned</span></p>${ppBar(learned.length / units.length)}</div>`,
+      art: pattern ? prArt.own('say', pnText(pattern), gap) : prArt.own('phrases') })}
+    <section class="pp-sec">${ppHead('Topics')}<div class="ph-topics">${HZ.phrases.map((c, i) => {
+      const of = phAll(c), n = of.filter(phLearned).length, all = n === of.length;
+      return `<a class="pp-sheet${all ? ' all' : ''}" href="#/phrases/${c.id}"><span class="ph-glyph tint-${PH_TINT[i % PH_TINT.length]} han" aria-hidden="true">${zhOne(c.glyph)}</span><b>${esc(c.title)}</b>
+        <span class="ph-of">${all ? `${mi('tick')}All ${n}` : `${n} of ${of.length}`}</span>${ppBar(n / of.length)}</a>`;
+    }).join('')}</div></section>`;
 }
 
 /* a phrase: learned ones get a tick and a tint; the toggle is a small round button */

@@ -1,7 +1,7 @@
 /* listen.js — whole sentences by ear (#/listen). Extra study: nothing here counts towards the
  * day's lessons, reviews, limits or streak. When each sentence comes back is prac.js's.
  *
- *   #/listen      what it is, the speed, and a way in
+ *   #/listen      how much of it you catch, the speed, and what you missed last time
  *   #/listen/go   a round of eight
  *
  * It only says sentences you could understand if you saw them: the phrases you have learned and
@@ -52,7 +52,7 @@ function lsSay(ex, slow = !!phSpeed()) {
 /* the question for a sentence. build: put it together, not say what it means */
 function lsQuestion(s, pool, build) {
   const mine = new Set(grHan(s.id)), words = lsWords(s.ex);
-  const base = { point: PH_POINT, full: s.ex, prac: 's:' + s.id, play: () => lsSay(s.ex), slow: () => lsSay(s.ex, true) };
+  const base = { card: 'listen', point: PH_POINT, full: s.ex, prac: 's:' + s.id, play: () => lsSay(s.ex), slow: () => lsSay(s.ex, true) };
   // the others most like it: sharing its characters, and about as long
   const like = shuffle(pool.filter(o => o.id !== s.id)).map(o => [o, new Set(grHan(o.id).filter(c => mine.has(c))).size - Math.abs(o.id.length - s.id.length) / 3])
     .sort((a, b) => b[1] - a[1]).map(x => x[0]);
@@ -83,7 +83,7 @@ function lsRound(pool) {
 function lsGo() {
   const pool = lsPool(), round = lsReady(pool) ? lsRound(pool) : [];
   if (!round.length) return lsHome();
-  const crumb = '<a href="#/listen">Listening</a> / What did you hear?';
+  const crumb = '<a href="#/listen">Listening</a> / What did you hear?', head = (at, res, of) => practiceHead('Listening', at, of, res, '#/listen');
   grRun(round, crumb, (right, missed) => {
     app.innerHTML = `<p class="crumb">${crumb}</p>
       <section class="card gr-done"><h1>${right} of ${round.length}</h1>
@@ -95,25 +95,39 @@ function lsGo() {
     phWireMissSay();
     const just = document.getElementById('gr-misses');
     if (just) just.addEventListener('click', () => grRetry(missed, crumb,
-      '<a class="btn" href="#/listen">Listening</a> <a class="btn quiet" href="#/practice">All practice</a>'));
+      '<a class="btn" href="#/listen">Listening</a> <a class="btn quiet" href="#/practice">All practice</a>', { head }));
     window.scrollTo(0, 0);
-  });
+  }, { head });
 }
 
+/* the page: how much of it you catch, and what got away last time */
 function lsHome() {
-  const pool = lsPool(), prac = Store.load().prac, heard = pool.filter(s => prac['s:' + s.id]).length, can = Sound.canSay(), ready = lsReady(pool);
-  const wave = mi('wave');
-  app.innerHTML = `<h1 class="page-title">Listening</h1>
-    ${miNotes([['wave', `Whole sentences, by ear`], ['tick', `Only words you know`], ['lock', `Separate from your reviews`]])}
-    ${heroCard(!can ? { kind: 'sound', chips: [wave], title: 'No Chinese voice here', sub: 'This device has none. Choose recordings in Settings instead.', go: 'Open Settings', href: '#/settings' }
-      : ready ? { kind: 'sound', eyebrow: 'By ear', chips: [wave], title: 'What did you hear?', sub: `${Math.min(LS_ROUND, pool.length)} sentences · about 3 minutes`, go: 'Start', href: '#/listen/go' }
-        : { kind: 'sound', eyebrow: 'Opens soon', chips: [wave], title: 'Learn a few phrases first', sub: 'Then you can practise catching them by ear.', go: 'Learn phrases', href: '#/phrases' })}
-    <div class="pt-grid three">
-      ${ptTile('Heard so far', `<b class="pt-big">${heard} <small>of ${pool.length}</small></b>${ptBar(pool.length ? heard / pool.length : 0, 'sound')}`)}
-      ${ptTile('Speed', `<div>${phSpeedHtml()}</div><span class="pt-note">You can slow any sentence down.</span>`)}
-      ${ptTile('How it works', miNotes([['words', 'First, say what it means'], ['build', 'Next time, build it']], 'list'))}
-    </div>`;
+  const all = lsPool(), prac = Store.load().prac, can = Sound.canSay(), ready = lsReady(all), e = s => prac['s:' + s.id];
+  // (right once: you understand it. After that you are asked to build it)
+  const build = all.filter(s => e(s) && e(s).n > 1).length, got = all.filter(s => e(s) && e(s).n === 1).length, rest = all.length - build - got;
+  const again = can ? all.filter(s => e(s) && e(s).m && e(s).m === Prac.day(e(s).t)).sort((a, b) => e(b).t - e(a).t).slice(0, 6) : [];
+  const key = [[build, 'k', 'you can build'], [got, 'l', 'you understand'], [rest, 'n', 'to hear']];
+  app.innerHTML = `${ppHero('listen', !can ? { title: 'Listening', line: 'This device has no Chinese voice. Recordings do it too', acts: ppGo('/settings', 'Open Settings') }
+      : ready ? { title: 'Listening', line: 'Whole sentences you know, by ear', acts: ppGo('/listen/go') + phSpeedHtml() }
+        : { title: 'Listening', line: 'Learn a few phrases first, then catch them by ear', acts: ppGo('/phrases', 'Learn phrases') })}
+    ${all.length ? `<section class="pp-sheet">${ppHead(`${num(build + got)} of ${num(all.length)} understood`)}
+      <div class="ls-far" aria-hidden="true">${key.filter(x => x[0]).map(([n, c]) => `<i class="pp-${c}" style="flex-grow:${n}"></i>`).join('')}</div>
+      <p class="ls-key">${key.map(([n, c, t]) => `<span><i class="pp-${c}" aria-hidden="true"></i><b>${num(n)}</b> ${t}</span>`).join('')}</p></section>` : ''}
+    ${again.length ? `<section class="pp-sec">${ppHead('Hear these again', 'You missed them last time')}<div class="ls-again">${again.map((s, i) => `<div class="pp-sheet" data-i="${i}">
+      <button type="button" class="ls-play" aria-label="Play sentence ${i + 1}">${mi('play')}</button>
+      <div class="ls-said"><div class="ls-hid">${ppWave(44, i * 1.7 + 1)}</div><div class="ls-seen" hidden><span class="han">${zhOne(s.id)}</span><small>${esc(lsWords(s.ex).map(w => w[1].trim()).join(' '))}</small><span>${esc(s.ex[2])}</span></div></div>
+      <button type="button" class="ls-show" aria-expanded="false">Show</button></div>`).join('')}</div></section>` : ''}`;
   phWirePlay();
+  app.querySelectorAll('.ls-again > div').forEach(box => {
+    const seen = box.querySelector('.ls-seen'), b = box.querySelector('.ls-show');
+    box.querySelector('.ls-play').addEventListener('click', () => lsSay(again[+box.dataset.i].ex));
+    b.addEventListener('click', () => {
+      seen.hidden = !seen.hidden;
+      box.querySelector('.ls-hid').hidden = !seen.hidden;
+      b.textContent = seen.hidden ? 'Show' : 'Hide';
+      b.setAttribute('aria-expanded', String(!seen.hidden));
+    });
+  });
 }
 
 async function pageListen(sub) {

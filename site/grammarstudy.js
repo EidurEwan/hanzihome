@@ -145,30 +145,27 @@ function grUpNext(known) {
   return { p, eyebrow: !unread ? 'Read again' : HZ.gpoints.some(grSeen) ? 'Up next' : 'Start here', go: 'Read', href: `#/grammar/${p.id}`, lock: lock ? lock.chars : [] };
 }
 
+/* the next lesson, across the top of the page, its words as pieces of a puzzle */
 function grNextCard(n) {
-  const { p } = n, ex = p.ex[0], pin = ex[1].split('|').filter(x => x.trim())
-    .map(x => x.trim().replace(/ (?=[aāáǎàoōóǒòeēéěè])/g, '’').replace(/ /g, '')).join(' ');   // (a word's syllables together)
-  return `<section class="gpl-next" aria-labelledby="gpl-next-h">
-    <div class="gpl-field">${grPatternBig(p)}</div>
-    <div class="gpl-say">
-      <div><p class="gpl-eyebrow">${n.eyebrow} · HSK ${p.level}, point ${HZ.gpoints.indexOf(p) + 1}</p>
-        <h2 id="gpl-next-h" class="han">${esc(p.title)}</h2></div>
-      <p class="gpl-why">${esc(p.why)}</p>
-      <div class="gpl-eg"><p class="han" lang="zh">${grLit(p, grJoin(ex[0]))}</p>
-        <p><span>${esc(pin)}</span> · ${esc(ex[2])}</p></div>
-      <div class="gpl-go">${grGo(n.go, n)}
-        ${n.more ? `<a class="gpl-more" href="${n.more[0]}">${n.more[1]}</a>` : ''}
-        ${n.lock && n.lock.length ? grLockTiles(n.lock, 'To practise it too, learn') : ''}</div>
-      ${n.note ? `<p class="gpl-note">${n.note}</p>` : ''}
-    </div></section>`;
+  const { p } = n, ex = p.ex[0], words = ex[0].split('|').filter(w => grHan(w).length), mark = grMarked(p, ex);
+  const at = Math.max(0, words.findIndex(w => w.includes(mark) || mark.includes(w)));
+  // (what stands on each side, as many whole words as there is room for)
+  const near = (ws, most) => { let s = ''; for (const w of ws) { if (s && [...s + w].length > most) break; s = ws.back ? w + s : s + w; } return s; };
+  const before = words.slice(0, at).reverse();
+  before.back = true;
+  const lead = { 'Carry on': 'Carry on with', 'Left longest': 'Bring back', 'Read again': 'Read again:' }[n.eyebrow] || 'Next:';
+  const lock = n.lock && n.lock.length ? `<p class="pp-small">To practise it too, learn <span class="han">${zhOne(n.lock.slice(0, 5).join(' '))}</span>${n.lock.length > 5 ? '…' : ''}</p>` : '';
+  return ppHero('grammar', { title: 'Grammar', line: `${lead} <span class="han">${esc(p.title.replace(': ', ', '))}</span>`,
+    acts: `${ppGo(n.href.slice(1), n.go)}${n.more ? `<a class="pp-soft" href="${n.more[0]}">${n.more[1]}</a>` : ''}`, under: lock,
+    art: prArt.own('next', near(before, 2), words[at], near(words.slice(at + 1), 3)) }).replace('</p>', `</p><p class="pp-eg"><span class="han" lang="zh">${zhOne(grJoin(ex[0]))}</span><small>${esc(ex[2])}</small></p>`);
 }
 
 /* a point in the list: its name and pattern, an example, and how you stand with it */
 function grRow(p, { ready, next, known, level }) {
   const did = Store.load().grammar[p.id] || {}, seen = grSeen(p), n = ready.get(p), lock = n ? null : grLocked(p, known);
   const note = did.runs && did.of ? `Best ${did.best} of ${did.of}` : n ? `${n} ${n === 1 ? 'sentence' : 'sentences'}${seen ? '' : ' ready'}` : '';
-  return `<li class="gpl-row${seen ? ' seen' : ''}">
-    <span class="gpl-num">${seen ? `${mi('tick')}<span class="sr-only">Read.</span>` : HZ.gpoints.indexOf(p) + 1}</span>
+  return `<li class="gpl-row${seen ? ' seen' : ''}${p === next ? ' next' : ''}">
+    <span class="gpl-num">${HZ.gpoints.indexOf(p) + 1}${seen ? '<span class="sr-only">, read.</span>' : ''}</span>
     <div class="gpl-name"><a class="han" href="#/grammar/${p.id}">${esc(p.title)}</a>${p === next ? ' <span class="gpl-tag">Up next</span>' : ''}
       <p class="han">${level ? `HSK ${p.level} · ` : ''}${esc(p.pattern.replace(/ \([^+)][^)]*\)(?= ·|$)/g, ''))}</p></div>
     <div class="gpl-ex"><p class="han" lang="zh">${grLit(p, grJoin(p.ex[0][0]))}</p><p>${esc(p.ex[0][2])}</p></div>
@@ -196,12 +193,10 @@ function grList() {
   const ready = new Map(pts.map(p => [p, grReady(p, known).length]));
   const up = grUpNext(known), levels = [...new Set(pts.map(p => p.level))];
   const tests = { all: () => true, unread: p => !grSeen(p), ready: p => ready.get(p) > 0, read: grSeen };
-  app.innerHTML = `<div class="gpl-top"><h1 class="page-title">Grammar</h1><span>${pts.filter(grSeen).length} of ${pts.length} points read</span>
-      ${miNotes([['book', `Short explanations`], ['build', `Sentences to build`], ['lock', `Separate from your reviews`]])}</div>
-    ${grNextCard(up)}
+  app.innerHTML = `${grNextCard(up)}
     <div class="gpl-levels" role="group" aria-label="Level">${levels.map(l => {
       const here = pts.filter(p => p.level === l);
-      return `<button type="button" data-level="${l}"><b>HSK ${l}</b> <span>${here.filter(grSeen).length} / ${here.length}<span class="sr-only"> read</span></span></button>`;
+      return `<button type="button" data-level="${l}"><b>HSK ${l}</b> <span>${here.filter(grSeen).length}/${here.length}<span class="sr-only"> read</span></span>${ppBar(here.filter(grSeen).length / here.length)}</button>`;
     }).join('')}</div>
     <div class="gpl-bar"><div class="gpl-show" role="group" aria-label="Show">${GR_SHOW.map(([k, name, more]) =>
       `<button type="button" data-show="${k}">${name}${more ? `<span class="gpl-long">${more}</span>` : ''} <span data-n></span></button>`).join('')}</div>
@@ -536,7 +531,7 @@ function grLesson(p, { daily = false, fresh = false, start = 0 } = {}) {
    word back, Enter checks and goes on. */
 function grRun(round, crumb, finish, opts = {}) {
   let at = 0, right = 0;
-  const missed = [];
+  const missed = [], res = [];
   const reduced = () => typeof Motion !== 'undefined' && Motion.reduced();
 
   /* the keys, while a round is on screen; gone once it isn't */
@@ -574,7 +569,7 @@ function grRun(round, crumb, finish, opts = {}) {
     const x = round[at];
     if (!x) return finish(right, missed);
     const p = x.point;
-    const head = `${(typeof opts.head === 'function' ? opts.head(at) : opts.head) || `<p class="crumb">${crumb}</p>
+    const head = `${(typeof opts.head === 'function' ? opts.head(at, res, round.length) : opts.head) || `<p class="crumb">${crumb}</p>
       <div class="gr-prog" role="progressbar" aria-valuemin="0" aria-valuemax="${round.length}" aria-valuenow="${at}" aria-label="Question ${at + 1} of ${round.length}">
         <span class="gr-prog-bar"><i style="--w:${(100 * at) / round.length}%"></i></span><span class="gr-prog-n">${at + 1} / ${round.length}</span></div>`}${opts.top ? opts.top(x) : ''}`;
     const key = i => `<kbd class="gr-key" aria-hidden="true">${i + 1}</kbd>`;
@@ -585,6 +580,9 @@ function grRun(round, crumb, finish, opts = {}) {
     const answered = (ok, note = '') => {
       log(ok);
       if (ok) right++; else missed.push(x);
+      res.push(ok);
+      const now = app.querySelector('.pq-head + .rv-segs .now');
+      if (now) now.className = ok ? 'ok' : 'bad';
       const bar = app.querySelector('.gr-prog-bar i');
       if (bar) bar.style.setProperty('--w', `${(100 * (at + 1)) / round.length}%`);
       const box = document.getElementById('gr-result');
@@ -599,7 +597,9 @@ function grRun(round, crumb, finish, opts = {}) {
     };
     // (a typed answer you say was right after all)
     answered.recount = () => {
-      missed.splice(missed.indexOf(x), 1); right++;
+      missed.splice(missed.indexOf(x), 1); right++; res[res.length - 1] = true;
+      const seg = [...app.querySelectorAll('.pq-head + .rv-segs .bad')].pop();
+      if (seg) seg.className = 'ok';
       if (x.prac) pracPut(x.prac, was);        // (as if it had not been missed)
       log(true);
       const when = app.querySelector('#gr-result .prac-when');
@@ -611,6 +611,10 @@ function grRun(round, crumb, finish, opts = {}) {
             ${mi('play')}</button>
             ${x.slow ? '<button type="button" class="btn quiet" id="gr-slow">Slowly <kbd class="gr-key in-btn" aria-hidden="true">S</kbd></button>' : ''}
             <span class="small muted">Listen${then}. <span class="ph-keys"><kbd class="gr-key">R</kbd> plays it again</span></span></div>`;
+    /* the same on a card of its own (x.card, whole sentences: listen.js): the sound is the question */
+    const listenCard = (icon, prompt) => ppAsk('listen', `<div class="pq-sound">${ppWave(24, 2.1)}<button type="button" class="gr-listen" id="gr-listen" aria-label="Play it again">${mi('play')}</button>${ppWave(24, 2.1)}</div>
+        ${x.slow ? '<p class="pq-slow"><button type="button" id="gr-slow">Slowly</button></p>' : ''}`, icon, prompt);
+    const ex = x.card ? 'gr-ex pq-ex' : 'card gr-ex';
     const wireListen = () => {
       const hear = document.getElementById('gr-listen'), slow = document.getElementById('gr-slow');
       if (!hear) return;
@@ -625,9 +629,9 @@ function grRun(round, crumb, finish, opts = {}) {
     } else if (x.kind === 'choose') {
       /* a question with its options: x.big and bigPin above them if it has them */
       const opts = shuffle(x.options.slice());
-      app.innerHTML = `${head}<section class="card gr-ex">
-        <p class="gr-en">${esc(x.en)}</p>
-        ${x.play ? listenRow(x.ask ? '' : ', then choose') : x.big ? `<p class="gr-sentence han ph-prompt">${zhOne(x.big)}${x.bigPin ? `<small>${esc(x.bigPin)}</small>` : ''}</p>` : ''}
+      app.innerHTML = `${head}<section class="${ex}">
+        ${x.card ? listenCard('book', 'Meaning') : `<p class="gr-en">${esc(x.en)}</p>`}
+        ${x.card ? '' : x.play ? listenRow(x.ask ? '' : ', then choose') : x.big ? `<p class="gr-sentence han ph-prompt">${zhOne(x.big)}${x.bigPin ? `<small>${esc(x.bigPin)}</small>` : ''}</p>` : ''}
         ${x.ask ? `<p class="muted">${esc(x.ask)}</p>` : ''}
         <div class="gr-spots" id="gr-opts">${opts.map((o, i) => `<button type="button" class="gr-spot${x.han ? ' han' : ' ph-en'}" data-i="${i}">${key(i)}${x.han ? zhOne(o.text) : esc(o.text)}</button>`).join('')}</div>
         <div id="gr-result" hidden aria-live="polite"></div></section>`;
@@ -679,8 +683,8 @@ function grRun(round, crumb, finish, opts = {}) {
       let pool;
       do { pool = shuffle(tiles.slice()); } while (answers.includes(pool.map(t => t.w).join('|')) && tiles.length > 1);
       const placed = [];
-      app.innerHTML = `${head}<section class="card gr-ex">
-        <p class="gr-en">${esc(x.en)}</p>${x.play ? listenRow('') : ''}
+      app.innerHTML = `${head}<section class="${ex}">
+        ${x.card ? listenCard('piece', 'Sentence') : `<p class="gr-en">${esc(x.en)}</p>${x.play ? listenRow('') : ''}`}
         <div class="gr-line han" id="gr-line"></div>
         <div class="gr-tiles" id="gr-pool"></div>
         <p class="gr-actions"><button type="button" class="btn" id="gr-check" disabled>Check <kbd class="gr-key in-btn" aria-hidden="true">Enter</kbd></button></p>
@@ -793,7 +797,7 @@ function grMissesHtml(missed) {
     <p class="gr-actions"><button type="button" class="btn" id="gr-misses">Practise just ${withFull.length === 1 ? 'that one' : 'these'}</button></p></div>`;
 }
 /* going over the missed ones again: not counted, as many times as you like */
-function grRetry(missed, crumb, back) {
+function grRetry(missed, crumb, back, opts) {
   grRun(shuffle(missed.slice()), `${crumb} / Again`, (right, still) => {
     app.innerHTML = `<p class="crumb">${crumb} / Again</p>
       <section class="card gr-done"><h1>${right} of ${missed.length}</h1>
@@ -801,9 +805,9 @@ function grRetry(missed, crumb, back) {
         ${grMissesHtml(still)}
         <p class="gr-actions">${back}</p></section>`;
     const again = document.getElementById('gr-misses');
-    if (again) again.addEventListener('click', () => grRetry(still, crumb, back));
+    if (again) again.addEventListener('click', () => grRetry(still, crumb, back, opts));
     window.scrollTo(0, 0);
-  });
+  }, opts);
 }
 
 async function pageGrammar(id, sub) {

@@ -107,56 +107,38 @@ async function pageWriting(kind, arg) {
 // ------------------------------------------------------------------------ the page
 
 /* a set in a list: its words, and the rule for telling them apart, with those words picked out */
-function nsSay(set) {
-  const words = set.w.map(x => x[0]), any = words.slice().sort((a, b) => b.length - a.length).join('|');
-  return `<span class="ns-words">${words.map(w => `<b class="han" lang="zh">${zhOne(w)}</b>`).join(' ')}</span>
-      <span class="ns-tip">${esc(set.tip).replace(new RegExp(`(${any})|[㐀-鿿]+`, 'g'), (x, w) => w ? `<b>${zhOne(x)}</b>` : zhOne(x))}</span>`;
+function nsTip(set) {
+  const any = set.w.map(x => x[0]).sort((a, b) => b.length - a.length).join('|');
+  return esc(set.tip).replace(new RegExp(`(${any})|[㐀-鿿]+`, 'g'), (x, w) => w ? `<b>${zhOne(x)}</b>` : zhOne(x));
 }
+const nsSay = set => `<span class="ns-words">${set.w.map(([w]) => `<b class="han" lang="zh">${zhOne(w)}</b>`).join(' ')}</span>
+      <span class="ns-tip">${nsTip(set)}</span>`;
 
+let nsLevel = null;   // the level of the sets shown, while the app is open
 function drawWritingHub() {
-  const stats = nsStats(), log = wrLog(), open = nsOpen(), key = !!trKey();
-  const done = Object.values(stats).reduce((n, x) => n + x[0] + x[1], 0), right = Object.values(stats).reduce((n, x) => n + x[0], 0);
-  const natural = log.filter(x => x.verdict === 'natural').length;
-  /* the sets your rounds are made from, then the others by level */
-  const groups = [['In your rounds', open.sets.slice().sort((a, b) => a.hsk - b.hsk)]];
-  for (const s of HZ.nearsyn.filter(s => !open.sets.includes(s)).sort((a, b) => a.hsk - b.hsk)) {
-    const name = `HSK ${s.hsk}`, last = groups[groups.length - 1];
-    if (last[0] === name) last[1].push(s); else groups.push([name, [s]]);
-  }
-  const mixed = new Set(open.sets.map(s => s.hsk)).size > 1;
-  const setRow = (s, level) => {
-    const [r, w] = stats[s.id] || [0, 0];
-    const end = [level ? `HSK ${s.hsk}` : '', r + w ? `${Math.round(100 * r / (r + w))}% right` : ''].filter(Boolean).join(' · ');
-    return `<li><a class="ns-row" href="#/writing/choose/${s.id}">${nsSay(s)}
-      <span class="ns-end">${end}${mi('next')}</span></a></li>`;
+  const stats = nsStats(), levels = [...new Set(HZ.nearsyn.map(s => s.hsk))].sort();
+  if (!levels.includes(nsLevel)) nsLevel = levels[0];
+  app.innerHTML = `<h1 class="page-title">Writing</h1>
+    <div class="pp-two pp-three">${ppScene('choose', 'Choose the word', 'Only one fits the gap', ppGo('/writing/choose'))}
+      ${ppScene('write', 'Write a sentence', 'Your own, with one word', ppGo('/writing/write', 'Start', false))}
+      ${ppScene('talk', 'Talk about a topic', WR_SR ? 'Write it or say it' : 'As much as you can', ppGo('/writing/talk', 'Pick one', false))}</div>
+    <section class="pp-sec">${ppHead('Words that are easy to mix up', 'Tap a set to practise just that one')}<div id="ns-show"></div><div class="ns-all" id="ns-all"></div></section>`;
+  const show = document.getElementById('ns-show'), draw = () => {
+    show.innerHTML = ppPills(levels.map(l => [l, `HSK ${l}`, HZ.nearsyn.filter(s => s.hsk === l).length]), nsLevel, 'Level');
+    document.getElementById('ns-all').innerHTML = HZ.nearsyn.filter(s => s.hsk === nsLevel).map(s => {
+      const [r, w] = stats[s.id] || [0, 0], how = !(r + w) ? 'n' : r / (r + w) < .8 ? 'l' : 'k';
+      return `<a class="pp-tile pp-${how}" href="#/writing/choose/${s.id}"><span><span class="ns-ws">${s.w.map(([x]) => `<span class="han" lang="zh">${zhOne(x)}</span>`).join(' ')}</span>
+        <small>${nsTip(s)}</small></span><b>${r + w ? `${r} of ${r + w}` : 'New'}</b></a>`;
+    }).join('');
   };
-  app.innerHTML = '<h1 class="page-title">Writing</h1>' + withRail(`
-    <p class="lede">Same word in English, different words in Chinese. Learn which one fits.</p>
-    <div class="wr-modes">
-      <section class="card wr-mode">
-        ${miPic('gap', 'sky')}
-        <h2>Choose the word</h2>
-        ${miNotes([['words', 'Only one word fits the gap'], ['clock', `${NS_ROUND} questions, about 3 minutes`], done && ['tick', `${Math.round(100 * right / done)}% right of ${done}`]], 'list')}
-        <p><a class="btn" href="#/writing/choose">Start</a></p>
-      </section>
-      <section class="card wr-mode">
-        ${miPic('page', 'pink')}
-        <h2>Write a sentence</h2>
-        ${miNotes([['pencil', 'One word, your own sentence'], key ? ['tick', 'Marked by Gemini'] : ['eye', 'Compare with examples, or <a href="#/settings">have it marked</a>'], log.length && ['page', `${log.length} written${natural ? `, ${natural} natural` : ''}`]], 'list')}
-        <p><a class="btn" href="#/writing/write">Start</a></p>
-      </section>
-      <section class="card wr-mode">
-        ${miPic('talk', 'mint')}
-        <h2>Talk about a topic</h2>
-        ${miNotes([['words', 'Questions and words to help'], ['mic', WR_SR ? 'Type it or speak it' : 'Type it, or speak in Chrome, Edge or Safari'], ['tick', key ? 'Corrected by Gemini' : '<a href="#/settings">With a key</a>, corrected by Gemini']], 'list')}
-        <p><a class="btn" href="#/writing/talk">Choose a topic</a></p>
-      </section>
-    </div>
-    <section class="ns-sets"><h2 class="caps">Word sets</h2>
-      <p>${open.yours ? 'Your rounds use the sets you have learned the characters of.' : 'Your rounds start with the easiest sets.'} Open any to practise just that one.</p>
-      <div class="gpl-list">${groups.map(([name, sets], i) => `<h3><span>${name}${!i && !mixed ? ` · HSK ${sets[0].hsk}` : ''}</span><small>${sets.length} ${sets.length === 1 ? 'set' : 'sets'}</small></h3>
-        <ul>${sets.map(s => setRow(s, !i && mixed)).join('')}</ul>`).join('')}</div>
-    </section>`, true);
+  show.addEventListener('click', e => {
+    const b = e.target.closest('[data-v]');
+    if (!b) return;
+    nsLevel = +b.dataset.v;
+    draw();
+    show.querySelector(`[data-v="${nsLevel}"]`).focus({ preventScroll: true });
+  });
+  draw();
 }
 
 // --------------------------------------------------------------- choose the word
@@ -357,30 +339,30 @@ function drawWrite(w, keep) {
   // (its near synonyms aren't shown: choosing between them is the point, and Gemini says if another fitted better)
   const ideas = set ? set.q.filter(q => q[1] === w) : [];
   const idea = ideas.length ? ideas[Math.floor(Math.random() * ideas.length)] : null;
-  const key = !!trKey();
-  app.innerHTML = '<h1 class="page-title">Write a sentence</h1>' + withRail(`
-    <section class="card wr-word">
-      <div class="wr-target"><a class="han${oneChar(w) ? '' : [...w].length > 4 ? ' wr-w long' : ' wr-w'}" href="#/word/${encodeURIComponent(w)}" target="_blank">${zhOne(w)}</a>
-        <div><b>${esc(info.pin || nsPin(w))}</b><span>${esc(set ? nsGist(set, w) : info.mean)}</span></div>
-        ${Sound.canSay() ? `<button type="button" class="btn quiet lx-say" id="wr-say" aria-label="Hear ${esc(w)}">${mi('play', 'at')}</button>` : ''}</div>
-    </section>
-    <section class="card wr-box">
-      <label for="wr-text"><b>Your sentence</b> <span class="small muted">using <span class="han">${zhOne(w)}</span>, about anything you like</span></label>
-      <textarea id="wr-text" lang="zh" rows="3" maxlength="300" placeholder="写一个句子…" autocomplete="off" spellcheck="false">${esc(keep || '')}</textarea>
-      ${idea ? `<p class="small muted wr-idea">Stuck? Try saying: <i>${esc(idea[2])}</i></p>` : ''}
-      <div class="row wr-actions">
-        <button class="btn" id="wr-check">${key ? 'Check it' : 'Compare'}</button>
-        ${wrMicBtn()}
-        <button class="btn quiet" id="wr-new">Another word</button>
-        <form class="wr-own" id="wr-own"><input id="wr-own-w" lang="zh" placeholder="Or your own word" maxlength="8" aria-label="Choose your own word"><button class="btn quiet">Go</button></form>
-      </div>
-      <div id="wr-out" aria-live="polite"></div>
-    </section>`, true);
+  const key = !!trKey(), n = [...w].length;
+  app.innerHTML = `<div class="wr-head"><h1 class="page-title">Write a sentence</h1><a class="rv-icon" href="#/writing" aria-label="Stop" title="Stop">${mi('close')}</a></div>
+    <div class="wr-page"><div class="wr-card">${ppAsk('write', `<a class="han n${Math.min(n, 6)}" href="#/word/${encodeURIComponent(w)}" target="_blank" aria-label="${esc(w)}, opens in a new tab">${zhOne(w)}</a>
+        <b>${esc(info.pin || nsPin(w))}</b><span>${esc(set ? nsGist(set, w) : info.mean)}</span>`, 'pencil', 'Use it', `<span>${n === 1 ? 'Character' : 'Word'}</span>${Sound.canSay() ? `<button type="button" id="wr-say" aria-label="Hear ${esc(w)}">${mi('play')}</button>` : ''}`).replace('Use it?', 'Use it')}
+        <p class="wr-picks"><button type="button" class="btn quiet" id="wr-new">${mi('dice', 'at lead')}Another</button><button type="button" class="btn quiet" id="wr-pick" aria-expanded="false" aria-controls="wr-own">${mi('search', 'at lead')}Choose</button></p>
+        <form class="wr-own" id="wr-own" hidden><input id="wr-own-w" lang="zh" placeholder="Your own word" maxlength="8" aria-label="Choose your own word"><button class="btn">Go</button></form></div>
+      <div class="wr-side"><div class="pp-sheet wr-paper"><textarea id="wr-text" lang="zh" rows="5" maxlength="300" placeholder="写一个句子…" aria-label="Your sentence, using ${esc(w)}" autocomplete="off" spellcheck="false">${esc(keep || '')}</textarea></div>
+        <div class="wr-acts"><button class="btn" id="wr-check">${key ? 'Check it' : 'Compare'}</button>${wrMicBtn()}
+          ${idea ? `<button type="button" class="btn quiet" id="wr-hint" aria-expanded="false" aria-controls="wr-idea">${mi('tip', 'at lead')}Give me an idea</button>` : ''}</div>
+        ${idea ? `<p class="wr-idea" id="wr-idea" hidden>Try saying: <b>${esc(idea[2])}</b></p>` : ''}
+        <div id="wr-out" aria-live="polite"></div></div></div>`;
   const ta = document.getElementById('wr-text');
   ta.focus();
   wrMicWire(ta);
   const say = document.getElementById('wr-say');
   if (say) say.addEventListener('click', () => Sound.say(w, true));
+  for (const [id, to] of [['wr-hint', 'wr-idea'], ['wr-pick', 'wr-own']]) {
+    const b = document.getElementById(id), box = document.getElementById(to);
+    if (b) b.addEventListener('click', () => {
+      box.hidden = !box.hidden;
+      b.setAttribute('aria-expanded', String(!box.hidden));
+      if (to === 'wr-own' && !box.hidden) box.querySelector('input').focus();
+    });
+  }
   document.getElementById('wr-check').addEventListener('click', () => wrCheck(w, set));
   ta.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); wrCheck(w, set); } });
   document.getElementById('wr-new').addEventListener('click', () => { location.hash = '#/writing/write/' + encodeURIComponent(wrPick(w)); });
@@ -506,12 +488,13 @@ function tkSave(id, patch) {
 }
 
 function drawTalkList() {
-  const d = tkDrafts();
-  app.innerHTML = '<h1 class="page-title">Talk about a topic</h1>' + withRail(`
-    <p class="lede">Say as much as you can, written or spoken.</p>
-    <div class="tk-grid">${HZ.topics.map(t => `<a class="tk-card${d[t.id] && d[t.id].text ? ' started' : ''}" href="#/writing/talk/${t.id}">
-      <span class="han">${zhOne(t.zh)}</span><b>${esc(t.en)}</b>
-      <small>HSK ${t.hsk}${d[t.id] && d[t.id].text ? ` · ${[...d[t.id].text].filter(isHan).length} characters written` : ''}</small></a>`).join('')}</div>`, true);
+  const d = tkDrafts(), wrote = t => [...((d[t.id] || {}).text || '')].filter(isHan).length, done = t => wrote(t) >= tkAim(t);
+  const left = HZ.topics.filter(t => !done(t)), low = Math.min(...left.map(t => t.hsk)), pool = left.length ? left.filter(t => t.hsk === low) : HZ.topics;
+  const pick = pool[Math.floor(Math.random() * pool.length)], levels = [...new Set(HZ.topics.map(t => t.hsk))].sort();
+  app.innerHTML = `${ppHero('talk', { title: 'Talk about a topic', line: WR_SR ? 'Say as much as you can, written or spoken' : 'Say as much as you can', cls: 'low',
+      acts: `${ppGo('/writing/talk/' + pick.id, 'Pick one for me')}<span>${HZ.topics.length - left.length} of ${HZ.topics.length} done</span>` })}
+    ${levels.map(l => `<section class="pp-sec">${ppHead(`HSK ${l}`)}<div class="tk-all">${HZ.topics.filter(t => t.hsk === l).map(t => `<a class="pp-tile pp-${done(t) ? 'k' : wrote(t) ? 'l' : 'n'}" href="#/writing/talk/${t.id}">
+      <b>${esc(t.en)}</b><span class="han">${zhOne(t.zh)}</span>${done(t) ? `<small>${mi('tick')}Done</small>` : wrote(t) ? `<small>${wrote(t)} of ${tkAim(t)} characters</small>` : ''}</a>`).join('')}</div></section>`).join('')}`;
 }
 
 function drawTalk(id) {
