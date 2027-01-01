@@ -586,13 +586,26 @@ check('the balanced path on the real data: basics early, nothing obscure', () =>
   for (const c of '一不人是') assert(seq.indexOf(c) >= 0 && seq.indexOf(c) < 20, c + ' early');
   assert(seq.every(c => HZ.charorder[c][1] && HZ.charorder[c][0] <= 3000), 'all HSK and common');
   assert.strictEqual(new Set(seq).size, 200, 'no repeats');
-  // (HSK 3.0's level 1 is 300 characters: done within twice that)
-  const first600 = new Set(L.pickChars(HZ.charorder, 600, () => false));
-  assert(Object.keys(HZ.charorder).filter(c => HZ.charorder[c][1] === 1).every(c => first600.has(c)), 'HSK 1 done within 600');
+  // (HSK 1 is 248 characters)
+  const first350 = new Set(L.pickChars(HZ.charorder, 350, () => false));
+  assert(Object.keys(HZ.charorder).filter(c => HZ.charorder[c][1] === 1).every(c => first350.has(c)), 'HSK 1 done within 350');
   require('../site/data/hskchars.js');
   for (const lv of Object.keys(HZ.hskChars)) {
     assert.deepStrictEqual(HZ.hskChars[lv].filter(c => !HZ.charorder[c]), [], 'every HSK ' + lv + ' character can be chosen');
   }
+});
+
+check('the HSK path: a level at a time, the characters whose parts you know first', () => {
+  const pick = (rows, n, known = [], skip) => L.pickChars(rows, n, c => known.includes(c), skip, 'hsk').join('');
+  assert.strictEqual(pick({ a: [9000, 1, 25, '甲乙'], b: [1, 2, 1, ''] }, 2), 'ab', 'the level comes before everything');
+  const rows = { 好: [90, 1, 6, '女子'], 明: [80, 1, 8, '日月'], 妈: [300, 1, 6, '女马'], 字: [400, 1, 6, '宀子'], 州: [10, 0, 6, ''] };
+  assert.strictEqual(pick(rows, 9, ['女', '子']), '好妈字明', 'all parts known, then half (the commoner first), then none; nothing outside the HSK');
+  assert.strictEqual(pick(rows, 9, []), '明好妈字', 'and what 好 brought counts for the next');
+  assert.strictEqual(pick(rows, 9, ['女', '子'], c => c === '好'), '妈字明');
+  // on the real data: every HSK character once, the levels in order
+  const seq = L.pickChars(HZ.charorder, 9999, () => false, null, 'hsk'), level = seq.map(c => HZ.charorder[c][1]);
+  assert.strictEqual(new Set(seq).size, Object.values(HZ.hskChars).flat().length);
+  assert(level.every((l, i) => !i || l >= level[i - 1]));
 });
 
 check('the queue follows the path settings, and leaves alone what is yours', () => {
@@ -697,16 +710,23 @@ check('the paths\' facts in Settings are what the paths do', () => {
   const facts = seq => {
     const pos = new Map(seq.map((c, i) => [c, i + 1]));
     const cover = m => +seq.slice(0, m).reduce((s, c) => s + (I[c][1] || 0), 0).toFixed(1);
-    return { hsk: levels.map(l => Math.max(...H[l].map(c => pos.get(c) || Infinity))), cover: { 500: cover(500), 1000: cover(1000) } };
+    const seen = new Set();
+    let fresh = 0;
+    for (const c of seq.slice(0, 1000)) {
+      seen.add(c);
+      for (const p of (HZ.charorder[c] || [])[3] || '') if (!seen.has(p)) { seen.add(p); fresh++; }
+    }
+    return { newComps: +(fresh / 1000).toFixed(2), hsk: levels.map(l => Math.max(...H[l].map(c => pos.get(c) || Infinity))), cover: { 500: cover(500), 1000: cover(1000) } };
   };
   const same = (id, seq) => {
     const f = facts(seq), want = L.PATH_FACTS[id];
     assert.deepStrictEqual(f.hsk, want.hsk, id + ' HSK levels');
     assert.deepStrictEqual(f.cover, want.cover, id + ' coverage');
+    assert.strictEqual(f.newComps, want.newComps, id + ' new components');
   };
   same('mix', L.pickChars(HZ.charorder, 3400, () => false));
   same('common', Object.keys(I).filter(c => I[c][0]).sort((a, b) => I[a][0] - I[b][0]));
-  same('hsk', levels.flatMap(l => H[l]));
+  same('hsk', L.pickChars(HZ.charorder, 9999, () => false, null, 'hsk'));
 });
 
 check('extra practice only knows what you have learned', () => {

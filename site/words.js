@@ -5,7 +5,7 @@
  * card (#/word/电脑): its readings and meanings, part of speech, measure word, HSK
  * level and frequency, a mnemonic, example sentences with pinyin and English, where
  * it comes in the stories, the characters it is made of and the words related to it.
- * #/words lists words by frequency or HSK level, filtered by status, to mark them.
+ * #/words lists words by frequency or HSK level, as tiles on the Characters page's board.
  *
  * The mnemonics, the components' picture names and the example sentences were written
  * for HanziHome (build/mnemonics/, BRIEF.md says how), commonest characters and words
@@ -393,11 +393,10 @@ async function pageWord(w) {
 
 const WORD_SOURCES = [['common', 'Most common'], ['hsk1', 'HSK 1'], ['hsk2', 'HSK 2'], ['hsk3', 'HSK 3'],
   ['hsk4', 'HSK 4'], ['hsk5', 'HSK 5'], ['hsk6', 'HSK 6'], ['hsk7', 'HSK 7–9'], ['mine', 'Yours']];
-const COMMON_WORDS = 10000, WORDS_PER_PAGE = 200;
-/* what is typed in the list's filter box: kept while you page, switch lists and come back */
+const COMMON_WORDS = 10000;
+/* what is typed in the list's filter box: kept while you switch lists and come back */
 let wdQuery = '';
 
-/* #/words/<source>/<filter>/<page> */
 /* a word as a card, as the character lists' are (green once Known, blue in your lessons),
    its pinyin and meaning on one line, its status as one button, and a way into lessons.
    fb: [word, trad, pinyin, meaning] for when the dictionary doesn't have it (an HSK list's own) */
@@ -424,16 +423,53 @@ function wireWordRows(root, redraw) {
     redraw();
   }));
 }
-/* the list's column heads, once per column */
+/* the rows' column heads, once per column */
 const WD_HEAD = '<div class="wd-head"><span>Word · pinyin · meaning</span><span class="wd-head-st">Status</span><span class="wd-head-add" title="Add to lessons">+</span></div>';
 const wdHeads = n => WD_HEAD + (n > 1 ? WD_HEAD.replace('class="wd-head"', 'class="wd-head wd-head2"') : '');
 
-async function pageWords(src, filter, page) {
+/* a word's entry, for its tile: the dictionary's, or, for one it doesn't have, the character's own
+   (的) or what its HSK list says */
+let _hskIx = null;
+function wdEntry(w) {
+  const e = wordEntries(w)[0];
+  if (e) return e;
+  const c = HZ.index[w];
+  if (c) return [w, '', c[2], c[3]];
+  if (!_hskIx && HZ.hsk) _hskIx = new Map(Object.values(HZ.hsk).flat().map(x => [x[0], [x[0], '', x[1], x[2]]]));
+  return (_hskIx && _hskIx.get(w)) || [w, '', '', ''];
+}
+/* a board of words (tileBoard in app.js): a tile is the word and its place in the frequency list,
+   green once Known, blue in your lessons. Its menu says the pinyin and the meaning, marks it,
+   and puts it in your lessons */
+const WORD_BOARD = {
+  what: 'word', cls: ' words',
+  known: w => Store.wstatus(w) === 'learned',
+  state: w => (WORD_BOARD.known(w) ? 'learned' : Store.item(w) ? 'learning' : ''),
+  mark: (w, s) => Store.setWStatus(w, s, wdInfo(w)),
+  add: w => Store.learnAdd(w, 'word', wdInfo(w)),
+  tile: w => {
+    const e = wdEntry(w), n = [...w].length;
+    return `<a class="tile ${WORD_BOARD.state(w)}" href="#/word/${encodeURIComponent(w)}" aria-label="${esc([w, e[2], wdMeans(e)].filter(Boolean).join(', '))}">
+      <span class="g${n > 2 ? ` g${Math.min(n, 6)}` : ''}">${zhOne(w)}</span><span class="n">${wordRank(w) || (HZ.index[w] || [])[0] || ''}</span></a>`;
+  },
+  hits: (w, query) => {
+    if (w.includes(query)) return true;
+    const e = wdEntry(w), q = bareText(query);
+    return (!!q && bareText(e[2]).includes(q)) || plainMeaning(e[3]).toLowerCase().includes(query.toLowerCase());
+  },
+  about: w => { const e = wdEntry(w); return `<b>${esc(e[2])}</b><span>${esc(wdMeans(e))}</span>`; },
+  lesson: w => (WORD_BOARD.known(w) ? ''
+    : Store.item(w) ? `<a href="#/study">${WD_BOOK}In your lessons</a>`
+    : `<button type="button" class="add" data-c="${esc(w)}" data-add="1">Add to lessons</button>`),
+};
+const wdInfo = w => (wordEntries(w).length ? wordInfo(w) : { pin: wdEntry(w)[2], mean: wdMeans(wdEntry(w)), alts: plainMeaning(wdEntry(w)[3]).split(/;\s*/).slice(0, 8) });
+const wdMeans = e => plainMeaning(e[3]).split(/;\s*/).slice(0, 3).join('; ');
+
+/* #/words/<source>/<filter>: the Characters page, of words */
+async function pageWords(src, filter) {
   const _live = stillHere();   // (a newer page drawn meanwhile: this one stops)
   src = WORD_SOURCES.some(x => x[0] === src) ? src : 'common';
-  if (filter === 'learning') filter = 'learned';       // (Learning and Learned are one now: Known)
-  filter = ['all', 'unknown', 'learned'].includes(filter) ? filter : 'all';
-  page = page || 1;
+  filter = boardFilter(filter === 'learning' ? 'learned' : filter);       // (Learning and Learned are one now: Known)
   app.innerHTML = LOADING;
   await Promise.all([need.words(), optional(need.hsk())]);
   if (!_live()) return;
@@ -441,59 +477,26 @@ async function pageWords(src, filter, page) {
   if (src === 'common') list = HZ.words.slice(0, COMMON_WORDS).map(e => e[0]).filter(w => [...w].length > 1);
   else if (src === 'mine') {
     const d = Store.load();
-    list = [...new Set([...Object.keys(d.wstatus), ...Object.keys(d.items).filter(k => d.items[k].kind === 'word')])];
+    list = [...Object.keys(d.wstatus), ...Object.keys(d.items).filter(k => d.items[k].kind === 'word')];
     list.sort((a, b) => (wordRank(a) || 1e9) - (wordRank(b) || 1e9));
   } else list = ((HZ.hsk || {})[src.slice(3)] || []).map(x => x[0]);
-  list = list.filter((w, i) => list.indexOf(w) === i);
-  const st = w => Store.wstatus(w) || 'unknown';
-  const counts = { all: list.length, unknown: 0, learned: 0 };
-  list.forEach(w => { counts[st(w)]++; });
-  const byStatus = filter === 'all' ? list : list.filter(w => st(w) === filter);
-  const base = `/words/${src}/${filter}`;
-  const learned = Store.words('learned').length;
-  const row = w => wordRowHtml(w, st(w) === 'learned');
-  const match = q => {
-    q = q.trim().toLowerCase();
-    if (!q) return () => true;
-    const bare = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, '');
-    const qb = bare(q);
-    return w => {
-      if (w.includes(q)) return true;
-      const e = wordEntries(w)[0];
-      return !!e && (bare(e[2].toLowerCase()).includes(qb) || plainMeaning(e[3]).toLowerCase().includes(q));
-    };
-  };
-  const body = () => {
-    const shown = byStatus.filter(match(wdQuery));
-    const pages = Math.max(1, Math.ceil(shown.length / WORDS_PER_PAGE));
-    page = Math.min(page, pages);
-    const rows = shown.slice((page - 1) * WORDS_PER_PAGE, page * WORDS_PER_PAGE);
-    // (two to a line, in order across: 1 2, 3 4, …)
-    return rows.length ? `<div class="wd-cols">${wdHeads(rows.length)}${rows.map(row).join('')}</div>
-      <div class="wd-foot">${pager(base, page, shown.length, WORDS_PER_PAGE) || `<span class="muted small">${num(shown.length)} word${shown.length === 1 ? '' : 's'}</span>`}</div>`
-      : `<p class="empty wd-empty">${wdQuery ? 'Nothing here matches that.' : 'No words here.'}</p>`;
-  };
-
-  app.innerHTML = '<h1 class="page-title">Words</h1>' + withRail(`
-    ${miNotes([['tick', `You know <b>${num(learned)}</b> word${learned === 1 ? '' : 's'}`], ['plus', `Add any to your lessons`], ['book', `Known once its lesson is done`]])}
-    <section class="wd-list">
-      <div class="wd-bar">
-        <nav class="wd-src" aria-label="Which words">${WORD_SOURCES.map(([k, n]) => `<a class="${k === src ? 'on' : ''}" href="#/words/${k}/${filter}">${n}</a>`).join('')}</nav>
-        <div class="wd-filters">${[['all', 'All'], ['unknown', 'Unknown'], ['learned', 'Known']].map(([k, n]) =>
-          `<a href="#/words/${src}/${k}" class="${k === filter ? 'on' : ''}">${n} ${num(counts[k])}</a>`).join('')}
-          <label class="wd-q">${mi('search')}
-            <input type="search" id="wd-q" placeholder="Filter this list" aria-label="Filter this list by word, pinyin or meaning" value="${esc(wdQuery)}" autocomplete="off"></label></div>
-      </div>
-      <div id="wd-body">${body()}</div>
-    </section>`, true);
-  const wire = () => wireWordRows(app, () => { const y = window.scrollY; render(true); window.scrollTo(0, y); });
-  wire();
-  const q = document.getElementById('wd-q');
-  q.addEventListener('input', () => {
-    wdQuery = q.value;
-    page = 1;
-    document.getElementById('wd-body').innerHTML = body();
-    wire();
-  });
+  list = [...new Set(list)];
+  const to = (k, f) => `#/words/${k}/${f}`;
+  const board = { of: WORD_BOARD, filter, query: wdQuery, band: 100, first: 500,
+    onQuery: q => { wdQuery = q; },
+    // the address keeps the filter, for coming Back to it
+    onFilter: f => {
+      app.querySelectorAll('.cb-src a').forEach(a => a.setAttribute('href', to(a.dataset.src, f)));
+      history.replaceState(history.state, '', to(src, f));
+      shownPath = currentPath();
+    } };
+  app.innerHTML = `<h1 class="page-title">${src === 'common' ? 'Most common words' : src === 'mine' ? 'Your words' : `${hskName(+src.slice(3))} words`}</h1>` + withRail(`
+    <section class="card">
+      <nav class="wd-src cb-src" aria-label="Which words">${WORD_SOURCES.map(([k, n]) =>
+        `<a class="${k === src ? 'on' : ''}" data-src="${k}" href="${to(k, filter)}"${k === src ? ' aria-current="page"' : ''}>${n}</a>`).join('')}</nav>
+      ${tileBoard('words', list, board)}
+    </section>`);
+  showOn(app.querySelector('.cb-src'));
+  wireTileBoard('words', list, board);
   paintRail();
 }

@@ -134,8 +134,8 @@ starts with the choice of a learning path, with nothing else to start until it i
   hardest story you can mostly read (four of its characters in five learned) among those you haven't
   opened, or else the one you know most of (`storyForYou` in `site/app.js`); the review summary and the
   end of the day's lessons offer the same.
-* **Next up** and **Upcoming reviews** — the coming lessons, and how many reviews fall due on each of the
-  next seven days.
+* **Next up** and **Upcoming reviews** — the coming lessons, and how many reviews you'll have on each of the
+  next seven days: with a daily limit, no more than that, and what is over it moves on to the next day.
 * **Practice** (today's session) and **Sort characters** (those you marked Known but haven't been tested on).
 * **Reading coverage** — what share of ordinary running text your known characters account for, using
   real corpus frequencies, and how far you are towards your character goal (Settings).
@@ -187,9 +187,10 @@ characters. Settings has a side panel of its sections (a menu on a phone), built
 last of its characters: `Learn.wordOrder`, from `site/data/wordorder.js`, written by
 `build/export_wordorder.js`). Tap one to prioritise it, so it is learnt before the rest of the queue, or
 skip it, so it is never taught. Balanced scores each character on how common
-it is (weight 55), how early in the HSK (40), how few its strokes (5) and how many of its components you
-know (5): that finishes HSK 1 by the 597th character and HSK 2 by the 918th, scoring again after each choice, so that learning 女 and 子 lifts 好 (`Learn.pickChars`,
-from `site/data/charorder.js`, written by `build/export_charorder.js`). Settings compares the paths:
+it is (weight 45), how early in the HSK (60), how few its strokes (5) and how many of its components you
+know (5): that finishes HSK 1 by the 339th character and HSK 2 by the 544th, scoring again after each choice, so that learning 女 and 子 lifts 好 (`Learn.pickChars`,
+from `site/data/charorder.js`, written by `build/export_charorder.js`). HSK 1 to 9 teaches one level at a time, and in each the
+characters with the largest share of their components known first (a tie goes to the commoner). Settings compares the paths:
 when each finishes each HSK level, how much text each lets you read, and what each is good and bad at
 (`Learn.PATH_FACTS`, which `test/learn.js` checks against the real orders). **An HSK level nearly done**
 (75% learned and at most 50 left) gets a button, on Today and its own page, that puts the rest at the
@@ -413,13 +414,17 @@ sends any web page you are on, or the part you selected, to the reader; when con
 
 **Translate** (`#/translate`, in the menu) — English to Chinese, Chinese to English, or
 pinyin to English (with tone numbers `ni3 hao3`, tone marks `nǐ hǎo`, or no tones), the
-direction found by itself or chosen. The Chinese side, whichever it is, comes back as word
-cards: each word with its pinyin and the meaning it has in this sentence, coloured by how well
-you know it, opening its word or character page. Then the sentence's structure in one line and
-its grammar, each point with the words that show it and why the Chinese is built that way (time
-and place before the verb, 了 after the verb or at the end, measure words, 把, 是…的, 因为…所以 …).
-**Add the new words to lessons** puts the words you don't know in your lessons, with the sentence;
-**Open in the reader** reads it there.
+direction found by itself or chosen. Type on the left and read on the right (on a phone, one
+under the other). The Chinese side, whichever it is, is a sentence of words, each with its
+pinyin over it and a line under it that says how well you know it: green Known, blue in your
+lessons, grey new. Under each word is the meaning it has here, or, with **Order**, its job in the
+sentence. Tap a word and the word card explains it: the characters it is made of, **Add to
+lessons** (with the sentence) and **Mark as Known**; for pinyin read offline, the other characters
+it could be. In a text longer than the screen the card comes up under the line you tapped. Beside
+it, the grammar: open a point for why the Chinese is built that way (time and place before the
+verb, 了 after the verb or at the end, measure words, 把, 是…的, 因为…所以 …), and its words stand out
+in the sentence. **Add all new words** puts every word you don't know in your lessons; **Reader**
+opens the text there.
 
 With a [Google AI Studio key](https://aistudio.google.com/app/apikey) (Settings → Translator;
 a free one works, and the "show me how" guide walks through getting one), Google's Gemini

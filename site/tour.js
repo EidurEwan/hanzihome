@@ -357,7 +357,7 @@ const SPOT_STEPS = [
     text: 'Short stories already written for each HSK level. Tap any word for its meaning, then add it to your lessons or mark it Known.' },
   { at: ['#sidebar nav a[data-nav="/words"]', '#sidebar nav a[data-nav="/explore"]', '#sidebar nav a[data-nav="/translate"]'],
     wide: true, title: 'Words, characters, translate',
-    text: 'A dictionary with stroke order, the HSK and frequency lists, and a translator that turns English, pinyin or characters into word cards.' },
+    text: 'A dictionary with stroke order, the HSK and frequency lists, and a translator that explains English, pinyin or characters word by word.' },
   { at: ['#sidebar-toggle'], wide: false, title: 'The menu',
     text: 'Practice, the Reader, Words, Characters, Translate, your lists, Statistics and Settings are all in here, with your streak and progress at the top.' },
   { at: ['#search-form'], title: 'Search',

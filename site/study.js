@@ -234,8 +234,7 @@ async function fillPath() {
   // (everything that could wait comes before anything changes, so two calls can't both add)
   const active = first.path && first.path !== 'off' && first.lessonLimit;
   if (active) await optional(Promise.all([need.cmnem(), need.cnames(), need.sounds()]));
-  if (first.path === 'mix') await optional(need.charorder());
-  if (first.path === 'hsk') await optional(need.hskChars());
+  if (first.path === 'mix' || first.path === 'hsk') await optional(need.charorder());
   if (active && Learn.dailySplit(first).words > 0) await optional(need.wordorder());
   const cfg = Store.cfg(), d = Store.load();
   const { drop, want } = Learn.pathSync(d.items, cfg);
@@ -244,12 +243,10 @@ async function fillPath() {
   const skipped = new Set(d.study.skip || []);
   const skip = c => !!(d.items[c] || d.status[c] || skipped.has(c));
   let order = [];
-  if (want > 0 && cfg.path === 'mix' && HZ.charorder) {
-    // simple, common, early in the HSK, and made of what you know (Learn.pickChars)
-    order = Learn.pickChars(HZ.charorder, want, p => !!(d.items['c:' + p] || d.items[p] || Store.compKnown(p)), skip);
-  } else if (want > 0 && cfg.path === 'hsk') {
-    order = Object.keys(HZ.hskChars || {}).sort((a, b) => a - b).flatMap(lv => HZ.hskChars[lv]);
-  } else if (want > 0) order = byRank();
+  if (want > 0 && (cfg.path === 'mix' || cfg.path === 'hsk') && HZ.charorder) {
+    // balanced, or HSK level by level, by the parts you know (Learn.pickChars)
+    order = Learn.pickChars(HZ.charorder, want, p => !!(d.items['c:' + p] || d.items[p] || Store.compKnown(p)), skip, cfg.path);
+  } else if (want > 0 && cfg.path !== 'hsk') order = byRank();
   const added = [];
   for (const c of order) {
     if (added.length >= want) break;
@@ -1036,11 +1033,11 @@ function firstSteps() {
 /* Choosing a learning path: on Today and on the Lessons page when nothing is queued and no
    path is on, and at the end of the tutorial (tour.js). */
 const PATH_CHOICES = [
-  ['mix', 'Balanced', 'Common and simple characters first.', 'Recommended',
+  ['mix', 'Balanced', 'Early HSK and common characters first.', 'Recommended',
     'balance', 'pink'],
   ['common', 'Most common first', 'The quickest way to real text.', 'Fastest to reading',
     'common', 'sky'],
-  ['hsk', 'HSK 1 to 9', 'The exam’s own order.', 'For the exam',
+  ['hsk', 'HSK 1 to 9', 'Level by level, parts you know first.', 'For the exam',
     'levels', 'mint'],
 ];
 function pathPick() {
@@ -1166,9 +1163,10 @@ function drawStudy() {
     say: p.lessons.length ? (mainN ? `${mainN} new${extra ? ` + ${extra} part${extra === 1 ? '' : 's'}` : ''}` : `${extra} part${extra === 1 ? '' : 's'}`)
       : lessonsDone ? `${num(learned)} learned` : esc(lessonNote || 'None waiting') });
 
-  // the reviews to come, so a big day isn't a surprise: how many fall due on each of the next
-  // seven days (what is over the daily limit moves on to the next, and what waits now is said)
-  const week = Learn.forecast(items.map(e => e[1]), now, 8).slice(1), most = Math.max(1, ...week);
+  // the reviews to come, so a big day isn't a surprise: how many you'll have on each of the next
+  // seven days, as Statistics counts them (held to the daily limit, with what is left over from
+  // the days before; what today's limit leaves waiting is said under it)
+  const week = limitedForecast(items, now, 8, cfg, p).fc.slice(1), most = Math.max(1, ...week);
   const over = p.vacation ? 0 : p.due.length - p.reviewsLeft;
   const comingCard = `<section class="card tb-coming" aria-labelledby="td-coming-h">
       ${cardHead('td-coming-h', 'Upcoming reviews', '#/stats', 'See all in Statistics')}
@@ -3228,26 +3226,27 @@ function pathCompare(c) {
       const n = x => '#' + x.toLocaleString(), top = F.hsk.hsk.length - 1;
       return mode('mix', 'Balanced', [
         `Early HSK: HSK 1 by ${n(F.mix.hsk[0])}, HSK 2 by ${n(F.mix.hsk[1])}.`,
-        `Reads almost as well as most common: ${F.mix.cover[1000]}% after 1,000, against ${F.common.cover[1000]}%.`,
+        `Reads a little more than HSK order: ${F.mix.cover[500]}% after 500, against ${F.hsk.cover[500]}%.`,
         'Goes past the HSK, to nearly 6,000 characters.',
       ], [
         'Levels overlap: HSK 3 starts before HSK 1 is done.',
-        `Later to finish ${hskName(top + 1)}: ${n(F.mix.hsk[top])}, against ${n(F.hsk.hsk[top])} in HSK order.`,
+        `Slower start for reading than most common, which gives ${F.common.cover[500]}% after 500.`,
         'No easier to write than most common.',
       ]) + mode('common', 'Most common first', [
         `Fastest to real reading: ${F.common.cover[500]}% of everyday text after 500, ${F.common.cover[1000]}% after 1,000.`,
         'You\'ll see everything you learn often.',
       ], [
-        `Late for HSK: HSK 1 takes until ${n(F.common.hsk[0])}, as 渴, 饿 and 桌 are rare in writing.`,
-        'Poor for an exam: 72 of HSK 1\'s 300 characters in the first 100.',
+        `Late for HSK: HSK 1 takes until ${n(F.common.hsk[0])}, as 饺, 椅 and 喂 are rare in writing.`,
+        'Poor for an exam: 66 of HSK 1\'s 248 characters in the first 100.',
         'Brings name characters early (欧, 韩, 莱).',
       ]) + mode('hsk', 'HSK 1 to 9, level by level', [
         `Best for an exam: HSK 1 by ${n(F.hsk.hsk[0])}, HSK 2 by ${n(F.hsk.hsk[1])}, ${hskName(top + 1)} by ${n(F.hsk.hsk[top])}.`,
-        'One level at a time, everyday words (渴, 饿, 桌子) early.',
+        'In each level, the characters whose parts you know come first.',
+        `Fewest new parts: ${Math.round(F.hsk.newComps * 1000)} in the first 1,000 characters, against ${Math.round(F.mix.newComps * 1000)}.`,
       ], [
         `Slowest start for reading: ${F.hsk.cover[500]}% after 500, against ${F.common.cover[500]}%.`,
-        `Slightly heavier lessons: more new components.`,
-        `Stops at ${hskName(top + 1)}: 46 of the top 2,000 (州, 欧) never come up.`,
+        'Some very common characters wait for their parts (的 is about #130).',
+        `Stops at ${hskName(top + 1)}: 52 of the top 2,000 (斯, 罗) never come up.`,
       ]);
     })()}
     ${mode('off', 'Off', [
@@ -3305,8 +3304,8 @@ function paintStudySettings() {
   box.innerHTML = `
     <h2>Lessons and reviews <span class="st-saved" id="st-saved" hidden>Saved</span></h2>
     ${miNotes([['tick', `Saved as you go`], ['sync', `Synced with your progress`]])}
-    ${field('Learning path', sel('path', [['off', 'Off: I add what I learn myself'], ['mix', 'Balanced: simple, common, early HSK, parts you know'], ['common', 'The most common characters first'],
-      ['hsk', 'HSK 1 to 9, level by level']]),
+    ${field('Learning path', sel('path', [['off', 'Off: I add what I learn myself'], ['mix', 'Balanced: early HSK and common'], ['common', 'The most common characters first'],
+      ['hsk', 'HSK 1 to 9: parts you know first']]),
       'What fills your lessons, and in what order: <a href="#/queue">see it</a>.' + miMore('It skips what you know, and brings new components and sounds before the characters that use them. Change it and the queue changes straight away; what you added or prioritised stays.'))}
     ${pathCompare(c)}
     <h3 class="st-h">Daily lessons</h3>
